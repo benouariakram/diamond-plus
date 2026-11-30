@@ -158,24 +158,41 @@ function DiamondPlusWorkspace() {
     mac: string,
     deviceKey: string
   ): Promise<{ ok: boolean; error?: string }> => {
-    const normalizedId = macToDocId(mac);
-    const found = devices.find(
-      (d) => d.id === normalizedId && d.deviceKey === deviceKey.trim()
-    );
-    if (!found) {
+    const normalizedMac = mac.trim().toUpperCase();
+    const normalizedKey = deviceKey.trim();
+    const normalizedId = macToDocId(normalizedMac);
+
+    const existingByMac = devices.find((d) => d.id === normalizedId);
+    if (existingByMac) {
+      if (existingByMac.deviceKey !== normalizedKey) {
+        return {
+          ok: false,
+          error:
+            'Device Key incorrecte pour cette adresse MAC. Vérifiez le code à 6 chiffres affiché sur votre appareil.',
+        };
+      }
+      setConnectedDeviceId(existingByMac.id);
+      if (authUser) {
+        const loadedPlaylists = await fetchDevicePlaylistsFirestore(authUser, existingByMac.id);
+        setFirestorePlaylists(loadedPlaylists);
+      }
+      return { ok: true };
+    }
+
+    // Automatically enroll a brand-new valid MAC + Device Key from the Android / TV app
+    try {
+      return await handleRegisterDevice({
+        macAddress: normalizedMac,
+        deviceKey: normalizedKey,
+        platform: 'android_tv',
+      });
+    } catch {
       return {
         ok: false,
         error:
-          'Aucun appareil trouvé avec cette paire Adresse MAC / Device Key. Essayez AA:BB:CC:11:22:33 avec 123456 ou enregistrez une nouvelle MAC.',
+          'Impossible d’associer cette adresse MAC (elle est peut-être déjà liée à un autre compte).',
       };
     }
-
-    setConnectedDeviceId(found.id);
-    if (authUser) {
-      const loadedPlaylists = await fetchDevicePlaylistsFirestore(authUser, found.id);
-      setFirestorePlaylists(loadedPlaylists);
-    }
-    return { ok: true };
   };
 
   const handleRegisterDevice = async (params: {

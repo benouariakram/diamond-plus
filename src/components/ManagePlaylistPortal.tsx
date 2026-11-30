@@ -323,7 +323,8 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               </h1>
               <p className="text-sm text-slate-400 leading-relaxed">
                 Saisissez l’Adresse MAC et la Device Key affichées dans l’application Diamond+ sur
-                votre téléviseur ou boîtier Android.
+                votre téléviseur ou boîtier Android. Tout nouvel appareil est enregistré
+                automatiquement avec 7 jours d’essai gratuit dès la première connexion.
               </p>
             </div>
 
