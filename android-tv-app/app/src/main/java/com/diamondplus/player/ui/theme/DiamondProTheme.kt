@@ -1,0 +1,220 @@
+package com.diamondplus.player.ui.theme
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+
+object DiamondProColors {
+    val BgMidnight = Color(0xFF070912)
+    val BgDeepPanel = Color(0xFF0B0E1A)
+    val SurfaceCard = Color(0xFF0F1322)
+    val SurfaceElevated = Color(0xFF141A2C)
+    val BorderSubtle = Color(0xFF1F263D)
+    val BorderLight = Color(0xFF2B3452)
+
+    val GoldPrimary = Color(0xFFF5A623)
+    val GoldGradientStart = Color(0xFFFAD051)
+    val GoldGradientEnd = Color(0xFFE58600)
+    val GoldTint = Color(0x22F5A623)
+    val GoldBorder = Color(0xB3F5A623)
+
+    val Emerald = Color(0xFF10B981)
+    val EmeraldTint = Color(0x1E10B981)
+    val EmeraldBorder = Color(0x6610B981)
+
+    val Crimson = Color(0xFFEF4444)
+    val CrimsonDark = Color(0xFFDC2626)
+    val CrimsonTint = Color(0x22EF4444)
+    val CrimsonBorder = Color(0x66EF4444)
+
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFF8C96AD)
+    val TextMuted = Color(0xFF5A647B)
+
+    val GoldPanelBrush = Brush.linearGradient(
+        colors = listOf(GoldGradientStart, GoldPrimary, GoldGradientEnd)
+    )
+}
+
+@Composable
+fun DiamondProLogo(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    showProBadge: Boolean = true
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
+    ) {
+        Canvas(modifier = Modifier.size(if (compact) 26.dp else 34.dp)) {
+            val w = size.width
+            val h = size.height
+            val outer = Path().apply {
+                moveTo(w * 0.50f, h * 0.08f)
+                lineTo(w * 0.90f, h * 0.38f)
+                lineTo(w * 0.50f, h * 0.92f)
+                lineTo(w * 0.10f, h * 0.38f)
+                close()
+            }
+            drawPath(path = outer, color = DiamondProColors.GoldPrimary.copy(alpha = 0.25f))
+            drawPath(path = outer, color = DiamondProColors.GoldPrimary, style = Stroke(width = w * 0.08f))
+            val inner = Path().apply {
+                moveTo(w * 0.10f, h * 0.38f)
+                lineTo(w * 0.90f, h * 0.38f)
+                moveTo(w * 0.50f, h * 0.08f)
+                lineTo(w * 0.35f, h * 0.38f)
+                lineTo(w * 0.50f, h * 0.92f)
+                lineTo(w * 0.65f, h * 0.38f)
+                close()
+            }
+            drawPath(path = inner, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = w * 0.045f))
+        }
+
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Diamond+",
+                    color = Color.White,
+                    fontSize = if (compact) 15.sp else 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                )
+                if (showProBadge) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(DiamondProColors.GoldPrimary.copy(alpha = 0.18f))
+                            .border(1.dp, DiamondProColors.GoldPrimary.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "PRO",
+                            color = DiamondProColors.GoldPrimary,
+                            fontSize = if (compact) 9.sp else 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CloseCircleButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(DiamondProColors.SurfaceElevated)
+            .border(1.dp, DiamondProColors.BorderLight, CircleShape)
+            .focusable()
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "Fermer",
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+fun QrCodeBitmapCard(
+    content: String,
+    sizeDp: Dp = 156.dp,
+    modifier: Modifier = Modifier
+) {
+    val qrBitmap = remember(content) {
+        runCatching {
+            val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 420, 420)
+            val width = matrix.width
+            val height = matrix.height
+            val pixels = IntArray(width * height)
+            for (y in 0 until height) {
+                val offset = y * width
+                for (x in 0 until width) {
+                    pixels[offset + x] = if (matrix.get(x, y)) 0xFF070912.toInt() else 0xFFFFFFFF.toInt()
+                }
+            }
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, width, 0, 0, width, height)
+            }
+        }.getOrNull()
+    }
+
+    Box(
+        modifier = modifier
+            .size(sizeDp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .padding(10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (qrBitmap != null) {
+            Image(
+                bitmap = qrBitmap.asImageBitmap(),
+                contentDescription = "QR Code",
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text("QR", color = Color.Black, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+fun copyToClipboard(context: Context, label: String, text: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "$label copié", Toast.LENGTH_SHORT).show()
+}
+
+fun openWebPortal(context: Context, url: String = "https://diamondplus.ai.studio") {
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }.onFailure {
+        Toast.makeText(context, "Ouvrez : $url", Toast.LENGTH_LONG).show()
+    }
+}

@@ -1,27 +1,36 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  ArrowLeft,
-  ChevronDown,
-  ChevronUp,
-  Clapperboard,
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  EyeOff,
   Film,
-  Heart,
+  Globe,
+  HelpCircle,
+  Layers,
+  List,
   Lock,
-  Maximize2,
-  Pause,
   Play,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings,
+  Shield,
   SlidersHorizontal,
-  Star,
-  Subtitles,
+  Trash2,
   Tv,
-  Volume2,
+  User,
+  X,
 } from 'lucide-react';
 import {
   getLicenseLabel,
   type AppLanguage,
+  type AppTheme,
   type DiamondDevice,
   type DiamondPlaylist,
   type PlayerEngine,
@@ -35,151 +44,39 @@ interface AndroidTvPreviewProps {
   onUpdateDeviceSettings: (
     updates: Partial<{
       parentalPin: string;
+      theme: AppTheme;
       streamFormat: StreamFormat;
       playerEngine: PlayerEngine;
       language: AppLanguage;
+      cacheClearedAt: string;
     }>
   ) => Promise<void>;
 }
 
-type TvScreen = 'splash' | 'expired' | 'home' | 'livetv' | 'movies' | 'series' | 'settings';
+type ProPreviewScreen =
+  | 'splash'
+  | 'home'
+  | 'playlists'
+  | 'upgrade'
+  | 'settings'
+  | 'live-tv'
+  | 'replay';
 
-interface SampleChannel {
-  id: string;
-  name: string;
-  code: string;
-  category: 'Sports' | 'Cinéma' | 'Documentaires' | 'Actualités';
-  currentProgram: string;
-  nextProgram: string;
-  resolution: string;
-}
+type SettingsTabId = 'account' | 'language' | 'hide' | 'parental' | 'clear';
 
-interface SampleVod {
-  id: string;
-  title: string;
-  kind: 'movies' | 'series';
-  genre: string;
-  year: string;
-  rating: string;
-  duration: string;
-  cast: string;
-  synopsis: string;
-  seasons?: number;
-  gradient: string;
-}
+const LIVE_TV_ART = '/src/assets/images/browse_live_tv_card_1796080640481.jpg';
+const MOVIES_ART = '/src/assets/images/browse_movies_card_1796080642043.jpg';
+const SERIES_ART = '/src/assets/images/browse_series_card_1796080642335.jpg';
 
-const SAMPLE_CHANNELS: SampleChannel[] = [
-  {
-    id: 'ch_1',
-    name: 'Studio Sport UHD',
-    code: 'SS4K',
-    category: 'Sports',
-    currentProgram: 'Avant-match · Finale Européenne (Direct 4K HDR)',
-    nextProgram: '22:45 · Débriefing & Analyses tactiques',
-    resolution: '4K · 60fps',
-  },
-  {
-    id: 'ch_2',
-    name: 'Ciné Horizon Premium',
-    code: 'CHP',
-    category: 'Cinéma',
-    currentProgram: 'L’Architecte du Nord (Version Originale STFR)',
-    nextProgram: '23:10 · Making-of & Entretien réalisateur',
-    resolution: '4K · Dolby 5.1',
-  },
-  {
-    id: 'ch_3',
-    name: 'Planète Sciences HD',
-    code: 'PSHD',
-    category: 'Documentaires',
-    currentProgram: 'Les profondeurs de l’Atlantique Nord',
-    nextProgram: '22:30 · Ingénierie des télescopes orbitaux',
-    resolution: '1080p · 50fps',
-  },
-  {
-    id: 'ch_4',
-    name: 'Info Continue 24',
-    code: 'IC24',
-    category: 'Actualités',
-    currentProgram: 'Le Journal du Soir · Édition Internationale',
-    nextProgram: '22:00 · Économie & Technologies',
-    resolution: '1080p · 50fps',
-  },
-  {
-    id: 'ch_5',
-    name: 'Arena Motorsport 4K',
-    code: 'AM4K',
-    category: 'Sports',
-    currentProgram: 'Qualifications Grand Prix · Tour chrono',
-    nextProgram: '23:00 · Rétrospective Endurance',
-    resolution: '4K · 60fps',
-  },
-  {
-    id: 'ch_6',
-    name: 'Classiques du 7e Art',
-    code: 'C7A',
-    category: 'Cinéma',
-    currentProgram: 'Nuit sur Tokyo (Restauration 4K)',
-    nextProgram: '23:20 · Courts métrages primés',
-    resolution: '1080p · 24fps',
-  },
-];
-
-const SAMPLE_VOD: SampleVod[] = [
-  {
-    id: 'vod_1',
-    title: 'Horizon Boréal',
-    kind: 'movies',
-    genre: 'Science-Fiction',
-    year: '2026',
-    rating: '8.7',
-    duration: '2h 14m',
-    cast: 'Claire Moreau, Karim Benali, Henrik Lind',
-    synopsis:
-      'Une équipe d’océanographes découvre une anomalie magnétique sous la banquise arctique qui redéfinit les lois des télécommunications orbitales.',
-    gradient: 'from-[#1D4ED8] via-[#12151E] to-[#08090D]',
-  },
-  {
-    id: 'vod_2',
-    title: 'Le Dernier Méridien',
-    kind: 'movies',
-    genre: 'Thriller',
-    year: '2025',
-    rating: '8.3',
-    duration: '1h 58m',
-    cast: 'Lucas Vermeulen, Nadia El-Mansouri',
-    synopsis:
-      'À bord d’un train transcontinental bloqué dans les Alpes, un ingénieur acoustique intercepte un signal crypté destiné à détourner un satellite.',
-    gradient: 'from-[#0369A1] via-[#12151E] to-[#08090D]',
-  },
-  {
-    id: 'vod_3',
-    title: 'Chroniques d’Obsidienne',
-    kind: 'series',
-    genre: 'Drame',
-    year: '2026',
-    rating: '9.0',
-    duration: '3 Saisons',
-    seasons: 3,
-    cast: 'Sofia Alvarez, Thomas Laurent, Kenji Sato',
-    synopsis:
-      'Dans une métropole architecturale futuriste, deux générations de bâtisseurs s’affrontent autour du contrôle d’un réseau énergétique souterrain.',
-    gradient: 'from-[#1E3A8A] via-[#12151E] to-[#08090D]',
-  },
-  {
-    id: 'vod_4',
-    title: 'Fréquence Zéro',
-    kind: 'series',
-    genre: 'Enquête',
-    year: '2025',
-    rating: '8.5',
-    duration: '2 Saisons',
-    seasons: 2,
-    cast: 'Amine Haddad, Elena Rossi',
-    synopsis:
-      'Une unité spécialisée dans la sécurité des câbles sous-marins enquête sur des coupures synchronisées à travers la Méditerranée.',
-    gradient: 'from-[#0F766E] via-[#12151E] to-[#08090D]',
-  },
+const LANGUAGES = [
+  { flag: '🇬🇧', name: 'English', sub: 'English', code: 'en' as AppLanguage },
+  { flag: '🇫🇷', name: 'Français', sub: 'French', code: 'fr' as AppLanguage },
+  { flag: '🇸🇦', name: 'Arabic', sub: 'Arabic', code: 'ar' as AppLanguage },
+  { flag: '🇪🇸', name: 'Español', sub: 'Spanish', code: 'es' as AppLanguage },
+  { flag: '🇵🇹', name: 'Português', sub: 'Portuguese', code: 'en' as AppLanguage },
+  { flag: '🇷🇺', name: 'Russkiy', sub: 'Russian', code: 'en' as AppLanguage },
+  { flag: '🇮🇹', name: 'Italiano', sub: 'Italian', code: 'en' as AppLanguage },
+  { flag: '🇬🇷', name: 'Ellinika', sub: 'Greek', code: 'en' as AppLanguage },
 ];
 
 export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
@@ -187,820 +84,1046 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
   playlists,
   onUpdateDeviceSettings,
 }) => {
-  const [screen, setScreen] = useState<TvScreen>('home');
-  const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
-  const [channelSearch, setChannelSearch] = useState('');
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(['ch_1', 'vod_3']);
-  const [previewChannel, setPreviewChannel] = useState<SampleChannel>(SAMPLE_CHANNELS[0]);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [audioTrack, setAudioTrack] = useState('Français (Dolby 5.1)');
-  const [subtitleTrack, setSubtitleTrack] = useState('Désactivés');
-  const [showTracksPanel, setShowTracksPanel] = useState(false);
+  const [screen, setScreen] = useState<ProPreviewScreen>('home');
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId>('account');
+  const [selectedPlan, setSelectedPlan] = useState<'yearly' | 'lifetime'>('lifetime');
+  const [autoLoad, setAutoLoad] = useState(true);
+  const [selectedLangName, setSelectedLangName] = useState('Français');
+  const [parentalEnabled, setParentalEnabled] = useState(false);
+  const [copiedText, setCopiedText] = useState('');
+  const [searchChannels, setSearchChannels] = useState('');
 
-  // VOD state
-  const [vodSearch, setVodSearch] = useState('');
-  const [selectedVod, setSelectedVod] = useState<SampleVod | null>(null);
-  const [selectedSeason, setSelectedSeason] = useState(1);
+  const activePlaylist = playlists.find((p) => p.isDefault) || playlists[0] || null;
+  const planBadge =
+    device.licenseType === 'active_lifetime'
+      ? 'Lifetime'
+      : device.licenseType === 'active_yearly'
+        ? '1 Year'
+        : 'Free Trial';
 
-  // Settings portal reload state
-  const [activePlaylistId, setActivePlaylistId] = useState<string>(
-    playlists.find((p) => p.isDefault)?.id ?? playlists[0]?.id ?? ''
-  );
-  const [reloading, setReloading] = useState(false);
-
-  const categories = ['Favoris', 'Tous', 'Sports', 'Cinéma', 'Documentaires', 'Actualités'];
-
-  const filteredChannels = useMemo(() => {
-    return SAMPLE_CHANNELS.filter((ch) => {
-      const catOk =
-        selectedCategory === 'Tous' ||
-        (selectedCategory === 'Favoris' && favoriteIds.includes(ch.id)) ||
-        ch.category === selectedCategory;
-      const q = channelSearch.trim().toLowerCase();
-      const searchOk = !q || ch.name.toLowerCase().includes(q);
-      return catOk && searchOk;
-    });
-  }, [selectedCategory, favoriteIds, channelSearch]);
-
-  const filteredVod = useMemo(() => {
-    const kind = screen === 'series' ? 'series' : 'movies';
-    return SAMPLE_VOD.filter(
-      (item) =>
-        item.kind === kind &&
-        (!vodSearch.trim() || item.title.toLowerCase().includes(vodSearch.trim().toLowerCase()))
-    );
-  }, [screen, vodSearch]);
-
-  const toggleFavorite = (id: string) => {
-    setFavoriteIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const handleCopy = async (label: string, val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+    } catch {
+      // ignore
+    }
+    setCopiedText(label);
+    setTimeout(() => setCopiedText(''), 1800);
   };
 
-  const switchChannelByOffset = (offset: number) => {
-    const idx = SAMPLE_CHANNELS.findIndex((c) => c.id === previewChannel.id);
-    const nextIdx = (idx + offset + SAMPLE_CHANNELS.length) % SAMPLE_CHANNELS.length;
-    setPreviewChannel(SAMPLE_CHANNELS[nextIdx]);
-  };
+  const screenTabs: { id: ProPreviewScreen; label: string }[] = [
+    { id: 'home', label: 'Accueil Browse' },
+    { id: 'splash', label: 'Chargement Split' },
+    { id: 'playlists', label: 'Playlists & QR' },
+    { id: 'upgrade', label: 'Upgrade Plan' },
+    { id: 'settings', label: 'Settings (5 onglets)' },
+    { id: 'live-tv', label: 'Live TV' },
+    { id: 'replay', label: 'Replay' },
+  ];
 
   return (
     <section className="max-w-7xl mx-auto px-6 py-10 space-y-6">
-      {/* Screen Switcher Bar (Outside the TV bezel) */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium text-[#38BDF8]">
-            Simulateur 10-Foot Jetpack Compose for TV · Synchronisé avec {device.macAddress}
+        <div className="space-y-1">
+          <div className="text-xs font-semibold text-[#F5A623]">
+            Diamond+ PRO · Aperçu fidèle de l’APK Android & Android TV
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            Aperçu interactif Android TV & Media3
+            Interface Pro Midnight & Gold
           </h1>
+          <p className="text-sm text-slate-400">
+            Testez chaque écran de la nouvelle application Android / Android TV avant ou après
+            installation de votre APK.
+          </p>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#12151E] border border-[#1F2433] rounded-xl">
-          {(
-            [
-              ['splash', '1. Splash'],
-              ['expired', 'Licence expirée'],
-              ['home', '2. Hub TV'],
-              ['livetv', '3. Live TV 3 Col.'],
-              ['movies', '4. Films VOD'],
-              ['series', '4. Séries'],
-              ['settings', '5. Paramètres'],
-            ] as const
-          ).map(([id, label]) => (
+        <div className="flex flex-wrap gap-2">
+          {screenTabs.map((t) => (
             <button
-              key={id}
+              key={t.id}
               type="button"
-              onClick={() => {
-                setScreen(id);
-                setSelectedVod(null);
-                setIsFullscreen(false);
-              }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                screen === id ? 'bg-[#2563EB] text-white' : 'text-slate-400 hover:text-white'
+              onClick={() => setScreen(t.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                screen === t.id
+                  ? 'bg-[#F5A623] text-[#14110B]'
+                  : 'bg-[#12151E] text-slate-300 border border-[#1F2433] hover:text-white'
               }`}
             >
-              {label}
+              {t.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* =================================================================== */}
-      {/* 16:9 ANDROID TV FRAME                                               */}
-      {/* =================================================================== */}
-      <div className="relative rounded-2xl bg-[#08090D] border-2 border-[#1F2433] overflow-hidden shadow-2xl min-h-[600px] flex flex-col">
-        {/* Discreet Android TV Top Bar (Hidden on Splash & Fullscreen) */}
-        {screen !== 'splash' && screen !== 'expired' && !isFullscreen && (
-          <div className="px-6 py-3.5 border-b border-[#1F2433] bg-[#0B0D14] flex flex-wrap items-center justify-between gap-4 text-xs">
-            <div className="flex items-center gap-4">
-              {screen !== 'home' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedVod) setSelectedVod(null);
-                    else setScreen('home');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#12151E] border border-[#1F2433] hover:border-[#38BDF8] text-slate-200 cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  Retour
-                </button>
-              )}
-              <span className="font-display font-bold text-white text-sm tracking-tight">
-                Diamond<span className="text-[#38BDF8]">+</span>
-              </span>
-              <span className="text-slate-500 hidden sm:inline">|</span>
-              <span className="text-slate-400 hidden sm:inline">
-                Interface UI de démonstration (aucun flux réel intégré)
-              </span>
+      {copiedText && (
+        <div className="text-xs text-[#F5A623] bg-[#0E1220] border border-[#F5A623]/40 rounded-lg px-4 py-2 inline-flex items-center gap-2">
+          <Check className="w-3.5 h-3.5" />
+          {copiedText} copié dans le presse-papiers.
+        </div>
+      )}
+
+      {/* 16:9 TV / Landscape Device Frame */}
+      <div className="rounded-3xl overflow-hidden border border-[#1F263D] bg-[#070912] shadow-2xl min-h-[540px] flex flex-col">
+        {/* =============================================================== */}
+        {/* 1. SPLASH SPLIT-SCREEN LOADER ("Setting things up")             */}
+        {/* =============================================================== */}
+        {screen === 'splash' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-[540px]">
+            <div className="lg:col-span-5 bg-[#070912] p-8 flex flex-col items-center justify-evenly gap-6">
+              <div className="text-center space-y-2">
+                <div className="inline-flex items-center gap-2.5 text-2xl font-extrabold text-white">
+                  <span>Diamond+</span>
+                  <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 border border-[#F5A623]/60 text-[11px] text-[#F5A623]">
+                    PRO
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400">Watch anywhere · anytime · any device</p>
+              </div>
+
+              <div className="w-full max-w-sm rounded-2xl bg-[#0F1322] border border-[#1F263D] p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold tracking-wider text-[#F5A623]">
+                    DEVICE ACCESS
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full border border-[#2B3452] text-[10px] text-slate-400">
+                    VERIFIED
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-400">MAC Address</span>
+                  <span className="font-mono font-bold text-white">{device.macAddress}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-400">Access Key</span>
+                  <span className="font-mono font-bold text-white">{device.deviceKey}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-400">Plan</span>
+                  <span className="font-bold text-[#F5A623]">{planBadge}</span>
+                </div>
+                <div className="pt-3 border-t border-[#1F263D]">
+                  <div className="text-[10px] font-bold text-slate-500">ACTIVE PLAYLIST</div>
+                  <div className="text-xs text-slate-300 mt-0.5">
+                    {activePlaylist ? activePlaylist.name : 'Loading playlist...'}
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-400 tabular-nums">
-              <span>
-                MAC: <strong className="text-slate-200">{device.macAddress}</strong>
-              </span>
-              <span>
-                Key: <strong className="text-slate-200">{device.deviceKey}</strong>
-              </span>
-              <span className="text-[#38BDF8]">{getLicenseLabel(device.licenseType)}</span>
+            <div className="lg:col-span-7 bg-gradient-to-br from-[#FAD051] via-[#F5A623] to-[#E58600] p-8 sm:p-10 flex flex-col justify-center gap-5">
+              <div>
+                <h2 className="text-3xl font-extrabold text-[#14110B]">Setting things up</h2>
+                <p className="text-sm text-[#3A2D12] font-medium">Connecting to server...</p>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <div className="flex-1 h-2 rounded-full bg-[#14110B]/20 overflow-hidden">
+                  <div className="w-[42%] h-full bg-[#14110B] rounded-full" />
+                </div>
+                <span className="text-xs font-extrabold text-[#14110B]">42%</span>
+              </div>
+
+              <div className="rounded-2xl bg-[#070912] p-5 divide-y divide-[#1F263D]/70">
+                {[
+                  { label: 'Verifying Device Access', state: 'done' },
+                  { label: 'Authenticating Playlist', state: 'loading' },
+                  { label: 'Loading Live TV', state: 'pending' },
+                  { label: 'Loading Movies', state: 'pending' },
+                  { label: 'Loading Series', state: 'pending' },
+                ].map((step) => (
+                  <div key={step.label} className="py-3 flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-3">
+                      {step.state === 'done' && (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      )}
+                      {step.state === 'loading' && (
+                        <RefreshCw className="w-4 h-4 text-[#F5A623] animate-spin" />
+                      )}
+                      {step.state === 'pending' && (
+                        <span className="w-4 h-4 rounded-full border border-slate-600 inline-block" />
+                      )}
+                      <span
+                        className={
+                          step.state === 'done'
+                            ? 'text-emerald-400 font-semibold'
+                            : step.state === 'loading'
+                              ? 'text-white font-semibold'
+                              : 'text-slate-500'
+                        }
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+                    {step.state === 'done' && (
+                      <span className="text-emerald-400 font-semibold">Done</span>
+                    )}
+                    {step.state === 'loading' && (
+                      <span className="text-slate-400 italic">Loading...</span>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
 
-        {/* SCREEN 1: SPLASH & LICENSE CHECK */}
-        {screen === 'splash' && (
-          <div className="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-6 bg-[#08090D]">
-            <div className="w-20 h-20 rounded-2xl bg-[#12151E] border border-[#38BDF8]/50 flex items-center justify-center">
-              <svg width="42" height="42" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                <path
-                  d="M18 3L31 14L18 33L5 14L18 3Z"
-                  stroke="#38BDF8"
-                  strokeWidth="2.2"
-                  fill="#2563EB"
-                  fillOpacity="0.22"
-                />
-                <path d="M5 14H31M18 3L13 14L18 33L23 14L18 3Z" stroke="#38BDF8" strokeWidth="1.5" />
-              </svg>
-            </div>
-            <div className="space-y-2">
-              <div className="text-3xl font-bold text-white tracking-tight">
-                Diamond<span className="text-[#38BDF8]">+</span>
+        {/* =============================================================== */}
+        {/* 2. HOME BROWSE HUB (Slim Rail + Status Header + 3 Artwork Cards)*/}
+        {/* =============================================================== */}
+        {screen === 'home' && (
+          <div className="flex flex-1 min-h-[540px]">
+            {/* Slim Left Vertical Rail */}
+            <aside className="w-24 sm:w-28 bg-[#0B0E1A] border-r border-[#1F263D] p-3 flex flex-col items-center gap-4 shrink-0">
+              <div className="text-xs font-extrabold text-white tracking-tight pt-1">
+                Diamond<span className="text-[#F5A623]">+</span>
               </div>
-              <p className="text-xs text-slate-400 font-mono tabular-nums">
-                Vérification de la licence pour {device.macAddress} · Chargement des playlists (
-                {playlists.length})...
-              </p>
+
+              <div className="w-full flex-1 rounded-2xl bg-[#0F1322] border border-[#1F263D] divide-y divide-[#1F263D] flex flex-col justify-between overflow-hidden">
+                {[
+                  { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
+                  { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
+                  { icon: Settings, label: 'Settings', target: 'settings' as ProPreviewScreen },
+                  { icon: List, label: 'Playlists', target: 'playlists' as ProPreviewScreen },
+                  { icon: RotateCcw, label: 'Replay', target: 'replay' as ProPreviewScreen },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => setScreen(item.target)}
+                      className="flex-1 py-3 px-2 flex flex-col items-center justify-center gap-1 hover:bg-[#F5A623]/15 text-slate-300 hover:text-[#F5A623] transition-colors cursor-pointer"
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span className="text-[11px] font-medium">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+
+            {/* Right Main Browse Content */}
+            <div className="flex-1 p-5 sm:p-6 flex flex-col gap-5">
+              {/* Top Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setScreen('playlists')}
+                  className="flex items-center gap-3 text-left cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-full bg-[#0F1322] border border-[#2B3452] flex items-center justify-center">
+                    <User className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <div className="text-base sm:text-lg font-bold text-white">
+                      {activePlaylist ? activePlaylist.name : 'Playlist unavailable'}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          activePlaylist ? 'bg-emerald-400' : 'bg-red-500'
+                        }`}
+                      />
+                      <span>{activePlaylist ? 'Active' : 'Playlist Needs attention'}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-300 text-[10px] font-semibold">
+                        App 7d
+                      </span>
+                    </div>
+                  </div>
+                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!activePlaylist && (
+                    <button
+                      type="button"
+                      onClick={() => setScreen('playlists')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-semibold cursor-pointer"
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      Attention
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setScreen('upgrade')}
+                    className="px-4 py-1.5 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Upgrade Plan
+                  </button>
+                  <span className="px-3 py-1.5 rounded-full bg-[#0F1322] border border-[#1F263D] text-xs font-semibold text-white">
+                    {activePlaylist ? '1/1' : '0/1'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setScreen('playlists')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0F1322] border border-[#1F263D] text-xs text-slate-200 hover:text-white cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                    Need Help?
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-[11px] font-bold tracking-[0.2em] text-slate-500">BROWSE</div>
+
+              {/* 3 Full-Height Cinematic Artwork Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
+                {[
+                  {
+                    title: 'Live TV',
+                    sub: 'Live channels',
+                    img: LIVE_TV_ART,
+                    target: 'live-tv' as ProPreviewScreen,
+                  },
+                  {
+                    title: 'Movies',
+                    sub: 'Latest & hits',
+                    img: MOVIES_ART,
+                    target: 'live-tv' as ProPreviewScreen,
+                  },
+                  {
+                    title: 'Series',
+                    sub: 'Binge-worthy',
+                    img: SERIES_ART,
+                    target: 'live-tv' as ProPreviewScreen,
+                  },
+                ].map((card) => (
+                  <button
+                    key={card.title}
+                    type="button"
+                    onClick={() => setScreen(card.target)}
+                    className="group relative rounded-2xl overflow-hidden border border-[#1F263D] hover:border-[#F5A623] min-h-[340px] text-left transition-all cursor-pointer"
+                  >
+                    <img
+                      src={card.img}
+                      alt={card.title}
+                      className="w-full h-full object-cover absolute inset-0 group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#070912] via-[#070912]/30 to-transparent" />
+                    <div className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/55 border border-white/20 flex items-center justify-center text-white">
+                      <ArrowUpRight className="w-4 h-4" />
+                    </div>
+                    <div className="absolute bottom-5 left-5">
+                      <div className="text-2xl font-extrabold text-white">{card.title}</div>
+                      <div className="text-xs text-slate-400">{card.sub}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="w-64 h-1.5 bg-[#12151E] rounded-full overflow-hidden">
-              <div className="w-2/3 h-full bg-[#2563EB] rounded-full" />
+          </div>
+        )}
+
+        {/* =============================================================== */}
+        {/* 3. PLAYLISTS / GET STARTED QR SPLIT SCREEN                      */}
+        {/* =============================================================== */}
+        {screen === 'playlists' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-[540px]">
+            <div className="lg:col-span-5 bg-gradient-to-br from-[#FAD051] via-[#F5A623] to-[#E58600] p-7 flex flex-col items-center justify-between gap-4">
+              <div className="flex flex-col items-center gap-2">
+                <div className="p-2.5 bg-white rounded-2xl shadow-lg">
+                  <QrCodeSvg value={`https://diamondplus.ai.studio?mac=${device.macAddress}`} size={132} />
+                </div>
+                <span className="text-xs font-semibold text-[#4A3104]">
+                  Scan to manage playlists
+                </span>
+              </div>
+
+              <div className="w-full rounded-2xl bg-[#110D06]/90 border border-[#F5A623]/30 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-[#F5A623] tracking-wider">
+                    DEVICE ACCESS
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full border border-white/20 text-[10px] text-slate-300">
+                    VERIFIED
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-400">MAC Address</span>
+                  <span className="font-mono font-bold text-white">{device.macAddress}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-400">Access Key</span>
+                  <span className="font-mono font-bold text-white">{device.deviceKey}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-400">Plan</span>
+                  <span className="font-bold text-[#F5A623]">{planBadge}</span>
+                </div>
+              </div>
+
+              <div className="w-full space-y-2 text-center">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('URL Web Portal', 'https://diamondplus.ai.studio')}
+                    className="flex-1 py-2.5 rounded-xl bg-[#1A1408] text-[#F5A623] text-xs font-bold cursor-pointer"
+                  >
+                    Web Portal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('URL Web Portal', 'https://diamondplus.ai.studio')}
+                    className="w-11 rounded-xl bg-[#1A1408] text-[#F5A623] flex items-center justify-center cursor-pointer"
+                    aria-label="Copier"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-[11px] text-[#5A3B05] font-medium">
+                  Diamond+ doesn&apos;t sell or provide playlists.
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-3 pt-2">
+
+            <div className="lg:col-span-7 bg-[#070912] p-7 sm:p-8 flex flex-col justify-between gap-6">
+              <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div className="inline-flex items-center gap-2 text-lg font-extrabold text-white">
+                    <span>Diamond+</span>
+                    <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 text-[10px] text-[#F5A623]">
+                      PRO
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScreen('home')}
+                    className="w-9 h-9 rounded-full bg-[#141A2C] border border-[#2B3452] flex items-center justify-center text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div>
+                  <h2 className="text-3xl font-extrabold text-white">Get Started</h2>
+                  <p className="text-xs text-slate-400">Scan the QR or visit the site</p>
+                </div>
+
+                <div className="flex items-center gap-5 pt-2">
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="w-16 h-16 rounded-2xl bg-[#0F1322] border border-dashed border-[#2B3452] flex items-center justify-center text-white">
+                      <Plus className="w-6 h-6" />
+                    </div>
+                    <span className="text-xs text-slate-200 font-medium">Add Playlist</span>
+                  </div>
+
+                  {playlists.length === 0 ? (
+                    <div className="space-y-1">
+                      <div className="text-sm font-semibold text-slate-400">
+                        No playlists available
+                      </div>
+                      <div className="text-xs text-slate-500">Scan the QR to get started</div>
+                    </div>
+                  ) : (
+                    <div className="flex-1 space-y-2">
+                      {playlists.map((pl) => (
+                        <div
+                          key={pl.id}
+                          className="rounded-xl bg-[#0F1322] border border-[#F5A623]/40 px-4 py-2.5 flex items-center justify-between"
+                        >
+                          <div>
+                            <div className="text-xs font-bold text-white">{pl.name}</div>
+                            <div className="text-[11px] text-[#F5A623] uppercase">{pl.type}</div>
+                          </div>
+                          <CheckCircle2 className="w-4 h-4 text-[#F5A623]" />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] px-4 py-3 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-white">Auto load playlist</span>
+                  <button
+                    type="button"
+                    onClick={() => setAutoLoad((v) => !v)}
+                    className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
+                      autoLoad ? 'bg-[#F5A623]' : 'bg-slate-700'
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                        autoLoad ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setScreen('splash')}
+                  className="w-full py-3.5 rounded-xl bg-[#F5A623] hover:bg-[#E59412] text-[#14110B] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Reload Playlists
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =============================================================== */}
+        {/* 4. UPGRADE / ACTIVATE SCREEN                                    */}
+        {/* =============================================================== */}
+        {screen === 'upgrade' && (
+          <div className="p-7 sm:p-9 flex flex-col justify-between flex-1 gap-6 min-h-[540px]">
+            <div className="flex items-center justify-between">
+              <div className="inline-flex items-center gap-2 text-lg font-extrabold text-white">
+                <span>Diamond+</span>
+                <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 border border-[#F5A623]/50 text-[10px] text-[#F5A623]">
+                  PRO
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setScreen('home')}
-                className="px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#141A2C] border border-[#2B3452] flex items-center justify-center text-white cursor-pointer"
               >
-                Ouvrir le Hub Principal
-              </button>
-              <button
-                type="button"
-                onClick={() => setScreen('expired')}
-                className="px-4 py-2.5 bg-[#12151E] border border-[#1F2433] hover:border-[#38BDF8] text-slate-300 text-xs font-medium rounded-lg cursor-pointer"
-              >
-                Simuler licence expirée
+                <X className="w-4 h-4" />
               </button>
             </div>
-          </div>
-        )}
 
-        {/* SCREEN 1B: EXPIRED LICENSE LOCK SCREEN WITH QR CODE */}
-        {screen === 'expired' && (
-          <div className="flex-1 flex items-center justify-center p-8 sm:p-12 bg-[#08090D]">
-            <div className="max-w-2xl w-full rounded-2xl bg-[#12151E] border border-[#1F2433] p-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-              <div className="md:col-span-7 space-y-5">
-                <div className="text-xs font-medium text-amber-400">
-                  Période d’essai terminée · Activation requise
-                </div>
-                <h2 className="text-2xl font-bold text-white tracking-tight">
-                  Votre licence Diamond+ a expiré
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-5 space-y-5">
+                <span className="inline-block px-3 py-1 rounded-full bg-[#F5A623]/15 border border-[#F5A623]/50 text-[10px] font-bold tracking-wider text-[#F5A623]">
+                  • YOUR PLAYER, UPGRADED
+                </span>
+                <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">
+                  <span className="text-white block">Your entertainment.</span>
+                  <span className="text-[#F5A623] block">Without limits.</span>
                 </h2>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Rendez-vous sur le portail web Diamond+ ou scannez le QR Code ci-contre pour
-                  activer votre appareil (licence 1 An ou À vie).
-                </p>
+                <p className="text-sm text-slate-400">Full player access on this device</p>
 
-                <div className="space-y-2.5 pt-2 border-t border-[#1F2433] font-mono tabular-nums">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Adresse MAC :</span>
-                    <span className="text-white font-semibold">{device.macAddress}</span>
+                <div className="rounded-2xl bg-[#0F1322] border border-[#1F263D] p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[10px] text-slate-500">MAC Address</div>
+                    <div className="text-xs font-mono font-bold text-white">{device.macAddress}</div>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Device Key :</span>
-                    <span className="text-[#38BDF8] font-semibold">{device.deviceKey}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('MAC', device.macAddress)}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                  <div className="border-l border-[#1F263D] pl-3">
+                    <div className="text-[10px] text-slate-500">Device Key</div>
+                    <div className="text-xs font-mono font-bold text-white">{device.deviceKey}</div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('Device Key', device.deviceKey)}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setScreen('splash')}
+                  className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Already activated? Check again
+                </button>
+              </div>
+
+              <div className="lg:col-span-7 rounded-2xl bg-[#0F1322] border border-[#1F263D] p-6 sm:p-7 space-y-5">
+                <div>
+                  <h3 className="text-xl font-extrabold text-white">Activate Diamond+</h3>
+                  <p className="text-xs text-slate-400">Per-device access. Not a subscription.</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlan('yearly')}
+                    className={`rounded-xl p-4 text-left border transition-all cursor-pointer ${
+                      selectedPlan === 'yearly'
+                        ? 'bg-[#F5A623]/15 border-[#F5A623]'
+                        : 'bg-[#070912] border-[#1F263D]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-bold text-white mb-2">
+                      {selectedPlan === 'yearly' ? (
+                        <CheckCircle2 className="w-4 h-4 text-[#F5A623]" />
+                      ) : (
+                        <span className="w-4 h-4 rounded-full border border-slate-600 inline-block" />
+                      )}
+                      1 Year
+                    </div>
+                    <div
+                      className={`text-xl font-extrabold ${
+                        selectedPlan === 'yearly' ? 'text-[#F5A623]' : 'text-white'
+                      }`}
+                    >
+                      40,00 MAD
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlan('lifetime')}
+                    className={`rounded-xl p-4 text-left border transition-all cursor-pointer ${
+                      selectedPlan === 'lifetime'
+                        ? 'bg-[#F5A623]/15 border-[#F5A623]'
+                        : 'bg-[#070912] border-[#1F263D]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-bold text-white mb-2">
+                      {selectedPlan === 'lifetime' ? (
+                        <CheckCircle2 className="w-4 h-4 text-[#F5A623]" />
+                      ) : (
+                        <span className="w-4 h-4 rounded-full border border-slate-600 inline-block" />
+                      )}
+                      Lifetime
+                    </div>
+                    <div
+                      className={`text-xl font-extrabold ${
+                        selectedPlan === 'lifetime' ? 'text-[#F5A623]' : 'text-white'
+                      }`}
+                    >
+                      114,99 MAD
+                    </div>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleCopy('Portail Activation', 'https://diamondplus.ai.studio')}
+                  className="w-full py-3.5 rounded-xl bg-[#F5A623] hover:bg-[#E59412] text-[#14110B] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Globe className="w-4 h-4" />
+                  Open on website ↗
+                </button>
 
                 <button
                   type="button"
                   onClick={() => setScreen('home')}
-                  className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                  className="w-full py-3 rounded-xl bg-[#070912] border border-[#2B3452] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  Revenir à l’accueil (Démo)
+                  <Shield className="w-4 h-4" />
+                  Continue with {selectedPlan === 'lifetime' ? 'Lifetime' : '1 Year'}
                 </button>
               </div>
-
-              <div className="md:col-span-5 flex flex-col items-center justify-center space-y-3">
-                <QrCodeSvg
-                  value={`https://diamondplus.app/activate?mac=${device.macAddress}&key=${device.deviceKey}`}
-                  size={156}
-                />
-                <span className="text-[11px] text-slate-400 text-center">
-                  Scannez pour activer instantanément
-                </span>
-              </div>
             </div>
+
+            <p className="text-center text-[11px] text-slate-500">
+              Diamond+ does not sell playlists. Activation only unlocks the player app on this
+              device.
+            </p>
           </div>
         )}
 
-        {/* SCREEN 2: HOME HUB (4 Large D-Pad Tiles with Cyan Focus + Scale 1.05) */}
-        {screen === 'home' && (
-          <div className="flex-1 p-8 sm:p-10 flex flex-col justify-between gap-8">
-            <div className="space-y-1">
-              <h2 className="text-2xl font-bold text-white tracking-tight">Accueil Diamond+</h2>
-              <p className="text-xs text-slate-400">
-                Playlist active :{' '}
-                <span className="text-slate-200 font-medium">
-                  {playlists.find((p) => p.id === activePlaylistId)?.name ??
-                    playlists[0]?.name ??
-                    'Aucune playlist configurée'}
-                </span>{' '}
-                · Survol ou Tab pour visualiser le focus D-Pad cyan (#38BDF8)
-              </p>
-            </div>
+        {/* =============================================================== */}
+        {/* 5. SETTINGS 2-PANE MODAL (All 5 Tabs)                           */}
+        {/* =============================================================== */}
+        {screen === 'settings' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 p-6 flex-1 min-h-[540px]">
+            {/* Left Sidebar */}
+            <div className="lg:col-span-4 rounded-2xl bg-[#0B0E1A] border border-[#1F263D] p-4 space-y-2.5">
+              <div className="flex items-center gap-3 pb-3 border-b border-[#1F263D]">
+                <div className="w-9 h-9 rounded-xl bg-[#F5A623]/15 border border-[#F5A623]/40 flex items-center justify-center text-[#F5A623]">
+                  <Settings className="w-4 h-4" />
+                </div>
+                <span className="text-lg font-extrabold text-white">Settings</span>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 my-auto">
-              {[
-                {
-                  id: 'livetv' as const,
-                  title: 'Live TV',
-                  subtitle: 'Vue 3 colonnes · Mini-Player PiP & EPG',
-                  icon: Tv,
-                },
-                {
-                  id: 'movies' as const,
-                  title: 'Films (VOD)',
-                  subtitle: 'Catalogue HD · Reprise & Favoris',
-                  icon: Film,
-                },
-                {
-                  id: 'series' as const,
-                  title: 'Séries',
-                  subtitle: 'Saisons & Épisodes · Multi-audio',
-                  icon: Clapperboard,
-                },
-                {
-                  id: 'settings' as const,
-                  title: 'Paramètres',
-                  subtitle: 'Playlists · PIN · Media3 HW/SW',
-                  icon: Settings,
-                },
-              ].map((tile) => {
-                const Icon = tile.icon;
+              {(
+                [
+                  { id: 'account', label: 'Account', icon: User },
+                  { id: 'language', label: 'Language', icon: Globe },
+                  { id: 'hide', label: 'Hide Categories', icon: EyeOff },
+                  { id: 'parental', label: 'Parental Control', icon: Shield },
+                  { id: 'clear', label: 'Clear Data', icon: Trash2 },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = settingsTab === tab.id;
                 return (
                   <button
-                    key={tile.id}
+                    key={tab.id}
                     type="button"
-                    onClick={() => setScreen(tile.id)}
-                    className="group text-left rounded-2xl bg-[#12151E] border-2 border-[#1F2433] hover:border-[#38BDF8] focus-visible:border-[#38BDF8] focus-visible:outline-none hover:scale-[1.04] focus-visible:scale-[1.04] transition-transform duration-150 p-7 min-h-[210px] flex flex-col justify-between cursor-pointer"
+                    onClick={() => setSettingsTab(tab.id)}
+                    className={`w-full rounded-xl p-3 flex items-center gap-3 border text-left transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#F5A623]/15 border-[#F5A623] text-white'
+                        : 'bg-[#0F1322] border-[#1F263D] text-slate-400 hover:text-white'
+                    }`}
                   >
-                    <div className="w-12 h-12 rounded-xl bg-[#08090D] border border-[#1F2433] group-hover:border-[#38BDF8]/50 flex items-center justify-center text-[#38BDF8]">
-                      <Icon className="w-6 h-6" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <div className="text-xl font-bold text-white">{tile.title}</div>
-                      <div className="text-xs text-slate-400 leading-relaxed">{tile.subtitle}</div>
-                    </div>
+                    {active && <span className="w-1 h-5 rounded-full bg-[#F5A623]" />}
+                    <Icon className={`w-4 h-4 ${active ? 'text-[#F5A623]' : ''}`} />
+                    <span className="text-sm font-semibold">{tab.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 border-t border-[#1F2433] pt-4">
-              <span>Moteur : {device.playerEngine === 'exoplayer_hw' ? 'ExoPlayer Hardware 4K' : 'ExoPlayer Software'}</span>
-              <span>Format : {device.streamFormat.toUpperCase()} · Langue : {device.language.toUpperCase()}</span>
-            </div>
-          </div>
-        )}
+            {/* Right Settings Detail Panel */}
+            <div className="lg:col-span-8 rounded-2xl bg-[#0B0E1A] border border-[#1F263D] p-6 space-y-5">
+              <div className="flex items-start justify-between border-b border-[#1F263D] pb-4">
+                <div>
+                  <h2 className="text-xl font-extrabold text-white">
+                    {settingsTab === 'account' && 'Account Info'}
+                    {settingsTab === 'language' && 'Language'}
+                    {settingsTab === 'hide' && 'Hide Categories'}
+                    {settingsTab === 'parental' && 'Parental Control'}
+                    {settingsTab === 'clear' && 'Clear Data'}
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {settingsTab === 'account' && 'Manage your device and playlist access'}
+                    {settingsTab === 'language' && 'Select your preferred language'}
+                    {settingsTab === 'hide' &&
+                      'Open a category manager to show, hide, and reorder categories'}
+                    {settingsTab === 'parental' && 'Lock adult categories and streams behind a PIN'}
+                    {settingsTab === 'clear' &&
+                      'Remove cached data from your device. This action cannot be undone.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setScreen('home')}
+                  className="w-9 h-9 rounded-full bg-[#141A2C] border border-[#2B3452] flex items-center justify-center text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-        {/* SCREEN 3: LIVE TV 3-COLUMN IBO STYLE + FULLSCREEN MEDIA3 OSD */}
-        {screen === 'livetv' && !isFullscreen && (
-          <div className="flex-1 p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {/* Col 1: Categories + Search */}
-            <div className="lg:col-span-3 rounded-xl bg-[#12151E] border border-[#1F2433] p-4 flex flex-col space-y-3">
-              <div className="text-sm font-bold text-white">Catégories</div>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={channelSearch}
-                  onChange={(e) => setChannelSearch(e.target.value)}
-                  placeholder="Recherche rapide..."
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-xs text-white"
-                />
-              </div>
-              <div className="space-y-1.5 flex-1">
-                {categories.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer border ${
-                      selectedCategory === cat
-                        ? 'bg-[#2563EB]/20 border-[#38BDF8] text-white scale-[1.02]'
-                        : 'border-transparent text-slate-300 hover:bg-[#171B27]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Col 2: Channel List */}
-            <div className="lg:col-span-4 rounded-xl bg-[#12151E] border border-[#1F2433] p-4 flex flex-col space-y-3">
-              <div className="text-sm font-bold text-white">
-                Chaînes ({filteredChannels.length})
-              </div>
-              <div className="space-y-2 flex-1 overflow-y-auto">
-                {filteredChannels.map((ch) => {
-                  const active = previewChannel.id === ch.id;
-                  const isFav = favoriteIds.includes(ch.id);
-                  return (
-                    <div
-                      key={ch.id}
-                      onClick={() => {
-                        if (active) setIsFullscreen(true);
-                        else setPreviewChannel(ch);
-                      }}
-                      className={`p-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
-                        active
-                          ? 'bg-[#2563EB]/20 border-[#38BDF8] scale-[1.02]'
-                          : 'bg-[#08090D]/60 border-transparent hover:border-[#1F2433]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-lg bg-[#08090D] border border-[#1F2433] flex items-center justify-center font-mono text-[10px] font-bold text-[#38BDF8] shrink-0">
-                          {ch.code}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-white truncate">{ch.name}</div>
-                          <div className="text-[11px] text-slate-400 truncate">
-                            {ch.currentProgram}
-                          </div>
-                        </div>
+              {settingsTab === 'account' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 space-y-3">
+                      <div className="text-sm font-bold text-white flex items-center gap-2">
+                        <Tv className="w-4 h-4 text-[#38BDF8]" />
+                        Device Info
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleFavorite(ch.id);
-                        }}
-                        aria-label="Basculer favori"
-                        className="p-1.5 text-slate-400 hover:text-[#38BDF8] cursor-pointer"
-                      >
-                        <Heart
-                          className={`w-3.5 h-3.5 ${isFav ? 'fill-[#38BDF8] text-[#38BDF8]' : ''}`}
-                        />
-                      </button>
+                      <div className="space-y-1">
+                        <div className="text-[11px] text-slate-400">MAC</div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('MAC', device.macAddress)}
+                          className="w-full rounded-lg bg-[#070912] border border-[#1F263D] px-3 py-2 flex items-center justify-between text-xs font-mono text-white cursor-pointer"
+                        >
+                          <span>{device.macAddress}</span>
+                          <span className="text-slate-400 inline-flex items-center gap-1 font-sans">
+                            <Copy className="w-3 h-3" /> Copy
+                          </span>
+                        </button>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-[11px] text-slate-400">Device Key</div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('Device Key', device.deviceKey)}
+                          className="w-full rounded-lg bg-[#070912] border border-[#1F263D] px-3 py-2 flex items-center justify-between text-xs font-mono text-white cursor-pointer"
+                        >
+                          <span>{device.deviceKey}</span>
+                          <span className="text-slate-400 inline-flex items-center gap-1 font-sans">
+                            <Copy className="w-3 h-3" /> Copy
+                          </span>
+                        </button>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
 
-            {/* Col 3: Mini-Player PiP + EPG Guide */}
-            <div className="lg:col-span-5 flex flex-col gap-4">
-              <div
-                onClick={() => setIsFullscreen(true)}
-                className="relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-[#0F172A] via-[#08090D] to-[#12151E] border border-[#1F2433] hover:border-[#38BDF8] cursor-pointer flex flex-col justify-between p-4 group"
-              >
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-300">
-                  <span>PiP · {previewChannel.resolution}</span>
-                  <span>{device.streamFormat.toUpperCase()}</span>
-                </div>
-                <div className="text-center space-y-2">
-                  <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#2563EB]/90 text-white group-hover:scale-105 transition-transform">
-                    <Maximize2 className="w-5 h-5" />
+                    <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 space-y-3">
+                      <div className="text-sm font-bold text-white flex items-center gap-2">
+                        <User className="w-4 h-4 text-emerald-400" />
+                        Playlist Info
+                      </div>
+                      <div className="flex justify-between text-xs">
+                        <span className="text-slate-400">Username</span>
+                        <span className="text-white font-bold">
+                          {activePlaylist?.username || activePlaylist?.name || 'demo'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-xs">
+                        <span className="text-slate-400">Status</span>
+                        <span className="text-emerald-400 font-bold">Active</span>
+                      </div>
+                      <div className="flex justify-between text-xs">
+                        <span className="text-slate-400">Expires In</span>
+                        <span className="text-white font-bold">Unlimited</span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs font-semibold text-white">{previewChannel.name}</div>
-                  <div className="text-[11px] text-slate-400">
-                    Cliquer (OK télécommande) pour le plein écran Media3
-                  </div>
-                </div>
-                <div className="h-1 bg-[#1F2433] rounded-full overflow-hidden">
-                  <div className="w-3/5 h-full bg-[#38BDF8]" />
-                </div>
-              </div>
 
-              <div className="flex-1 rounded-xl bg-[#12151E] border border-[#1F2433] p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-base font-bold text-white">{previewChannel.name}</div>
-                  <span className="text-xs font-mono text-slate-400">{previewChannel.category}</span>
-                </div>
-                <div className="space-y-1">
-                  <div className="text-xs text-[#38BDF8] font-medium">Programme en cours</div>
-                  <div className="text-sm text-white">{previewChannel.currentProgram}</div>
-                </div>
-                <div className="space-y-1 pt-2 border-t border-[#1F2433]">
-                  <div className="text-xs text-slate-400">À suivre</div>
-                  <div className="text-xs text-slate-300">{previewChannel.nextProgram}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* SCREEN 3B: FULLSCREEN MEDIA3 EXOPLAYER WITH OSD */}
-        {screen === 'livetv' && isFullscreen && (
-          <div className="flex-1 relative bg-gradient-to-br from-[#060B18] via-[#08090D] to-[#0B1426] p-7 flex flex-col justify-between">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="text-xs font-mono text-[#38BDF8]">
-                  Media3 ExoPlayer ·{' '}
-                  {device.playerEngine === 'exoplayer_hw' ? 'Décodage Matériel' : 'Décodage Logiciel'}{' '}
-                  · {previewChannel.resolution}
-                </div>
-                <h2 className="text-2xl font-bold text-white mt-1">{previewChannel.name}</h2>
-                <p className="text-sm text-slate-300">{previewChannel.currentProgram}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsFullscreen(false)}
-                className="px-4 py-2 bg-[#12151E] border border-[#1F2433] hover:border-[#38BDF8] text-xs font-semibold text-white rounded-lg cursor-pointer"
-              >
-                Quitter plein écran
-              </button>
-            </div>
-
-            <div className="my-auto text-center space-y-2 py-12">
-              <div className="text-sm font-mono text-slate-400">
-                {isPlaying ? 'Lecture flux démo en cours' : 'En pause'} · Audio : {audioTrack} ·
-                Sous-titres : {subtitleTrack}
-              </div>
-            </div>
-
-            {/* OSD Controls Bar */}
-            <div className="rounded-xl bg-[#12151E]/95 border border-[#1F2433] p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPlaying((p) => !p)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg cursor-pointer"
-                >
-                  {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  {isPlaying ? 'Pause' : 'Lecture'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchChannelByOffset(-1)}
-                  className="inline-flex items-center gap-1 px-3 py-2 bg-[#08090D] border border-[#1F2433] hover:border-[#38BDF8] text-xs text-white rounded-lg cursor-pointer"
-                >
-                  <ChevronDown className="w-3.5 h-3.5" />
-                  CH-
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchChannelByOffset(1)}
-                  className="inline-flex items-center gap-1 px-3 py-2 bg-[#08090D] border border-[#1F2433] hover:border-[#38BDF8] text-xs text-white rounded-lg cursor-pointer"
-                >
-                  <ChevronUp className="w-3.5 h-3.5" />
-                  CH+
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowTracksPanel((v) => !v)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#08090D] border border-[#1F2433] hover:border-[#38BDF8] text-xs text-slate-200 rounded-lg cursor-pointer"
-              >
-                <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" />
-                <Subtitles className="w-3.5 h-3.5 text-[#38BDF8]" />
-                Pistes Audio & Sous-titres
-              </button>
-            </div>
-
-            {showTracksPanel && (
-              <div className="absolute right-6 bottom-24 w-72 rounded-xl bg-[#12151E] border border-[#38BDF8]/50 p-4 space-y-4 shadow-2xl">
-                <div className="space-y-1.5">
-                  <div className="text-xs font-bold text-white">Piste Audio</div>
-                  {['Français (Dolby 5.1)', 'English (Original)', 'Arabe (Stereo)'].map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setAudioTrack(t)}
-                      className={`w-full text-left px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                        audioTrack === t ? 'bg-[#2563EB] text-white' : 'text-slate-300 hover:bg-[#171B27]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-                <div className="space-y-1.5 pt-2 border-t border-[#1F2433]">
-                  <div className="text-xs font-bold text-white">Sous-titres</div>
-                  {['Désactivés', 'Français', 'English', 'Español'].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setSubtitleTrack(s)}
-                      className={`w-full text-left px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                        subtitleTrack === s ? 'bg-[#2563EB] text-white' : 'text-slate-300 hover:bg-[#171B27]'
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* SCREEN 4: VOD MOVIES & SERIES */}
-        {(screen === 'movies' || screen === 'series') && !selectedVod && (
-          <div className="flex-1 p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <h2 className="text-xl font-bold text-white">
-                {screen === 'movies' ? 'Films (VOD)' : 'Séries'}
-              </h2>
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={vodSearch}
-                  onChange={(e) => setVodSearch(e.target.value)}
-                  placeholder="Rechercher un titre..."
-                  className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#12151E] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-xs text-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {filteredVod.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedVod(item);
-                    setSelectedSeason(1);
-                  }}
-                  className="text-left rounded-xl overflow-hidden bg-[#12151E] border-2 border-[#1F2433] hover:border-[#38BDF8] hover:scale-[1.03] transition-all cursor-pointer"
-                >
-                  <div
-                    className={`aspect-[3/4] bg-gradient-to-br ${item.gradient} p-5 flex flex-col justify-between`}
-                  >
-                    <div className="flex items-center justify-between text-xs font-mono text-white/90">
-                      <span>{item.year}</span>
-                      <span className="inline-flex items-center gap-1">
-                        <Star className="w-3 h-3 fill-[#38BDF8] text-[#38BDF8]" />
-                        {item.rating}
+                  <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 space-y-2.5">
+                    <div className="text-sm font-bold text-white flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-[#F5A623]" />
+                      App Info Status
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-400">Status</span>
+                      <span className="px-2.5 py-1 rounded bg-[#F5A623]/15 text-[#F5A623] font-bold">
+                        {getLicenseLabel(device.licenseType)}
                       </span>
                     </div>
-                    <div>
-                      <div className="text-xs text-[#38BDF8]">{item.genre}</div>
-                      <div className="text-lg font-bold text-white mt-0.5">{item.title}</div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-400">Website</span>
+                      <span className="text-[#F5A623] underline font-bold">
+                        diamondplus.ai.studio
+                      </span>
                     </div>
-                  </div>
-                  <div className="p-3.5 text-xs text-slate-400 flex items-center justify-between">
-                    <span>{item.duration}</span>
-                    <span className="text-slate-200">Détails</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* SCREEN 4B: VOD / SERIES DETAIL */}
-        {(screen === 'movies' || screen === 'series') && selectedVod && (
-          <div className="flex-1 p-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-            <div
-              className={`md:col-span-4 aspect-[3/4] rounded-2xl bg-gradient-to-br ${selectedVod.gradient} border border-[#1F2433] p-6 flex flex-col justify-end`}
-            >
-              <div className="text-xs text-[#38BDF8]">{selectedVod.genre}</div>
-              <div className="text-2xl font-bold text-white mt-1">{selectedVod.title}</div>
-            </div>
-
-            <div className="md:col-span-8 space-y-5">
-              <div className="space-y-2">
-                <div className="text-xs text-slate-400 font-mono tabular-nums">
-                  {selectedVod.year} · {selectedVod.duration} · Note {selectedVod.rating}/10
-                </div>
-                <h2 className="text-3xl font-bold text-white">{selectedVod.title}</h2>
-                <p className="text-sm text-slate-300 leading-relaxed">{selectedVod.synopsis}</p>
-              </div>
-
-              <div className="text-xs text-slate-400">
-                <span className="text-slate-200 font-semibold">Casting :</span> {selectedVod.cast}
-              </div>
-
-              {selectedVod.seasons && (
-                <div className="space-y-3 pt-2 border-t border-[#1F2433]">
-                  <div className="flex items-center gap-2">
-                    {Array.from({ length: selectedVod.seasons }, (_, i) => i + 1).map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => setSelectedSeason(s)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                          selectedSeason === s
-                            ? 'bg-[#2563EB] text-white'
-                            : 'bg-[#12151E] border border-[#1F2433] text-slate-300'
-                        }`}
-                      >
-                        Saison {s}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {[1, 2, 3].map((ep) => (
-                      <div
-                        key={ep}
-                        className="p-3 rounded-lg bg-[#12151E] border border-[#1F2433] text-xs text-slate-200"
-                      >
-                        S0{selectedSeason}E0{ep} · Épisode {ep} (48 min)
-                      </div>
-                    ))}
                   </div>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScreen('livetv');
-                    setIsFullscreen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg cursor-pointer"
-                >
-                  <Play className="w-4 h-4" />
-                  Lire avec Media3
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleFavorite(selectedVod.id)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#12151E] border border-[#1F2433] hover:border-[#38BDF8] text-white text-xs font-medium rounded-lg cursor-pointer"
-                >
-                  <Heart
-                    className={`w-4 h-4 ${
-                      favoriteIds.includes(selectedVod.id) ? 'fill-[#38BDF8] text-[#38BDF8]' : ''
-                    }`}
-                  />
-                  {favoriteIds.includes(selectedVod.id)
-                    ? 'Dans vos favoris'
-                    : 'Ajouter aux favoris'}
-                </button>
-              </div>
+              {settingsTab === 'language' && (
+                <div className="space-y-4">
+                  <div className="rounded-xl bg-[#F5A623]/15 border border-[#F5A623]/60 p-4 flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-400">CURRENT LANGUAGE</div>
+                      <div className="text-base font-extrabold text-white">{selectedLangName}</div>
+                    </div>
+                    <Check className="w-5 h-5 text-[#F5A623]" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {LANGUAGES.map((lang) => {
+                      const active = selectedLangName === lang.name;
+                      return (
+                        <button
+                          key={lang.name}
+                          type="button"
+                          onClick={() => {
+                            setSelectedLangName(lang.name);
+                            void onUpdateDeviceSettings({ language: lang.code });
+                          }}
+                          className={`rounded-xl px-4 py-3 border flex items-center justify-between text-left cursor-pointer ${
+                            active
+                              ? 'bg-[#F5A623]/15 border-[#F5A623]'
+                              : 'bg-[#0F1322] border-[#1F263D]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className="text-lg">{lang.flag}</span>
+                            <div>
+                              <div className="text-xs font-bold text-white">{lang.name}</div>
+                              <div className="text-[11px] text-slate-400">{lang.sub}</div>
+                            </div>
+                          </div>
+                          {active ? (
+                            <CheckCircle2 className="w-4 h-4 text-[#F5A623]" />
+                          ) : (
+                            <span className="w-4 h-4 rounded-full border border-slate-600" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {settingsTab === 'hide' && (
+                <div className="space-y-3">
+                  {[
+                    { title: 'Live TV', sub: 'Show, hide, and reorder live TV categories', icon: Tv },
+                    { title: 'Movies', sub: 'Show, hide, and reorder movie categories', icon: Film },
+                    { title: 'Series', sub: 'Show, hide, and reorder series categories', icon: Play },
+                  ].map((row) => {
+                    const Icon = row.icon;
+                    return (
+                      <div
+                        key={row.title}
+                        className="rounded-xl bg-[#0F1322] border border-[#1F263D] px-4 py-3.5 flex items-center justify-between"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-lg bg-[#141A2C] flex items-center justify-center text-white">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-white">{row.title}</div>
+                            <div className="text-xs text-slate-400">{row.sub}</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-[#F5A623]/15 text-[#F5A623] text-xs font-bold">
+                            0 categories
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-slate-500" />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {settingsTab === 'parental' && (
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Shield className="w-5 h-5 text-slate-400" />
+                      <div>
+                        <div className="text-[10px] font-bold text-slate-500">PARENTAL LOCK</div>
+                        <div className="text-sm font-bold text-white">
+                          {parentalEnabled ? `Enabled (PIN: ${device.parentalPin})` : 'Disabled'}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setParentalEnabled((v) => !v)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                        parentalEnabled
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-[#141A2C] text-slate-300'
+                      }`}
+                    >
+                      {parentalEnabled ? 'Disable' : 'Enable'}
+                    </button>
+                  </div>
+                  <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-[#F5A623]/15 flex items-center justify-center text-[#F5A623]">
+                        <Lock className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-white">Setup Parental PIN</div>
+                        <div className="text-xs text-slate-400">
+                          Choose a PIN to secure adult streams
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-500" />
+                  </div>
+                </div>
+              )}
+
+              {settingsTab === 'clear' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {[
+                      {
+                        title: 'Recently Watching',
+                        desc: 'Clear your recently watched history for Live TV, Movies, and Series',
+                      },
+                      {
+                        title: 'Favorites',
+                        desc: 'Remove all saved favorites from Live TV, Movies, and Series',
+                      },
+                      {
+                        title: 'Watch Progress',
+                        desc: 'Clear saved playback positions for Movies and Series episodes',
+                      },
+                    ].map((card) => (
+                      <div
+                        key={card.title}
+                        className="rounded-xl bg-[#0A1614] border border-emerald-500/40 p-4 flex flex-col justify-between gap-4"
+                      >
+                        <div className="space-y-2">
+                          <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-400">
+                            <Check className="w-4 h-4" />
+                          </div>
+                          <div className="text-sm font-bold text-white">{card.title}</div>
+                          <p className="text-[11px] text-slate-400 leading-relaxed">{card.desc}</p>
+                        </div>
+                        <div className="w-full py-2 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold text-center">
+                          No Data
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="rounded-xl bg-red-500/10 border border-red-500/40 p-4 flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-red-500/20 flex items-center justify-center text-red-400">
+                        <Trash2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-white">Clear All Playlists Data</div>
+                        <div className="text-xs text-slate-400">
+                          Wipes favorites, history and progress across every playlist
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void onUpdateDeviceSettings({ cacheClearedAt: new Date().toISOString() })
+                      }
+                      className="px-4 py-2 rounded-lg bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* SCREEN 5: SETTINGS */}
-        {screen === 'settings' && (
-          <div className="flex-1 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-xl bg-[#12151E] border border-[#1F2433] p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-white">Playlists & Portail</h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReloading(true);
-                    setTimeout(() => setReloading(false), 900);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#08090D] border border-[#1F2433] hover:border-[#38BDF8] text-xs text-[#38BDF8] rounded-lg cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${reloading ? 'animate-spin' : ''}`} />
-                  {reloading ? 'Rechargement...' : 'Reload Portal'}
-                </button>
+        {/* =============================================================== */}
+        {/* 6. LIVE TV & REPLAY 3-COLUMN SCREEN                             */}
+        {/* =============================================================== */}
+        {(screen === 'live-tv' || screen === 'replay') && (
+          <div className="flex flex-col flex-1 min-h-[540px]">
+            <div className="px-5 py-3 bg-[#0B0E1A] border-b border-[#1F263D] flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setScreen('home')}
+                className="inline-flex items-center gap-1 text-base font-extrabold text-white cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+                {screen === 'replay' ? 'Replay' : 'Live TV'}
+              </button>
+              <span className="text-xs font-extrabold text-white hidden sm:inline">
+                Diamond<span className="text-[#F5A623]">+</span>
+              </span>
+              <div className="relative flex-1 max-w-xl">
+                <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchChannels}
+                  onChange={(e) => setSearchChannels(e.target.value)}
+                  placeholder="Search channels..."
+                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0F1322] border border-[#1F263D] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#F5A623]"
+                />
               </div>
-
-              <div className="space-y-2">
-                {playlists.length === 0 ? (
-                  <p className="text-xs text-slate-400">
-                    Ajoutez une playlist depuis le portail web « Playlists » pour la voir ici.
-                  </p>
-                ) : (
-                  playlists.map((pl) => (
-                    <button
-                      key={pl.id}
-                      type="button"
-                      onClick={() => setActivePlaylistId(pl.id)}
-                      className={`w-full text-left p-3.5 rounded-lg border text-xs flex items-center justify-between cursor-pointer ${
-                        activePlaylistId === pl.id
-                          ? 'bg-[#2563EB]/20 border-[#38BDF8] text-white'
-                          : 'bg-[#08090D] border-[#1F2433] text-slate-300'
-                      }`}
-                    >
-                      <span>{pl.name}</span>
-                      <span className="font-mono text-slate-400">{pl.type.toUpperCase()}</span>
-                    </button>
-                  ))
-                )}
-              </div>
-
-              <div className="pt-3 border-t border-[#1F2433] flex items-center justify-between text-xs">
-                <span className="text-slate-300 flex items-center gap-2">
-                  <Lock className="w-3.5 h-3.5 text-[#38BDF8]" />
-                  Contrôle parental (Code PIN)
-                </span>
-                <span className="font-mono text-white tabular-nums">{device.parentalPin}</span>
+              <div className="w-9 h-9 rounded-lg bg-[#0F1322] border border-[#1F263D] flex items-center justify-center text-slate-300">
+                <SlidersHorizontal className="w-4 h-4" />
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#12151E] border border-[#1F2433] p-6 space-y-5">
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <SlidersHorizontal className="w-4 h-4 text-[#38BDF8]" />
-                Lecteur Media3 & Préférences
-              </h2>
-
-              <div className="space-y-2">
-                <label className="text-xs text-slate-400">Décodeur AndroidX Media3</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ['exoplayer_hw', 'ExoPlayer Hardware'],
-                      ['exoplayer_sw', 'ExoPlayer Software'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => void onUpdateDeviceSettings({ playerEngine: val })}
-                      className={`py-2 px-3 rounded-lg text-xs font-medium border cursor-pointer ${
-                        device.playerEngine === val
-                          ? 'bg-[#2563EB] border-[#38BDF8] text-white'
-                          : 'bg-[#08090D] border-[#1F2433] text-slate-300'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+            <div className="grid grid-cols-1 md:grid-cols-12 flex-1 divide-y md:divide-y-0 md:divide-x divide-[#1F263D]">
+              <div className="md:col-span-4 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold tracking-widest text-slate-500">
+                    CATEGORIES
+                  </span>
+                  <div className="w-7 h-7 rounded-lg bg-[#F5A623]/15 border border-[#F5A623]/50 flex items-center justify-center text-[#F5A623]">
+                    <Layers className="w-3.5 h-3.5" />
+                  </div>
                 </div>
+                {screen === 'live-tv' && (
+                  <div className="space-y-1.5">
+                    {['All Channels', 'Sports 4K', 'Cinema & Movies', 'Documentaries'].map((c, i) => (
+                      <div
+                        key={c}
+                        className={`px-3 py-2.5 rounded-lg text-xs font-semibold ${
+                          i === 0
+                            ? 'bg-[#F5A623]/15 border border-[#F5A623]/60 text-[#F5A623]'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        {c}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs text-slate-400">Format de flux</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ['m3u8', 'HLS (.m3u8)'],
-                      ['ts', 'MPEG-TS (.ts)'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => void onUpdateDeviceSettings({ streamFormat: val })}
-                      className={`py-2 px-3 rounded-lg text-xs font-mono border cursor-pointer ${
-                        device.streamFormat === val
-                          ? 'bg-[#2563EB] border-[#38BDF8] text-white'
-                          : 'bg-[#08090D] border-[#1F2433] text-slate-300'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+              <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-slate-500 gap-2">
+                <Tv className="w-8 h-8 opacity-50" />
+                <span className="text-xs font-semibold">
+                  {screen === 'replay' ? 'No channels' : 'Demo 4K HLS Channel Ready'}
+                </span>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs text-slate-400">Langue de l’application</label>
-                <div className="grid grid-cols-4 gap-2">
-                  {(
-                    [
-                      ['fr', 'FR'],
-                      ['en', 'EN'],
-                      ['ar', 'AR'],
-                      ['es', 'ES'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => void onUpdateDeviceSettings({ language: val })}
-                      className={`py-2 rounded-lg text-xs font-mono border cursor-pointer ${
-                        device.language === val
-                          ? 'bg-[#2563EB] border-[#38BDF8] text-white'
-                          : 'bg-[#08090D] border-[#1F2433] text-slate-300'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+              <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-slate-500 gap-2">
+                <Tv className="w-8 h-8 opacity-50" />
+                <span className="text-xs font-semibold">Select a channel</span>
               </div>
             </div>
           </div>

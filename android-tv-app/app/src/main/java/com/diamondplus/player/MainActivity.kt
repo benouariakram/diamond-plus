@@ -1,41 +1,55 @@
 package com.diamondplus.player
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
+import com.diamondplus.player.data.local.LocalPlaylistStore
+import com.diamondplus.player.data.local.PlayerLocalSettings
+import com.diamondplus.player.data.local.SavedPlaylistConfig
+import com.diamondplus.player.data.local.VodEntity
+import com.diamondplus.player.data.remote.M3uParser
 import com.diamondplus.player.ui.livetv.LiveTvThreeColumnScreen
 import com.diamondplus.player.ui.player.Media3FullscreenPlayer
+import com.diamondplus.player.ui.screens.*
 import com.diamondplus.player.ui.splash.AppStartupState
 import com.diamondplus.player.ui.splash.DiamondMainViewModel
+import com.diamondplus.player.ui.splash.LicenseStatus
+import com.diamondplus.player.ui.theme.DiamondProColors
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
-private enum class ActiveTvTab {
-    HOME, LIVE_TV, FULLSCREEN, MOVIES, SERIES, SETTINGS
+private enum class ProRoute {
+    SPLASH_SETUP,
+    HOME,
+    PLAYLISTS,
+    UPGRADE,
+    SETTINGS,
+    LIVE_TV,
+    REPLAY,
+    MOVIES,
+    SERIES,
+    FULLSCREEN
 }
 
 @AndroidEntryPoint
@@ -44,292 +58,412 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var okHttpClient: OkHttpClient
 
+    @Inject
+    lateinit var m3uParser: M3uParser
+
+    @Inject
+    lateinit var localPlaylistStore: LocalPlaylistStore
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    background = Color(0xFF08090D),
-                    surface = Color(0xFF12151E),
-                    primary = Color(0xFF2563EB),
+                    background = DiamondProColors.BgMidnight,
+                    surface = DiamondProColors.SurfaceCard,
+                    primary = DiamondProColors.GoldPrimary,
                     secondary = Color(0xFF38BDF8)
                 )
             ) {
-                DiamondRootHost(okHttpClient = okHttpClient)
+                DiamondProRootHost(
+                    okHttpClient = okHttpClient,
+                    m3uParser = m3uParser,
+                    localPlaylistStore = localPlaylistStore
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DiamondRootHost(
+private fun DiamondProRootHost(
     okHttpClient: OkHttpClient,
+    m3uParser: M3uParser,
+    localPlaylistStore: LocalPlaylistStore,
     viewModel: DiamondMainViewModel = hiltViewModel()
 ) {
-    val state by viewModel.startupState.collectAsState()
-    var activeTab by remember { mutableStateOf(ActiveTvTab.HOME) }
-    var useSoftwareDecoder by remember { mutableStateOf(false) }
-    var streamFormat by remember { mutableStateOf("m3u8") }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("ALL") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val startupState by viewModel.startupState.collectAsState()
 
-    val demoCategories = remember {
-        listOf(
-            CategoryEntity("ALL", "Toutes les catégories", "live"),
-            CategoryEntity("SPORTS", "Sports 4K", "live"),
-            CategoryEntity("CINEMA", "Cinéma", "live"),
-            CategoryEntity("DOCS", "Documentaires", "live")
-        )
-    }
+    var route by remember { mutableStateOf(ProRoute.SPLASH_SETUP) }
+    var returnRoute by remember { mutableStateOf(ProRoute.LIVE_TV) }
+    var setupProgress by remember { mutableIntStateOf(20) }
+    var setupStep by remember { mutableIntStateOf(1) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
 
-    val demoChannels = remember {
-        listOf(
-            ChannelEntity(
-                id = "demo_1",
-                name = "Diamond+ Test 4K (HLS)",
-                categoryId = "SPORTS",
-                logoUrl = "",
-                streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-                epgChannelId = "epg_1",
-                currentProgramTitle = "Flux de démonstration technique HLS",
-                nextProgramTitle = "Ajoutez votre playlist M3U / Xtream sur le portail web"
-            ),
-            ChannelEntity(
-                id = "demo_2",
-                name = "Cinéma Aperçu HD",
-                categoryId = "CINEMA",
-                logoUrl = "",
-                streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-                epgChannelId = "epg_2",
-                currentProgramTitle = "Test lecteur AndroidX Media3 ExoPlayer",
-                nextProgramTitle = "Support 4K HDR / Multi-Audio / Sous-titres"
+    var localSettings by remember { mutableStateOf(PlayerLocalSettings()) }
+    var categories by remember {
+        mutableStateOf(
+            listOf(
+                CategoryEntity("ALL", "All Channels", "live"),
+                CategoryEntity("SPORTS", "Sports 4K", "live"),
+                CategoryEntity("CINEMA", "Cinema & Movies", "live")
             )
         )
     }
+    var channels by remember {
+        mutableStateOf(
+            listOf(
+                ChannelEntity(
+                    id = "demo_hls_1",
+                    name = "Diamond+ Demo 4K (HLS)",
+                    categoryId = "SPORTS",
+                    logoUrl = "",
+                    streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                    epgChannelId = "epg_1",
+                    currentProgramTitle = "Live Technical 4K Stream Test",
+                    nextProgramTitle = "Add your M3U or Xtream playlist in Playlists"
+                )
+            )
+        )
+    }
+    var vodMovies by remember {
+        mutableStateOf(
+            listOf(
+                VodEntity(
+                    id = "vod_demo_1",
+                    title = "Diamond+ 4K Showcase",
+                    mediaType = "movie",
+                    categoryId = "CINEMA",
+                    posterUrl = "",
+                    synopsis = "Demo Media3 ExoPlayer 4K HDR playback stream.",
+                    rating = "9.2",
+                    cast = "Media3 Engine",
+                    streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+                )
+            )
+        )
+    }
+    var vodSeries by remember { mutableStateOf<List<VodEntity>>(emptyList()) }
 
-    var activeChannel by remember { mutableStateOf(demoChannels.first()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategoryId by remember { mutableStateOf("ALL") }
+    var activeChannel by remember { mutableStateOf<ChannelEntity?>(channels.firstOrNull()) }
+    var playingTitle by remember { mutableStateOf("") }
+    var playingSubtitle by remember { mutableStateOf("") }
+    var playingUrl by remember { mutableStateOf("") }
+
+    fun persistSettings(updated: PlayerLocalSettings) {
+        localSettings = updated
+        scope.launch { localPlaylistStore.saveSettings(updated) }
+    }
+
+    suspend fun loadActivePlaylistIntoMemory(active: SavedPlaylistConfig?) {
+        if (active == null) return
+        if (active.type == "m3u" && active.m3uUrl.startsWith("http")) {
+            runCatching {
+                val parsed = m3uParser.fetchAndParse(active.m3uUrl)
+                if (parsed.isNotEmpty()) {
+                    val groups = parsed.map { it.groupTitle }.distinct()
+                    val catList = listOf(CategoryEntity("ALL", "All Channels (${parsed.size})", "live")) +
+                        groups.map { g -> CategoryEntity(g, g, "live") }
+                    val chList = parsed.take(1500).mapIndexed { idx, item ->
+                        ChannelEntity(
+                            id = "m3u_$idx",
+                            name = item.name,
+                            categoryId = item.groupTitle,
+                            logoUrl = item.logoUrl,
+                            streamUrl = item.streamUrl,
+                            epgChannelId = item.tvgId,
+                            currentProgramTitle = item.groupTitle,
+                            nextProgramTitle = active.name
+                        )
+                    }
+                    categories = catList
+                    channels = chList
+                    activeChannel = chList.firstOrNull()
+                }
+            }
+        }
+    }
+
+    // Animated Splash Setup + Local DataStore & Playlist Loading
+    LaunchedEffect(reloadNonce) {
+        route = ProRoute.SPLASH_SETUP
+        setupStep = 1
+        setupProgress = 20
+        val loaded = localPlaylistStore.loadSettings()
+        localSettings = loaded
+        delay(350)
+
+        setupStep = 2
+        setupProgress = 48
+        val activePl = loaded.playlists.firstOrNull { it.isActive } ?: loaded.playlists.firstOrNull()
+        loadActivePlaylistIntoMemory(activePl)
+        delay(300)
+
+        setupStep = 3
+        setupProgress = 72
+        delay(220)
+
+        setupStep = 4
+        setupProgress = 90
+        delay(220)
+
+        setupStep = 5
+        setupProgress = 100
+        delay(180)
+        route = ProRoute.HOME
+    }
+
+    val credentials = when (val s = startupState) {
+        is AppStartupState.Ready -> s.credentials
+        is AppStartupState.Expired -> s.credentials
+        else -> DeviceCredentials("00:1A:79:00:00:00", "000000", "00_1A_79_00_00_00")
+    }
+
+    val planLabel = when (val s = startupState) {
+        is AppStartupState.Ready -> when (s.licenseStatus) {
+            LicenseStatus.ACTIVE_LIFETIME -> "Lifetime"
+            LicenseStatus.ACTIVE_YEARLY -> "1 Year Active"
+            LicenseStatus.TRIAL_7_DAYS -> "Free Trial"
+            LicenseStatus.EXPIRED -> "Expired"
+        }
+        is AppStartupState.Expired -> "Expired"
+        else -> "Free Trial"
+    }
+
+    val planDaysLabel = when (val s = startupState) {
+        is AppStartupState.Ready -> when (s.licenseStatus) {
+            LicenseStatus.ACTIVE_LIFETIME -> "Lifetime"
+            LicenseStatus.ACTIVE_YEARLY -> "1 Year"
+            else -> "7d"
+        }
+        else -> "7d"
+    }
+
+    val activePlaylist = localSettings.playlists.firstOrNull { it.isActive } ?: localSettings.playlists.firstOrNull()
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF08090D))
+            .background(DiamondProColors.BgMidnight)
     ) {
-        when (val current = state) {
-            is AppStartupState.Loading -> {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text("Diamond+", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-                    CircularProgressIndicator(color = Color(0xFF38BDF8))
-                    Text("Vérification de la licence...", color = Color(0xFF94A3B8), fontSize = 14.sp)
-                }
+        when (route) {
+            ProRoute.SPLASH_SETUP -> {
+                SettingUpSplitScreen(
+                    credentials = credentials,
+                    planLabel = planLabel,
+                    activePlaylistName = activePlaylist?.name,
+                    progressPercent = setupProgress,
+                    currentStepIndex = setupStep
+                )
             }
 
-            is AppStartupState.Expired -> {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF12151E))
-                        .border(1.dp, Color(0xFF1F2433), RoundedCornerShape(16.dp))
-                        .padding(32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("Licence expirée", color = Color(0xFFF59E0B), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("Adresse MAC : ${current.credentials.macAddress}", color = Color.White, fontSize = 16.sp)
-                    Text("Device Key : ${current.credentials.deviceKey}", color = Color(0xFF38BDF8), fontSize = 16.sp)
-                    Text("Activez votre appareil sur : ${current.activationUrl}", color = Color(0xFF94A3B8), fontSize = 13.sp)
-                }
+            ProRoute.HOME -> {
+                HomeBrowseScreen(
+                    activePlaylist = activePlaylist,
+                    planDaysLabel = planDaysLabel,
+                    channelsCount = channels.size,
+                    onOpenDeviceUpgrade = { route = ProRoute.UPGRADE },
+                    onReload = {
+                        viewModel.syncDeviceWithBackend()
+                        reloadNonce += 1
+                    },
+                    onOpenSettings = { route = ProRoute.SETTINGS },
+                    onOpenPlaylists = { route = ProRoute.PLAYLISTS },
+                    onOpenReplay = { route = ProRoute.REPLAY },
+                    onOpenLiveTv = { route = ProRoute.LIVE_TV },
+                    onOpenMovies = { route = ProRoute.MOVIES },
+                    onOpenSeries = { route = ProRoute.SERIES }
+                )
             }
 
-            is AppStartupState.Ready -> {
-                when (activeTab) {
-                    ActiveTvTab.HOME -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(28.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Diamond+", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "MAC ${current.credentials.macAddress}  ·  Key ${current.credentials.deviceKey}",
-                                    color = Color(0xFF38BDF8),
-                                    fontSize = 13.sp
-                                )
-                            }
+            ProRoute.PLAYLISTS -> {
+                PlaylistsQrSplitScreen(
+                    credentials = credentials,
+                    planLabel = planLabel,
+                    playlists = localSettings.playlists,
+                    autoLoadPlaylist = localSettings.autoLoadPlaylist,
+                    onToggleAutoLoad = { enabled ->
+                        persistSettings(localSettings.copy(autoLoadPlaylist = enabled))
+                    },
+                    onAddPlaylist = { newPl ->
+                        val updatedList = localSettings.playlists.map { it.copy(isActive = false) } + newPl
+                        persistSettings(localSettings.copy(playlists = updatedList))
+                        Toast.makeText(context, "Playlist ajoutée — chargement...", Toast.LENGTH_SHORT).show()
+                        reloadNonce += 1
+                    },
+                    onSelectPlaylist = { targetId ->
+                        val updatedList = localSettings.playlists.map { it.copy(isActive = it.id == targetId) }
+                        persistSettings(localSettings.copy(playlists = updatedList))
+                        reloadNonce += 1
+                    },
+                    onDeletePlaylist = { targetId ->
+                        val updatedList = localSettings.playlists.filterNot { it.id == targetId }
+                        persistSettings(localSettings.copy(playlists = updatedList))
+                    },
+                    onReloadPlaylists = {
+                        viewModel.syncDeviceWithBackend()
+                        reloadNonce += 1
+                    },
+                    onClose = { route = ProRoute.HOME }
+                )
+            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                listOf(
-                                    "Live TV" to ActiveTvTab.LIVE_TV,
-                                    "Films (VOD)" to ActiveTvTab.MOVIES,
-                                    "Séries" to ActiveTvTab.SERIES,
-                                    "Paramètres" to ActiveTvTab.SETTINGS
-                                ).forEach { (title, target) ->
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(175.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(Color(0xFF12151E))
-                                            .border(1.dp, Color(0xFF1F2433), RoundedCornerShape(16.dp))
-                                            .focusable()
-                                            .clickable { activeTab = target }
-                                            .padding(20.dp),
-                                        contentAlignment = Alignment.BottomStart
-                                    ) {
-                                        Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            }
+            ProRoute.UPGRADE -> {
+                UpgradeActivateScreen(
+                    credentials = credentials,
+                    onCheckAgain = {
+                        viewModel.syncDeviceWithBackend()
+                        Toast.makeText(context, "Vérification de la licence...", Toast.LENGTH_SHORT).show()
+                    },
+                    onClose = { route = ProRoute.HOME }
+                )
+            }
 
-                            Text(
-                                text = "Diamond+ est uniquement un lecteur multimédia et ne fournit aucun contenu.",
-                                color = Color(0xFF64748B),
-                                fontSize = 12.sp
+            ProRoute.SETTINGS -> {
+                SettingsProScreen(
+                    credentials = credentials,
+                    planLabel = planLabel,
+                    expiryDaysLabel = planDaysLabel,
+                    activePlaylist = activePlaylist,
+                    settings = localSettings,
+                    liveCategoriesCount = categories.size,
+                    moviesCategoriesCount = if (vodMovies.isEmpty()) 0 else 1,
+                    seriesCategoriesCount = if (vodSeries.isEmpty()) 0 else 1,
+                    onSelectLanguage = { lang ->
+                        persistSettings(localSettings.copy(language = lang))
+                    },
+                    onUpdateParental = { enabled, pin ->
+                        persistSettings(localSettings.copy(parentalEnabled = enabled, parentalPin = pin))
+                    },
+                    onClearRecentlyWatched = {
+                        persistSettings(localSettings.copy(recentChannelIds = emptyList()))
+                        Toast.makeText(context, "Historique effacé", Toast.LENGTH_SHORT).show()
+                    },
+                    onClearFavorites = {
+                        persistSettings(localSettings.copy(favoriteChannelIds = emptySet()))
+                        Toast.makeText(context, "Favoris effacés", Toast.LENGTH_SHORT).show()
+                    },
+                    onClearWatchProgress = {
+                        Toast.makeText(context, "Progression réinitialisée", Toast.LENGTH_SHORT).show()
+                    },
+                    onClearAllPlaylistsData = {
+                        persistSettings(
+                            localSettings.copy(
+                                playlists = emptyList(),
+                                favoriteChannelIds = emptySet(),
+                                recentChannelIds = emptyList()
                             )
-                        }
-                    }
-
-                    ActiveTvTab.LIVE_TV -> {
-                        val filtered = demoChannels.filter { ch ->
-                            (selectedCategory == "ALL" || ch.categoryId == selectedCategory) &&
-                                (searchQuery.isBlank() || ch.name.contains(searchQuery, ignoreCase = true))
-                        }
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Button(
-                                    onClick = { activeTab = ActiveTvTab.HOME },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF12151E))
-                                ) { Text("← Accueil", color = Color.White) }
-                                Text("Live TV · 3 Colonnes", color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                            LiveTvThreeColumnScreen(
-                                categories = demoCategories,
-                                channels = filtered,
-                                selectedCategoryId = selectedCategory,
-                                previewChannel = activeChannel,
-                                searchQuery = searchQuery,
-                                onSearchChange = { searchQuery = it },
-                                onSelectCategory = { selectedCategory = it },
-                                onFocusChannel = { activeChannel = it },
-                                onOpenFullscreen = {
-                                    activeChannel = it
-                                    activeTab = ActiveTvTab.FULLSCREEN
-                                },
-                                miniPlayerContent = { ch ->
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(ch.name, color = Color.White, fontWeight = FontWeight.Bold)
-                                        Spacer(Modifier.height(6.dp))
-                                        Text("Cliquer / OK pour plein écran Media3", color = Color(0xFF38BDF8), fontSize = 12.sp)
-                                    }
-                                }
-                            )
-                        }
-                    }
-
-                    ActiveTvTab.FULLSCREEN -> {
-                        Media3FullscreenPlayer(
-                            title = activeChannel.name,
-                            epgSubtitle = activeChannel.currentProgramTitle,
-                            streamUrl = activeChannel.streamUrl,
-                            useSoftwareDecoder = useSoftwareDecoder,
-                            okHttpClient = okHttpClient,
-                            onChannelUp = {
-                                val idx = demoChannels.indexOfFirst { it.id == activeChannel.id }
-                                activeChannel = demoChannels[(idx + 1) % demoChannels.size]
-                            },
-                            onChannelDown = {
-                                val idx = demoChannels.indexOfFirst { it.id == activeChannel.id }
-                                activeChannel = demoChannels[(idx - 1 + demoChannels.size) % demoChannels.size]
-                            },
-                            onExit = { activeTab = ActiveTvTab.LIVE_TV }
                         )
-                    }
+                        Toast.makeText(context, "Données réinitialisées", Toast.LENGTH_SHORT).show()
+                    },
+                    onClose = { route = ProRoute.HOME }
+                )
+            }
 
-                    ActiveTvTab.MOVIES, ActiveTvTab.SERIES -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(28.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Button(
-                                onClick = { activeTab = ActiveTvTab.HOME },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF12151E))
-                            ) { Text("← Retour Accueil", color = Color.White) }
-                            Text(
-                                text = if (activeTab == ActiveTvTab.MOVIES) "Catalogue Films (VOD)" else "Catalogue Séries",
-                                color = Color.White,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Connectez votre adresse MAC (${current.credentials.macAddress}) et Device Key (${current.credentials.deviceKey}) sur le portail web Diamond+ pour synchroniser vos playlists M3U ou Xtream Codes.",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-
-                    ActiveTvTab.SETTINGS -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(28.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Button(
-                                onClick = { activeTab = ActiveTvTab.HOME },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF12151E))
-                            ) { Text("← Retour Accueil", color = Color.White) }
-
-                            Text("Paramètres Diamond+", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Text("Adresse MAC : ${current.credentials.macAddress}", color = Color.White, fontSize = 15.sp)
-                            Text("Device Key : ${current.credentials.deviceKey}", color = Color(0xFF38BDF8), fontSize = 15.sp)
-                            Text("Licence : ${current.licenseStatus.name} (${current.expiresAt})", color = Color(0xFF94A3B8), fontSize = 14.sp)
-                            Text("Code PIN parental : ${current.parentalPin}", color = Color(0xFF94A3B8), fontSize = 14.sp)
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Button(
-                                    onClick = { useSoftwareDecoder = !useSoftwareDecoder },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
-                                ) {
-                                    Text(if (useSoftwareDecoder) "Décodeur : Software" else "Décodeur : Hardware 4K")
-                                }
-                                Button(
-                                    onClick = { streamFormat = if (streamFormat == "m3u8") "ts" else "m3u8" },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF12151E))
-                                ) {
-                                    Text("Format : ${streamFormat.uppercase()}")
-                                }
-                                Button(
-                                    onClick = { viewModel.syncDeviceWithBackend() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF12151E))
-                                ) {
-                                    Text("Reload Portal")
-                                }
-                            }
-                        }
+            ProRoute.LIVE_TV, ProRoute.REPLAY -> {
+                val isReplay = route == ProRoute.REPLAY
+                val displayChannels = if (isReplay && activePlaylist == null) {
+                    emptyList()
+                } else {
+                    channels.filter { ch ->
+                        (selectedCategoryId == "ALL" || ch.categoryId == selectedCategoryId) &&
+                            (searchQuery.isBlank() || ch.name.contains(searchQuery, ignoreCase = true))
                     }
                 }
+                LiveTvThreeColumnScreen(
+                    screenTitle = if (isReplay) "Replay" else "Live TV",
+                    categories = if (isReplay && activePlaylist == null) emptyList() else categories,
+                    channels = displayChannels,
+                    selectedCategoryId = selectedCategoryId,
+                    previewChannel = if (displayChannels.isEmpty()) null else activeChannel,
+                    searchQuery = searchQuery,
+                    onBack = { route = ProRoute.HOME },
+                    onSearchChange = { searchQuery = it },
+                    onSelectCategory = { selectedCategoryId = it },
+                    onFocusChannel = { activeChannel = it },
+                    onOpenFullscreen = { ch ->
+                        activeChannel = ch
+                        playingTitle = ch.name
+                        playingSubtitle = ch.currentProgramTitle
+                        playingUrl = ch.streamUrl
+                        returnRoute = route
+                        route = ProRoute.FULLSCREEN
+                    },
+                    miniPlayerContent = { ch ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(ch.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Text("Appuyer pour ouvrir Media3 4K", color = DiamondProColors.GoldPrimary, fontSize = 11.sp)
+                        }
+                    }
+                )
+            }
+
+            ProRoute.MOVIES -> {
+                VodCatalogProScreen(
+                    title = "Movies",
+                    items = vodMovies,
+                    onBack = { route = ProRoute.HOME },
+                    onOpenPlaylists = { route = ProRoute.PLAYLISTS },
+                    onPlayItem = { item ->
+                        playingTitle = item.title
+                        playingSubtitle = item.synopsis
+                        playingUrl = item.streamUrl
+                        returnRoute = ProRoute.MOVIES
+                        route = ProRoute.FULLSCREEN
+                    }
+                )
+            }
+
+            ProRoute.SERIES -> {
+                VodCatalogProScreen(
+                    title = "Series",
+                    items = vodSeries,
+                    onBack = { route = ProRoute.HOME },
+                    onOpenPlaylists = { route = ProRoute.PLAYLISTS },
+                    onPlayItem = { item ->
+                        playingTitle = item.title
+                        playingSubtitle = item.synopsis
+                        playingUrl = item.streamUrl
+                        returnRoute = ProRoute.SERIES
+                        route = ProRoute.FULLSCREEN
+                    }
+                )
+            }
+
+            ProRoute.FULLSCREEN -> {
+                Media3FullscreenPlayer(
+                    title = playingTitle,
+                    epgSubtitle = playingSubtitle,
+                    streamUrl = playingUrl,
+                    useSoftwareDecoder = false,
+                    okHttpClient = okHttpClient,
+                    onChannelUp = {
+                        if (channels.isNotEmpty()) {
+                            val idx = channels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
+                            val next = channels[(idx + 1) % channels.size]
+                            activeChannel = next
+                            playingTitle = next.name
+                            playingSubtitle = next.currentProgramTitle
+                            playingUrl = next.streamUrl
+                        }
+                    },
+                    onChannelDown = {
+                        if (channels.isNotEmpty()) {
+                            val idx = channels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
+                            val prev = channels[(idx - 1 + channels.size) % channels.size]
+                            activeChannel = prev
+                            playingTitle = prev.name
+                            playingSubtitle = prev.currentProgramTitle
+                            playingUrl = prev.streamUrl
+                        }
+                    },
+                    onExit = { route = returnRoute }
+                )
             }
         }
     }
