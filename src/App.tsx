@@ -3,6 +3,9 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Menu, X } from 'lucide-react';
 import {
   auth,
+  clearCachedAccessToken,
+  getCachedAccessToken,
+  isGoogleSignInInProgress,
   signInWithGoogle,
   signOutUser,
   testFirestoreConnection,
@@ -42,13 +45,17 @@ import { ManagePlaylistPortal } from './components/ManagePlaylistPortal';
 import { ActivationResellerPortal } from './components/ActivationResellerPortal';
 import { AndroidTvPreview } from './components/AndroidTvPreview';
 import { AndroidCodeDeliverables } from './components/AndroidCodeDeliverables';
+import { GmailWorkspacePortal } from './components/GmailWorkspacePortal';
 
 function DiamondPlusWorkspace() {
   const [activeSection, setActiveSection] = useState<AppSection>('landing');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Firebase Auth state
+  // Firebase Auth & in-memory Gmail OAuth access token state
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [gmailAccessToken, setGmailAccessToken] = useState<string | null>(() =>
+    getCachedAccessToken()
+  );
   const [isLoadingData, setIsLoadingData] = useState(false);
 
   // Application Data State (Backed by Firebase Firestore when authenticated, Demo LocalStorage otherwise)
@@ -90,8 +97,17 @@ function DiamondPlusWorkspace() {
       setConnectedDeviceId(null);
       setFirestorePlaylists([]);
       if (user) {
+        const cached = getCachedAccessToken();
+        if (cached) {
+          setGmailAccessToken(cached);
+        } else if (!isGoogleSignInInProgress()) {
+          clearCachedAccessToken();
+          setGmailAccessToken(null);
+        }
         void loadFirestoreWorkspace(user);
       } else {
+        clearCachedAccessToken();
+        setGmailAccessToken(null);
         setFirestoreDevices([]);
         setFirestoreActivations([]);
         setFirestoreReseller(null);
@@ -148,7 +164,8 @@ function DiamondPlusWorkspace() {
 
   const handleSignInGoogle = async () => {
     try {
-      await signInWithGoogle();
+      const result = await signInWithGoogle();
+      setGmailAccessToken(result.accessToken);
     } catch (err) {
       console.error('Google sign-in interrupted:', err);
     }
@@ -470,6 +487,7 @@ function DiamondPlusWorkspace() {
     { id: 'landing', label: 'Accueil' },
     { id: 'portal', label: 'Playlists' },
     { id: 'activation', label: 'Activation' },
+    { id: 'gmail', label: 'Gmail' },
     { id: 'tv-preview', label: 'Aperçu TV' },
     { id: 'android-code', label: 'Code Android' },
   ];
@@ -630,6 +648,19 @@ function DiamondPlusWorkspace() {
             onSignInGoogle={handleSignInGoogle}
             onActivateMac={handleActivateMac}
             onRechargeAdminCredits={handleRechargeAdminCredits}
+          />
+        )}
+
+        {activeSection === 'gmail' && (
+          <GmailWorkspacePortal
+            authUser={authUser}
+            gmailAccessToken={gmailAccessToken}
+            devices={devices}
+            onSignInGoogle={handleSignInGoogle}
+            onTokenExpired={() => {
+              clearCachedAccessToken();
+              setGmailAccessToken(null);
+            }}
           />
         )}
 

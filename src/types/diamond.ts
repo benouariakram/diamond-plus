@@ -95,7 +95,13 @@ export interface ActivationRecord {
   createdAt: string;
 }
 
-export type AppSection = 'landing' | 'portal' | 'activation' | 'tv-preview' | 'android-code';
+export type AppSection =
+  | 'landing'
+  | 'portal'
+  | 'activation'
+  | 'gmail'
+  | 'tv-preview'
+  | 'android-code';
 
 /**
  * Formats user input into XX:XX:XX:XX:XX:XX uppercase hex MAC address.
