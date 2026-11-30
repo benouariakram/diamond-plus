@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -6,13 +6,34 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// CRITICAL: Bind to the provisioned named Firestore database ID
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+function createFirestoreInstance(): Firestore {
+  try {
+    // CRITICAL: Bind to the provisioned named Firestore database ID and force long-polling
+    // so WebChannel streams don't fail with [code=unavailable] inside iframes or proxies.
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -69,21 +90,43 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+let connectionCheckPromise: Promise<boolean> | null = null;
+
 /**
  * Startup Firestore connectivity check required by Firebase integration guidelines.
  */
-export async function testFirestoreConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-      return false;
-    }
-    // Permission-denied or not-found still confirms live server reachability
-    return true;
+export function testFirestoreConnection(): Promise<boolean> {
+  if (connectionCheckPromise) {
+    return connectionCheckPromise;
   }
+
+  connectionCheckPromise = (async () => {
+    const attemptCheck = async () => {
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+        return true;
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('the client is offline')) {
+          return false;
+        }
+        // Permission-denied or not-found still confirms live server reachability
+        return true;
+      }
+    };
+
+    const firstTry = await attemptCheck();
+    if (firstTry) return true;
+
+    // Brief retry in case the browser transport was still warming up
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const secondTry = await attemptCheck();
+    if (!secondTry) {
+      console.error('Please check your Firebase configuration.');
+    }
+    return secondTry;
+  })();
+
+  return connectionCheckPromise;
 }
 
 export async function signInWithGoogle(): Promise<User> {
