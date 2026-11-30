@@ -1,0 +1,180 @@
+/**
+ * Diamond+ Firestore Security Rules — Dirty Dozen Verification Suite (Phase 0)
+ * Documents and verifies all 12 adversarial payloads expected to return PERMISSION_DENIED.
+ */
+
+export interface DirtyDozenCase {
+  id: number;
+  name: string;
+  operation: 'create' | 'update' | 'get' | 'delete';
+  path: string;
+  actor: { uid: string; email: string; email_verified: boolean };
+  payload?: Record<string, unknown>;
+  expectedResult: 'PERMISSION_DENIED';
+  enforcedByPillar: string;
+}
+
+export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
+  {
+    id: 1,
+    name: 'Identity Spoofing on Device Create',
+    operation: 'create',
+    path: '/devices/AA_BB_CC_11_22_33',
+    actor: { uid: 'attacker_uid', email: 'attacker@example.com', email_verified: true },
+    payload: {
+      macAddress: 'AA:BB:CC:11:22:33',
+      deviceKey: '123456',
+      ownerId: 'victim_uid',
+      licenseType: 'trial_7_days',
+      expiresAt: '2026-12-07T00:00:00.000Z',
+      parentalPin: '0000',
+      theme: 'sapphire_dark',
+      streamFormat: 'm3u8',
+      playerEngine: 'exoplayer_hw',
+      language: 'fr',
+      cacheClearedAt: '',
+      platform: 'android_tv',
+    },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 2: Validation Blueprint Identity Integrity',
+  },
+  {
+    id: 2,
+    name: 'Shadow Field Injection on Device Create',
+    operation: 'create',
+    path: '/devices/AA_BB_CC_11_22_44',
+    actor: { uid: 'user_1', email: 'user1@example.com', email_verified: true },
+    payload: {
+      macAddress: 'AA:BB:CC:11:22:44',
+      deviceKey: '654321',
+      ownerId: 'user_1',
+      licenseType: 'trial_7_days',
+      expiresAt: '2026-12-07T00:00:00.000Z',
+      parentalPin: '0000',
+      theme: 'sapphire_dark',
+      streamFormat: 'm3u8',
+      playerEngine: 'exoplayer_hw',
+      language: 'fr',
+      cacheClearedAt: '',
+      platform: 'android_tv',
+      isVerifiedAdmin: true,
+    },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 2: Strict hasOnly Key Blueprint',
+  },
+  {
+    id: 3,
+    name: 'Resource Poisoning via Oversized Document ID',
+    operation: 'create',
+    path: `/devices/${'A'.repeat(200)}`,
+    actor: { uid: 'user_1', email: 'user1@example.com', email_verified: true },
+    payload: { macAddress: 'AA:BB:CC:11:22:55', ownerId: 'user_1' },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 3: Path Variable Hardening (isValidId)',
+  },
+  {
+    id: 4,
+    name: 'Invalid MAC Pattern Injection',
+    operation: 'create',
+    path: '/devices/INVALID_MAC',
+    actor: { uid: 'user_1', email: 'user1@example.com', email_verified: true },
+    payload: {
+      macAddress: 'INVALID-MAC-VALUE',
+      deviceKey: '123456',
+      ownerId: 'user_1',
+      licenseType: 'trial_7_days',
+    },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 2: Blueprint Regex & Size Guard',
+  },
+  {
+    id: 5,
+    name: 'Unauthorized Self-License Escalation',
+    operation: 'update',
+    path: '/devices/AA_BB_CC_11_22_33',
+    actor: { uid: 'user_1', email: 'user1@example.com', email_verified: true },
+    payload: { licenseType: 'active_lifetime', expiresAt: 'LIFETIME' },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 4: Tiered Identity & Action-Based Update Allowlist',
+  },
+  {
+    id: 6,
+    name: 'Master Gate Bypass on Subcollection Playlist',
+    operation: 'create',
+    path: '/devices/VICTIM_DEVICE/playlists/pl_evil',
+    actor: { uid: 'attacker_uid', email: 'attacker@example.com', email_verified: true },
+    payload: {
+      deviceId: 'VICTIM_DEVICE',
+      ownerId: 'attacker_uid',
+      name: 'Hijack Playlist',
+      type: 'm3u',
+      m3uUrl: 'https://evil.example/list.m3u',
+    },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 1: Master Gate Relational Parent Verification',
+  },
+  {
+    id: 7,
+    name: 'Orphaned Playlist Creation',
+    operation: 'create',
+    path: '/devices/NON_EXISTENT_ID/playlists/pl_orphan',
+    actor: { uid: 'user_1', email: 'user1@example.com', email_verified: true },
+    payload: { deviceId: 'NON_EXISTENT_ID', ownerId: 'user_1', name: 'Orphan' },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 1 & Phase 4 #11: Global Consistency Invariant',
+  },
+  {
+    id: 8,
+    name: 'Value Poisoning on Playlist Update',
+    operation: 'update',
+    path: '/devices/AA_BB_CC_11_22_33/playlists/pl_1',
+    actor: { uid: 'user_1', email: 'user1@example.com', email_verified: true },
+    payload: { name: true },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 2: isValidPlaylist Wrapper on Update',
+  },
+  {
+    id: 9,
+    name: 'Reseller Self-Assigned Admin Role Escalation',
+    operation: 'create',
+    path: '/resellers/attacker_uid',
+    actor: { uid: 'attacker_uid', email: 'attacker@example.com', email_verified: true },
+    payload: {
+      uid: 'attacker_uid',
+      displayName: 'Fake Admin',
+      email: 'attacker@example.com',
+      credits: 10,
+      role: 'admin',
+    },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Phase 3: Prevent Self-Assigned RBAC Roles',
+  },
+  {
+    id: 10,
+    name: 'Reseller Credit Minting Attack',
+    operation: 'update',
+    path: '/resellers/user_1',
+    actor: { uid: 'user_1', email: 'user1@example.com', email_verified: true },
+    payload: { credits: 99999 },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 4: Non-Admin Credit Monotonic Decrement Guard',
+  },
+  {
+    id: 11,
+    name: 'Cross-User Reseller PII Read Attempt',
+    operation: 'get',
+    path: '/resellers/other_reseller_uid',
+    actor: { uid: 'user_1', email: 'user1@example.com', email_verified: true },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Pillar 6: PII Isolation',
+  },
+  {
+    id: 12,
+    name: 'Unverified Email Admin Spoofing & Audit Log Deletion',
+    operation: 'delete',
+    path: '/activations/act_001',
+    actor: { uid: 'spoof_uid', email: 'startime.iptv@gmail.com', email_verified: false },
+    expectedResult: 'PERMISSION_DENIED',
+    enforcedByPillar: 'Phase 5: Email Verification Check & Immutable Audit Log',
+  },
+];

@@ -1,0 +1,6 @@
+{
+  "name": "Diamond+ Media Player",
+  "description": "Lecteur multimédia 4K nouvelle génération pour Android TV, Google TV, Fire Stick et Mobile — portail de gestion de playlists M3U/Xtream, panneau revendeur et architecture native Kotlin Compose TV.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
