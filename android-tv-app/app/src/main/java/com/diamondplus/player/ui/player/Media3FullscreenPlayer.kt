@@ -90,11 +90,15 @@ fun Media3FullscreenPlayer(
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp) {
                     osdVisible = true
-                    when (event.key) {
-                        Key.Back, Key.Escape -> { onExit(); true }
-                        Key.DirectionUp, Key.ChannelUp -> { onChannelUp(); true }
-                        Key.DirectionDown, Key.ChannelDown -> { onChannelDown(); true }
-                        Key.MediaPlayPause, Key.Spacebar -> {
+                    when (event.nativeKeyEvent.keyCode) {
+                        android.view.KeyEvent.KEYCODE_BACK,
+                        android.view.KeyEvent.KEYCODE_ESCAPE -> { onExit(); true }
+                        android.view.KeyEvent.KEYCODE_DPAD_UP,
+                        android.view.KeyEvent.KEYCODE_CHANNEL_UP -> { onChannelUp(); true }
+                        android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+                        android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> { onChannelDown(); true }
+                        android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        android.view.KeyEvent.KEYCODE_SPACE -> {
                             if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             true
                         }

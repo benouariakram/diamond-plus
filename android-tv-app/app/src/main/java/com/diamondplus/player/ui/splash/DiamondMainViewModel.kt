@@ -2,9 +2,9 @@ package com.diamondplus.player.ui.splash
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.diamondplus.player.core.di.OptionalFirestore
 import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.core.identity.DeviceIdentityManager
-import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,7 +45,7 @@ sealed interface AppStartupState {
 @HiltViewModel
 class DiamondMainViewModel @Inject constructor(
     private val identityManager: DeviceIdentityManager,
-    private val firestore: FirebaseFirestore?
+    private val optionalFirestore: OptionalFirestore
 ) : ViewModel() {
 
     private val _startupState = MutableStateFlow<AppStartupState>(AppStartupState.Loading)
@@ -59,7 +59,7 @@ class DiamondMainViewModel @Inject constructor(
         viewModelScope.launch {
             _startupState.value = AppStartupState.Loading
             val credentials = identityManager.getOrCreateCredentials()
-            val db = firestore
+            val db = optionalFirestore.instance
             if (db == null) {
                 _startupState.value = AppStartupState.Ready(
                     credentials = credentials,

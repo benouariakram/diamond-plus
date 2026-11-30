@@ -173,7 +173,12 @@ fun DiamondTvFocusableRow(
             .onFocusChanged { state -> isFocused = state.isFocused; if (state.isFocused) onFocused() }
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.type == KeyEventType.KeyUp && (keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter)) {
+                val code = keyEvent.nativeKeyEvent.keyCode
+                if (keyEvent.type == KeyEventType.KeyUp &&
+                    (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                        code == android.view.KeyEvent.KEYCODE_ENTER ||
+                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+                ) {
                     onClick(); true
                 } else false
             }

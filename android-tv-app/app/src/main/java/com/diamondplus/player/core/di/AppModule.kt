@@ -12,6 +12,8 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
+data class OptionalFirestore(val instance: FirebaseFirestore?)
+
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
@@ -25,11 +27,14 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideOptionalFirestore(@ApplicationContext context: Context): FirebaseFirestore? {
-        return if (FirebaseApp.getApps(context).isNotEmpty()) {
-            FirebaseFirestore.getInstance()
-        } else {
-            null
-        }
+    fun provideOptionalFirestore(@ApplicationContext context: Context): OptionalFirestore {
+        val db = runCatching {
+            if (FirebaseApp.getApps(context).isNotEmpty()) {
+                FirebaseFirestore.getInstance()
+            } else {
+                null
+            }
+        }.getOrNull()
+        return OptionalFirestore(db)
     }
 }
