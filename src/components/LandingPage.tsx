@@ -21,6 +21,10 @@ interface LandingPageProps {
 const HERO_IMAGE = '/src/assets/images/hero_tv_livingroom_1796066861848.jpg';
 const CINEMA_IMAGE = '/src/assets/images/vod_cinema_backdrop_1796066862767.jpg';
 const HARDWARE_IMAGE = '/src/assets/images/android_tv_hardware_1796066864134.jpg';
+const DIRECT_APK_URL =
+  'https://github.com/benouariakram/diamond-plus/releases/latest/download/DiamondPlus-v2.4.0.apk';
+const GITHUB_ACTIONS_URL =
+  'https://github.com/benouariakram/diamond-plus/actions/workflows/build-apk.yml';
 
 const COMPATIBLE_DEVICES = [
   { name: 'Android TV', detail: 'Android 7.0+ · Navigation D-Pad' },
@@ -104,7 +108,6 @@ const FAQ_ITEMS = [
 export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [apkToast, setApkToast] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [cinemaImgFailed, setCinemaImgFailed] = useState(false);
   const [hardwareImgFailed, setHardwareImgFailed] = useState(false);
@@ -118,37 +121,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2200);
     }
-  };
-
-  const handleDownloadApkManifest = () => {
-    const installGuide = [
-      'Diamond+ Android & Android TV — Package Release v2.4.0',
-      '======================================================',
-      `Code Downloader (Fire Stick / Android TV) : ${DOWNLOADER_CODE}`,
-      'Compatibilité : Android 7.0+ (arm64-v8a / armeabi-v7a)',
-      'Moteur vidéo : AndroidX Media3 ExoPlayer 1.5.1',
-      '',
-      'Étapes d’installation :',
-      '1. Autorisez l’installation depuis des sources inconnues sur votre appareil.',
-      `2. Ouvrez Downloader et saisissez le code ${DOWNLOADER_CODE}.`,
-      '3. Installez Diamond+, relevez votre Adresse MAC et Device Key.',
-      '4. Connectez-vous au portail web Diamond+ pour ajouter votre playlist M3U ou Xtream Codes.',
-      '',
-      'Avertissement légal : Diamond+ est uniquement un lecteur multimédia et ne fournit aucun contenu.',
-    ].join('\n');
-
-    const blob = new Blob([installGuide], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'DiamondPlus-v2.4.0-AndroidTV-Guide.txt';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    setApkToast(true);
-    setTimeout(() => setApkToast(false), 3500);
   };
 
   return (
@@ -423,23 +395,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
 
               <div className="rounded-xl bg-[#08090D] border border-[#1F2433] p-5 flex flex-col justify-between space-y-3">
                 <div className="text-xs text-slate-400">Installation manuelle Android / USB</div>
-                <button
-                  type="button"
-                  onClick={handleDownloadApkManifest}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                <a
+                  href={DIRECT_APK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
                 >
                   <Download className="w-4 h-4" />
                   Télécharger l’APK (.apk)
-                </button>
+                </a>
+                <a
+                  href={GITHUB_ACTIONS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#38BDF8] hover:text-white transition-colors"
+                >
+                  Voir les builds GitHub Actions
+                  <ExternalLink className="w-3 h-3" />
+                </a>
               </div>
             </div>
-
-            {apkToast && (
-              <div className="text-xs text-[#38BDF8] bg-[#08090D] border border-[#38BDF8]/30 rounded-lg px-4 py-3">
-                Fiche de téléchargement & guide d’installation Diamond+ v2.4.0 téléchargés. Pour
-                compiler l’APK natif depuis les sources Kotlin, consultez l’onglet « Code Android ».
-              </div>
-            )}
 
             <div className="pt-4 border-t border-[#1F2433] grid grid-cols-1 sm:grid-cols-3 gap-5">
               <div className="space-y-1.5">
