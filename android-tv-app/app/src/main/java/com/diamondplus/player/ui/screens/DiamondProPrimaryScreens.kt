@@ -74,8 +74,7 @@ fun SettingUpSplitScreen(
         "Loading Series"
     )
 
-    @Composable
-    fun MidnightBrandPane(modifier: Modifier) {
+    val midnightBrandPane: @Composable (Modifier) -> Unit = { modifier ->
         Column(
             modifier = modifier
                 .background(DiamondProColors.BgMidnight)
@@ -104,8 +103,7 @@ fun SettingUpSplitScreen(
         }
     }
 
-    @Composable
-    fun GoldProgressPane(modifier: Modifier) {
+    val goldProgressPane: @Composable (Modifier) -> Unit = { modifier ->
         Column(
             modifier = modifier
                 .background(DiamondProColors.GoldPanelBrush)
@@ -231,13 +229,13 @@ fun SettingUpSplitScreen(
                 .background(DiamondProColors.BgMidnight)
                 .verticalScroll(rememberScrollState())
         ) {
-            MidnightBrandPane(Modifier.fillMaxWidth())
-            GoldProgressPane(Modifier.fillMaxWidth())
+            midnightBrandPane(Modifier.fillMaxWidth())
+            goldProgressPane(Modifier.fillMaxWidth())
         }
     } else {
         Row(modifier = Modifier.fillMaxSize()) {
-            MidnightBrandPane(Modifier.weight(0.43f).fillMaxHeight())
-            GoldProgressPane(Modifier.weight(0.57f).fillMaxHeight())
+            midnightBrandPane(Modifier.weight(0.43f).fillMaxHeight())
+            goldProgressPane(Modifier.weight(0.57f).fillMaxHeight())
         }
     }
 }
@@ -338,8 +336,7 @@ fun HomeBrowseScreen(
         showExitDialog = true
     }
 
-    @Composable
-    fun ContinueWatchingSection() {
+    val continueWatchingSection: @Composable () -> Unit = {
         if (continueWatching.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text(
@@ -561,7 +558,7 @@ fun HomeBrowseScreen(
                     modifier = Modifier.fillMaxWidth().height(138.dp)
                 )
 
-                ContinueWatchingSection()
+                continueWatchingSection()
             }
 
             // Bottom Navigation Bar for Portrait Mobile
@@ -843,7 +840,7 @@ fun HomeBrowseScreen(
                     )
                 }
 
-                ContinueWatchingSection()
+                continueWatchingSection()
             }
         }
     }
@@ -1106,8 +1103,7 @@ fun PlaylistsQrSplitScreen(
     val portalUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=portal"
     var showAddDialog by remember { mutableStateOf(false) }
 
-    @Composable
-    fun GoldQrPane(modifier: Modifier) {
+    val goldQrPane: @Composable (Modifier) -> Unit = { modifier ->
         Column(
             modifier = modifier
                 .background(DiamondProColors.GoldPanelBrush)
@@ -1178,8 +1174,7 @@ fun PlaylistsQrSplitScreen(
         }
     }
 
-    @Composable
-    fun DarkGetStartedPane(modifier: Modifier) {
+    val darkGetStartedPane: @Composable (Modifier) -> Unit = { modifier ->
         Column(
             modifier = modifier
                 .background(DiamondProColors.BgMidnight)
@@ -1317,13 +1312,13 @@ fun PlaylistsQrSplitScreen(
                 .background(DiamondProColors.BgMidnight)
                 .verticalScroll(rememberScrollState())
         ) {
-            DarkGetStartedPane(Modifier.fillMaxWidth())
-            GoldQrPane(Modifier.fillMaxWidth())
+            darkGetStartedPane(Modifier.fillMaxWidth())
+            goldQrPane(Modifier.fillMaxWidth())
         }
     } else {
         Row(modifier = Modifier.fillMaxSize()) {
-            GoldQrPane(Modifier.weight(0.43f).fillMaxHeight())
-            DarkGetStartedPane(Modifier.weight(0.57f).fillMaxHeight())
+            goldQrPane(Modifier.weight(0.43f).fillMaxHeight())
+            darkGetStartedPane(Modifier.weight(0.57f).fillMaxHeight())
         }
     }
 
@@ -1506,8 +1501,7 @@ fun UpgradeActivateScreen(
     val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     var selectedPlan by remember { mutableStateOf("lifetime") }
 
-    @Composable
-    fun LeftHeroPane(modifier: Modifier) {
+    val leftHeroPane: @Composable (Modifier) -> Unit = { modifier ->
         Column(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1576,8 +1570,7 @@ fun UpgradeActivateScreen(
             }
     }
 
-    @Composable
-    fun RightActivateCard(modifier: Modifier) {
+    val rightActivateCard: @Composable (Modifier) -> Unit = { modifier ->
         Column(
             modifier = modifier
                 .clip(RoundedCornerShape(20.dp))
@@ -1639,7 +1632,6 @@ fun UpgradeActivateScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-            }
         }
     }
 
@@ -1665,8 +1657,8 @@ fun UpgradeActivateScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                LeftHeroPane(Modifier.fillMaxWidth())
-                RightActivateCard(Modifier.fillMaxWidth())
+                leftHeroPane(Modifier.fillMaxWidth())
+                rightActivateCard(Modifier.fillMaxWidth())
             }
         } else {
             Row(
@@ -1677,8 +1669,8 @@ fun UpgradeActivateScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LeftHeroPane(Modifier.weight(0.46f))
-                RightActivateCard(Modifier.weight(0.54f))
+                leftHeroPane(Modifier.weight(0.46f))
+                rightActivateCard(Modifier.weight(0.54f))
             }
         }
 

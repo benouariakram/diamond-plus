@@ -834,8 +834,7 @@ fun VodFullDetailScreen(
                 )
         )
 
-        @Composable
-        fun MetadataBlock(modifier: Modifier = Modifier) {
+        val metadataBlock: @Composable (Modifier) -> Unit = { modifier ->
             Column(
                 modifier = modifier,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -972,8 +971,7 @@ fun VodFullDetailScreen(
             }
         }
 
-        @Composable
-        fun PosterTrailerColumn(compactMode: Boolean) {
+        val posterTrailerColumn: @Composable (Boolean) -> Unit = { compactMode ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1015,9 +1013,8 @@ fun VodFullDetailScreen(
             }
         }
 
-        @Composable
-        fun SeriesEpisodesSection() {
-            if (!isSeries) return
+        val seriesEpisodesSection: @Composable () -> Unit = {
+            if (isSeries) {
             val allEpisodes = seriesDetail?.episodes.orEmpty()
             val seasons = remember(allEpisodes) {
                 allEpisodes.map { it.seasonNumber }.distinct().sortedBy { it.toIntOrNull() ?: 999 }
@@ -1106,6 +1103,7 @@ fun VodFullDetailScreen(
                     fontSize = 13.sp
                 )
             }
+            }
         }
 
         if (isCompact) {
@@ -1190,9 +1188,9 @@ fun VodFullDetailScreen(
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    PosterTrailerColumn(compactMode = true)
-                    MetadataBlock(modifier = Modifier.fillMaxWidth())
-                    SeriesEpisodesSection()
+                    posterTrailerColumn(true)
+                    metadataBlock(Modifier.fillMaxWidth())
+                    seriesEpisodesSection()
                 }
             }
         } else {
@@ -1307,10 +1305,10 @@ fun VodFullDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top
                     ) {
-                        MetadataBlock(modifier = Modifier.weight(1f).padding(end = 24.dp))
-                        PosterTrailerColumn(compactMode = false)
+                        metadataBlock(Modifier.weight(1f).padding(end = 24.dp))
+                        posterTrailerColumn(false)
                     }
-                    SeriesEpisodesSection()
+                    seriesEpisodesSection()
                 }
             }
         }

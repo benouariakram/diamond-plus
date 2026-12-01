@@ -707,8 +707,12 @@ private fun DiamondProRootHost(
                         onOpenCategoryManager = { target ->
                             categoryManagerTarget = target
                         },
-                        onAdjustEpgOffset = { nextOffset ->
-                            persistSettingsOnly(localSettings.copy(epgTimeOffsetHours = nextOffset.coerceIn(-12, 12)))
+                        onAdjustEpgOffset = { delta ->
+                            persistSettingsOnly(
+                                localSettings.copy(
+                                    epgTimeOffsetHours = (localSettings.epgTimeOffsetHours + delta).coerceIn(-12, 12)
+                                )
+                            )
                         },
                         onUpdateDecoder = { decoder ->
                             persistSettingsOnly(localSettings.copy(preferredDecoder = decoder))
@@ -843,8 +847,12 @@ private fun DiamondProRootHost(
                         val liveIds = liveCategories.map { it.id }.toSet()
                         persistSettingsOnly(localSettings.copy(hiddenCategories = localSettings.hiddenCategories - liveIds))
                     },
-                    onAdjustEpgOffset = { nextOffset ->
-                        persistSettingsOnly(localSettings.copy(epgTimeOffsetHours = nextOffset.coerceIn(-12, 12)))
+                    onAdjustEpgOffset = { delta ->
+                        persistSettingsOnly(
+                            localSettings.copy(
+                                epgTimeOffsetHours = (localSettings.epgTimeOffsetHours + delta).coerceIn(-12, 12)
+                            )
+                        )
                     },
                     onStartPreviewChannel = { ch ->
                         activeChannel = ch

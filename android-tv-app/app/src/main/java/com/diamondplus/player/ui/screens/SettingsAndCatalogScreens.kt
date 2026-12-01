@@ -385,8 +385,7 @@ private fun AccountSettingsPane(
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SettingsPaneHeader("Compte & Licence", "Informations de votre appareil Diamond+ et statut de licence", onClose)
 
-        @Composable
-        fun DeviceCard(mod: Modifier) {
+        val deviceCard: @Composable (Modifier) -> Unit = { mod ->
             Column(
                 modifier = mod
                     .clip(RoundedCornerShape(14.dp))
@@ -413,8 +412,7 @@ private fun AccountSettingsPane(
             }
         }
 
-        @Composable
-        fun PlaylistCard(mod: Modifier) {
+        val playlistCard: @Composable (Modifier) -> Unit = { mod ->
             Column(
                 modifier = mod
                     .clip(RoundedCornerShape(14.dp))
@@ -457,16 +455,16 @@ private fun AccountSettingsPane(
 
         if (isCompact) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DeviceCard(Modifier.fillMaxWidth())
-                PlaylistCard(Modifier.fillMaxWidth())
+                deviceCard(Modifier.fillMaxWidth())
+                playlistCard(Modifier.fillMaxWidth())
             }
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                DeviceCard(Modifier.weight(1f))
-                PlaylistCard(Modifier.weight(1f))
+                deviceCard(Modifier.weight(1f))
+                playlistCard(Modifier.weight(1f))
             }
         }
 
