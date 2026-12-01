@@ -50,6 +50,7 @@ fun Media3FullscreenPlayer(
     val context = LocalContext.current
     var osdVisible by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
 
     val trackSelector = remember {
         DefaultTrackSelector(context).apply {
@@ -62,6 +63,7 @@ fun Media3FullscreenPlayer(
     }
 
     LaunchedEffect(streamUrl, exoPlayer) {
+        playbackError = null
         exoPlayer.setMediaItem(MediaItem.Builder().setUri(streamUrl).build())
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
@@ -70,6 +72,10 @@ fun Media3FullscreenPlayer(
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = "Flux indisponible (${error.errorCodeName})"
+                osdVisible = true
+            }
         }
         exoPlayer.addListener(listener)
         onDispose {
@@ -78,8 +84,8 @@ fun Media3FullscreenPlayer(
         }
     }
 
-    LaunchedEffect(osdVisible) {
-        if (osdVisible) { delay(5_000); osdVisible = false }
+    LaunchedEffect(osdVisible, playbackError) {
+        if (osdVisible && playbackError == null) { delay(5_000); osdVisible = false }
     }
 
     Box(
@@ -119,6 +125,22 @@ fun Media3FullscreenPlayer(
             modifier = Modifier.fillMaxSize()
         )
 
+        if (playbackError != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(Color(0xCC0D101B))
+                    .padding(horizontal = 24.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = playbackError.orEmpty(),
+                    color = Color(0xFFFCA5A5),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
         AnimatedVisibility(visible = osdVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -128,16 +150,16 @@ fun Media3FullscreenPlayer(
             ) {
                 Column(modifier = Modifier.align(Alignment.TopStart)) {
                     Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text(epgSubtitle, color = Color(0xFF38BDF8), fontSize = 14.sp)
+                    Text(epgSubtitle, color = Color(0xFFF5A623), fontSize = 14.sp)
                 }
 
                 Row(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
                         onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
-                    ) { Text(if (isPlaying) "Pause" else "Lecture") }
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF5A623))
+                    ) { Text(if (isPlaying) "Pause" else "Lecture", color = Color(0xFF14110B), fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.weight(1f))
-                    Button(onClick = onExit, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2433))) { Text("Quitter") }
+                    Button(onClick = onExit, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2433))) { Text("Quitter", color = Color.White) }
                 }
             }
         }
@@ -160,7 +182,7 @@ private fun buildDiamondExoPlayer(
     }
 
     val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-        .setUserAgent("DiamondPlus/2.4 (AndroidTV; ExoPlayer)")
+        .setUserAgent("VLC/3.0.20 LibVLC/3.0.20")
 
     return ExoPlayer.Builder(context, renderersFactory)
         .setTrackSelector(trackSelector)

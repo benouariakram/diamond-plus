@@ -9,9 +9,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
-import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 private val Context.identityDataStore by preferencesDataStore(name = "diamond_identity_prefs")
 
@@ -43,8 +43,9 @@ class DeviceIdentityManager @Inject constructor(
             )
         }
 
-        val generatedMac = generateDeterministicVirtualMac()
-        val generatedKey = generateSixDigitKey()
+        val androidId = getStableAndroidId()
+        val generatedMac = generateDeterministicVirtualMac(androidId)
+        val generatedKey = generateDeterministicSixDigitKey(androidId)
 
         context.identityDataStore.edit { mutablePrefs ->
             mutablePrefs[Keys.VIRTUAL_MAC] = generatedMac
@@ -59,12 +60,14 @@ class DeviceIdentityManager @Inject constructor(
     }
 
     @SuppressLint("HardwareIds")
-    private fun generateDeterministicVirtualMac(): String {
-        val androidId = Settings.Secure.getString(
+    private fun getStableAndroidId(): String {
+        return Settings.Secure.getString(
             context.contentResolver,
             Settings.Secure.ANDROID_ID
         ) ?: "diamond_fallback_${System.currentTimeMillis()}"
+    }
 
+    private fun generateDeterministicVirtualMac(androidId: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest("DIAMOND_PLUS_V1:$androidId".toByteArray(Charsets.UTF_8))
 
@@ -79,8 +82,14 @@ class DeviceIdentityManager @Inject constructor(
         }
     }
 
-    private fun generateSixDigitKey(): String {
-        val secureRandom = SecureRandom()
-        return (100000 + secureRandom.nextInt(900000)).toString()
+    private fun generateDeterministicSixDigitKey(androidId: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("DIAMOND_PLUS_KEY_V1:$androidId".toByteArray(Charsets.UTF_8))
+        val value = ((digest[0].toInt() and 0xFF) shl 24) or
+            ((digest[1].toInt() and 0xFF) shl 16) or
+            ((digest[2].toInt() and 0xFF) shl 8) or
+            (digest[3].toInt() and 0xFF)
+        val sixDigit = 100000 + (abs(value.toLong()) % 900000L).toInt()
+        return sixDigit.toString()
     }
 }

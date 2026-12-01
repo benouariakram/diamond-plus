@@ -5,6 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -21,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -29,11 +33,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import com.diamondplus.player.core.identity.DeviceCredentials
+import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.PlayerLocalSettings
 import com.diamondplus.player.data.local.SavedPlaylistConfig
 import com.diamondplus.player.data.local.VodEntity
+import com.diamondplus.player.data.remote.DiamondCloudSyncService
+import com.diamondplus.player.data.remote.SeriesEpisodeItem
 import com.diamondplus.player.ui.theme.*
+import kotlinx.coroutines.launch
 
 private enum class SettingsTab(val title: String, val icon: ImageVector) {
     ACCOUNT("Account", Icons.Rounded.Person),
@@ -361,12 +370,17 @@ private fun AccountSettingsPane(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Website", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                 Text(
-                    text = "diamondplus.ai.studio",
+                    text = "Open Diamond+ Web Portal",
                     color = DiamondProColors.GoldPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.clickable { openWebPortal(context, "https://diamondplus.ai.studio") }
+                    modifier = Modifier.clickable {
+                        openWebPortal(
+                            context,
+                            "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}"
+                        )
+                    }
                 )
             }
         }
@@ -785,25 +799,39 @@ private fun ClearMetricCard(
 }
 
 // ============================================================================
-// SCREEN 6: VOD MOVIES & SERIES CATALOG SCREEN
+// SCREEN 6: VOD MOVIES & SERIES CATALOG SCREEN (With Posters, Categories & Episodes)
 // ============================================================================
 @Composable
 fun VodCatalogProScreen(
     title: String,
+    categories: List<CategoryEntity>,
     items: List<VodEntity>,
     onBack: () -> Unit,
     onOpenPlaylists: () -> Unit,
-    onPlayItem: (VodEntity) -> Unit
+    onLoadSeriesEpisodes: suspend (String) -> List<SeriesEpisodeItem>,
+    onPlayStream: (title: String, subtitle: String, streamUrl: String) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
-    val filtered = items.filter { search.isBlank() || it.title.contains(search, ignoreCase = true) }
+    var selectedCatId by remember { mutableStateOf("ALL") }
+
+    var selectedSeriesForEpisodes by remember { mutableStateOf<VodEntity?>(null) }
+    var episodesLoading by remember { mutableStateOf(false) }
+    var seriesEpisodes by remember { mutableStateOf<List<SeriesEpisodeItem>>(emptyList()) }
+
+    val filtered = remember(items, selectedCatId, search) {
+        items.filter { item ->
+            (selectedCatId == "ALL" || item.categoryId == selectedCatId) &&
+                (search.isBlank() || item.title.contains(search, ignoreCase = true))
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DiamondProColors.BgMidnight)
     ) {
-        // Sleek Top Header Bar matching Reference Screenshot 1
+        // Sleek Top Header Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -832,6 +860,40 @@ fun VodCatalogProScreen(
             )
         }
 
+        // Horizontal Category Filter Strip
+        if (categories.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                lazyItems(categories, key = { it.id }) { cat ->
+                    val active = cat.id == selectedCatId
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
+                            .border(
+                                1.dp,
+                                if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .focusable()
+                            .clickable { selectedCatId = cat.id }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = cat.name,
+                            color = if (active) DiamondProColors.GoldPrimary else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
         if (filtered.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -851,10 +913,10 @@ fun VodCatalogProScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(160.dp),
-                contentPadding = PaddingValues(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                columns = GridCells.Adaptive(152.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(filtered, key = { it.id }) { item ->
@@ -864,22 +926,130 @@ fun VodCatalogProScreen(
                             .background(DiamondProColors.SurfaceCard)
                             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
                             .focusable()
-                            .clickable { onPlayItem(item) }
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .clickable {
+                                if (item.streamUrl.startsWith("xtream_series://")) {
+                                    selectedSeriesForEpisodes = item
+                                    episodesLoading = true
+                                    seriesEpisodes = emptyList()
+                                    scope.launch {
+                                        seriesEpisodes = onLoadSeriesEpisodes(item.streamUrl)
+                                        episodesLoading = false
+                                    }
+                                } else {
+                                    onPlayStream(item.title, item.synopsis, item.streamUrl)
+                                }
+                            }
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(100.dp)
+                                .height(132.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.SurfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(34.dp))
+                            if (item.posterUrl.startsWith("http")) {
+                                AsyncImage(
+                                    model = item.posterUrl,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(34.dp))
+                            }
                         }
-                        Text(item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("★ ${item.rating} · ${item.mediaType.uppercase()}", color = DiamondProColors.GoldPrimary, fontSize = 11.sp)
+                        Text(item.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("★ ${item.rating} · ${item.mediaType.uppercase()}", color = DiamondProColors.GoldPrimary, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    selectedSeriesForEpisodes?.let { series ->
+        Dialog(onDismissRequest = { selectedSeriesForEpisodes = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(DiamondProColors.SurfaceCard)
+                    .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(18.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = series.title,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CloseCircleButton(onClick = { selectedSeriesForEpisodes = null })
+                }
+
+                when {
+                    episodesLoading -> {
+                        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = DiamondProColors.GoldPrimary)
+                        }
+                    }
+                    seriesEpisodes.isEmpty() -> {
+                        Text(
+                            text = "Aucun épisode retourné par le serveur Xtream pour cette série.",
+                            color = DiamondProColors.TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                    else -> {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            lazyItems(seriesEpisodes, key = { it.id }) { ep ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(DiamondProColors.BgMidnight)
+                                        .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            selectedSeriesForEpisodes = null
+                                            onPlayStream("${series.title} — S${ep.seasonNumber}E${ep.episodeNum}", ep.title, ep.streamUrl)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "S${ep.seasonNumber} · Ep ${ep.episodeNum}",
+                                            color = DiamondProColors.GoldPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = ep.title,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = DiamondProColors.GoldPrimary)
+                                }
+                            }
+                        }
                     }
                 }
             }

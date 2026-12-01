@@ -45,6 +45,8 @@ interface ManagePlaylistPortalProps {
   connectedDevice: DiamondDevice | null;
   playlists: DiamondPlaylist[];
   isLoading: boolean;
+  initialMac?: string;
+  initialKey?: string;
   onSignInGoogle: () => Promise<void>;
   onConnectDevice: (mac: string, deviceKey: string) => Promise<{ ok: boolean; error?: string }>;
   onRegisterDevice: (params: {
@@ -111,6 +113,8 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
   connectedDevice,
   playlists,
   isLoading,
+  initialMac = '',
+  initialKey = '',
   onSignInGoogle,
   onConnectDevice,
   onRegisterDevice,
@@ -121,8 +125,8 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
   onUpdateDeviceSettings,
   onNavigate,
 }) => {
-  const [macInput, setMacInput] = useState('');
-  const [keyInput, setKeyInput] = useState('');
+  const [macInput, setMacInput] = useState(initialMac);
+  const [keyInput, setKeyInput] = useState(initialKey);
   const [loginError, setLoginError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 

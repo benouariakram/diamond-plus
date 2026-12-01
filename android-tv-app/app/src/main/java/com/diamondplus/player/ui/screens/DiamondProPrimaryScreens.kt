@@ -36,6 +36,7 @@ import androidx.compose.ui.window.Dialog
 import com.diamondplus.player.R
 import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.data.local.SavedPlaylistConfig
+import com.diamondplus.player.data.remote.DiamondCloudSyncService
 import com.diamondplus.player.ui.theme.*
 
 // ============================================================================
@@ -279,6 +280,9 @@ fun HomeBrowseScreen(
     activePlaylist: SavedPlaylistConfig?,
     planDaysLabel: String,
     channelsCount: Int,
+    moviesCount: Int,
+    seriesCount: Int,
+    loadStatusMessage: String?,
     onOpenDeviceUpgrade: () -> Unit,
     onReload: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -452,15 +456,31 @@ fun HomeBrowseScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
-            Text(
-                text = "BROWSE",
-                color = DiamondProColors.TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.8.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "BROWSE",
+                    color = DiamondProColors.TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.8.sp
+                )
+                if (!loadStatusMessage.isNullOrBlank()) {
+                    Text(
+                        text = loadStatusMessage,
+                        color = if (loadStatusMessage.startsWith("Erreur")) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
 
             Spacer(Modifier.height(10.dp))
 
@@ -473,21 +493,21 @@ fun HomeBrowseScreen(
             ) {
                 BrowseHeroArtworkCard(
                     title = "Live TV",
-                    subtitle = "Live channels",
+                    subtitle = if (channelsCount > 0) "$channelsCount live channels" else "Live channels",
                     drawableResId = R.drawable.card_live_tv,
                     onClick = onOpenLiveTv,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 BrowseHeroArtworkCard(
                     title = "Movies",
-                    subtitle = "Latest & hits",
+                    subtitle = if (moviesCount > 0) "$moviesCount movies" else "Latest & hits",
                     drawableResId = R.drawable.card_movies,
                     onClick = onOpenMovies,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 BrowseHeroArtworkCard(
                     title = "Series",
-                    subtitle = "Binge-worthy",
+                    subtitle = if (seriesCount > 0) "$seriesCount series" else "Binge-worthy",
                     drawableResId = R.drawable.card_series,
                     onClick = onOpenSeries,
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -635,7 +655,7 @@ fun PlaylistsQrSplitScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
-    val portalUrl = "https://diamondplus.ai.studio"
+    val portalUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=portal"
     var showAddDialog by remember { mutableStateOf(false) }
 
     Row(modifier = Modifier.fillMaxSize()) {
@@ -653,7 +673,7 @@ fun PlaylistsQrSplitScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                QrCodeBitmapCard(content = "$portalUrl?mac=${credentials.macAddress}", sizeDp = 132.dp)
+                QrCodeBitmapCard(content = portalUrl, sizeDp = 132.dp)
                 Text(
                     text = "Scan to manage playlists",
                     color = Color(0xFF4A3104),
@@ -1115,8 +1135,10 @@ fun UpgradeActivateScreen(
                     )
                 }
 
+                val activateUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=activate"
+
                 Button(
-                    onClick = { openWebPortal(context, "https://diamondplus.ai.studio") },
+                    onClick = { openWebPortal(context, activateUrl) },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
                     modifier = Modifier.fillMaxWidth().height(46.dp)
@@ -1127,7 +1149,7 @@ fun UpgradeActivateScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { openWebPortal(context, "https://diamondplus.ai.studio") },
+                    onClick = { openWebPortal(context, activateUrl) },
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, DiamondProColors.BorderLight),
                     modifier = Modifier.fillMaxWidth().height(44.dp)

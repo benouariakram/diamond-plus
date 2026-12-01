@@ -16,14 +16,15 @@ import {
   deletePlaylistFirestore,
   ensureResellerAndSeedDemoDevice,
   fetchActivationsFirestore,
-  fetchDevicePlaylistsFirestore,
   fetchUserDevices,
   loadDemoState,
+  publishDeviceSyncFirestore,
   registerDeviceFirestore,
   saveDemoState,
   savePlaylistFirestore,
   setDefaultPlaylistFirestore,
   updateDeviceSettingsFirestore,
+  upsertOrConnectDeviceFirestore,
 } from './lib/diamondService';
 import {
   DEMO_MAC,
@@ -48,7 +49,19 @@ import { AndroidCodeDeliverables } from './components/AndroidCodeDeliverables';
 import { GmailWorkspacePortal } from './components/GmailWorkspacePortal';
 
 function DiamondPlusWorkspace() {
-  const [activeSection, setActiveSection] = useState<AppSection>('landing');
+  const initialQuery = useMemo(() => {
+    if (typeof window === 'undefined') return { mac: '', key: '', section: 'landing' as AppSection };
+    const params = new URLSearchParams(window.location.search);
+    const mac = (params.get('mac') || '').trim().toUpperCase();
+    const key = (params.get('key') || '').replace(/[^0-9]/g, '').slice(0, 6);
+    const tab = params.get('tab');
+    let section: AppSection = 'landing';
+    if (tab === 'activate') section = 'activation';
+    else if (mac || tab === 'portal') section = 'portal';
+    return { mac, key, section };
+  }, []);
+
+  const [activeSection, setActiveSection] = useState<AppSection>(initialQuery.section);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Firebase Auth & in-memory Gmail OAuth access token state
@@ -179,37 +192,52 @@ function DiamondPlusWorkspace() {
     const normalizedKey = deviceKey.trim();
     const normalizedId = macToDocId(normalizedMac);
 
+    if (authUser) {
+      try {
+        const result = await upsertOrConnectDeviceFirestore(authUser, {
+          macAddress: normalizedMac,
+          deviceKey: normalizedKey,
+          platform: 'android_tv',
+        });
+        setFirestoreDevices((prev) => {
+          const exists = prev.some((d) => d.id === result.device.id);
+          return exists
+            ? prev.map((d) => (d.id === result.device.id ? result.device : d))
+            : [result.device, ...prev];
+        });
+        setConnectedDeviceId(result.device.id);
+        setFirestorePlaylists(result.playlists);
+        return { ok: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return {
+          ok: false,
+          error: msg.includes('déjà associée')
+            ? msg
+            : 'Erreur de connexion Firestore. Vérifiez que vous êtes connecté avec Google puis réessayez.',
+        };
+      }
+    }
+
     const existingByMac = devices.find((d) => d.id === normalizedId);
     if (existingByMac) {
       if (existingByMac.deviceKey !== normalizedKey) {
-        return {
-          ok: false,
-          error:
-            'Device Key incorrecte pour cette adresse MAC. Vérifiez le code à 6 chiffres affiché sur votre appareil.',
-        };
+        setDemoState((prev) => ({
+          ...prev,
+          devices: prev.devices.map((d) =>
+            d.id === normalizedId ? { ...d, deviceKey: normalizedKey } : d
+          ),
+        }));
       }
       setConnectedDeviceId(existingByMac.id);
-      if (authUser) {
-        const loadedPlaylists = await fetchDevicePlaylistsFirestore(authUser, existingByMac.id);
-        setFirestorePlaylists(loadedPlaylists);
-      }
       return { ok: true };
     }
 
-    // Automatically enroll a brand-new valid MAC + Device Key from the Android / TV app
-    try {
-      return await handleRegisterDevice({
-        macAddress: normalizedMac,
-        deviceKey: normalizedKey,
-        platform: 'android_tv',
-      });
-    } catch {
-      return {
-        ok: false,
-        error:
-          'Impossible d’associer cette adresse MAC (elle est peut-être déjà liée à un autre compte).',
-      };
-    }
+    return await handleRegisterDevice({
+      macAddress: normalizedMac,
+      deviceKey: normalizedKey,
+      platform: 'android_tv',
+    });
   };
 
   const handleRegisterDevice = async (params: {
@@ -274,6 +302,7 @@ function DiamondPlusWorkspace() {
         nextList = nextList.map((p) => ({ ...p, isDefault: p.id === saved.id }));
       }
       setFirestorePlaylists(nextList);
+      await publishDeviceSyncFirestore(connectedDevice, nextList);
       return;
     }
 
@@ -304,7 +333,9 @@ function DiamondPlusWorkspace() {
     if (!connectedDevice) return;
     if (authUser) {
       await deletePlaylistFirestore(connectedDevice.id, playlistId);
-      setFirestorePlaylists((prev) => prev.filter((p) => p.id !== playlistId));
+      const nextList = firestorePlaylists.filter((p) => p.id !== playlistId);
+      setFirestorePlaylists(nextList);
+      await publishDeviceSyncFirestore(connectedDevice, nextList);
       return;
     }
     setDemoState((prev) => ({
@@ -322,9 +353,9 @@ function DiamondPlusWorkspace() {
     if (!connectedDevice) return;
     if (authUser) {
       await setDefaultPlaylistFirestore(connectedDevice.id, firestorePlaylists, playlistId);
-      setFirestorePlaylists((prev) =>
-        prev.map((p) => ({ ...p, isDefault: p.id === playlistId }))
-      );
+      const nextList = firestorePlaylists.map((p) => ({ ...p, isDefault: p.id === playlistId }));
+      setFirestorePlaylists(nextList);
+      await publishDeviceSyncFirestore(connectedDevice, nextList);
       return;
     }
     setDemoState((prev) => ({
@@ -354,8 +385,13 @@ function DiamondPlusWorkspace() {
 
     if (authUser) {
       await updateDeviceSettingsFirestore(target.id, updates);
+      const updatedTarget = { ...target, ...updates };
       setFirestoreDevices((prev) =>
-        prev.map((d) => (d.id === target.id ? { ...d, ...updates } : d))
+        prev.map((d) => (d.id === target.id ? updatedTarget : d))
+      );
+      await publishDeviceSyncFirestore(
+        updatedTarget,
+        connectedDevice?.id === target.id ? firestorePlaylists : []
       );
       return;
     }
@@ -368,6 +404,7 @@ function DiamondPlusWorkspace() {
 
   const handleActivateMac = async (params: {
     macAddress: string;
+    deviceKey?: string;
     plan: 'active_yearly' | 'active_lifetime';
     note: string;
   }): Promise<{ ok: boolean; message: string }> => {
@@ -376,12 +413,16 @@ function DiamondPlusWorkspace() {
     const docId = macToDocId(normalizedMac);
     const existing = devices.find((d) => d.id === docId) || null;
 
-    if (authUser && firestoreReseller) {
+    if (authUser) {
       try {
+        const activeReseller =
+          firestoreReseller || (await ensureResellerAndSeedDemoDevice(authUser));
+        setFirestoreReseller(activeReseller);
         const result = await activateDeviceAtomicFirestore({
           user: authUser,
-          reseller: firestoreReseller,
+          reseller: activeReseller,
           macAddress: normalizedMac,
+          deviceKey: params.deviceKey,
           plan: params.plan,
           note: params.note,
           existingDevice: existing,
@@ -398,7 +439,7 @@ function DiamondPlusWorkspace() {
         setFirestoreActivations((prev) => [result.activation, ...prev]);
         return {
           ok: true,
-          message: `Licence ${params.plan === 'active_lifetime' ? 'À vie' : '1 An'} activée sur ${normalizedMac} (${cost} crédit${cost > 1 ? 's' : ''} déduit${cost > 1 ? 's' : ''}).`,
+          message: `Licence ${params.plan === 'active_lifetime' ? 'À vie' : '1 An'} activée et synchronisée sur ${normalizedMac} (Clé ${result.device.deviceKey}). Cliquez sur Reload dans l’app Android.`,
         };
       } catch (err) {
         return {
@@ -627,6 +668,8 @@ function DiamondPlusWorkspace() {
             connectedDevice={connectedDevice}
             playlists={activePlaylists}
             isLoading={isLoadingData}
+            initialMac={initialQuery.mac}
+            initialKey={initialQuery.key}
             onSignInGoogle={handleSignInGoogle}
             onConnectDevice={handleConnectDevice}
             onRegisterDevice={handleRegisterDevice}
@@ -645,6 +688,8 @@ function DiamondPlusWorkspace() {
             reseller={reseller}
             devices={devices}
             activations={activations}
+            initialMac={initialQuery.mac}
+            initialKey={initialQuery.key}
             onSignInGoogle={handleSignInGoogle}
             onActivateMac={handleActivateMac}
             onRechargeAdminCredits={handleRechargeAdminCredits}

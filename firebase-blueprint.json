@@ -326,6 +326,85 @@
         }
       },
       "required": ["uid", "grantedAt"]
+    },
+    "DeviceSync": {
+      "title": "DeviceSync",
+      "description": "Capability-keyed (MAC + 6-digit Device Key) non-PII synchronization snapshot read directly by the native Android & Android TV app.",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 17,
+          "maxLength": 17,
+          "pattern": "^([0-9A-F]{2}_){5}[0-9A-F]{2}$"
+        },
+        "macAddress": {
+          "type": "string",
+          "minLength": 17,
+          "maxLength": 17,
+          "pattern": "^([0-9A-F]{2}:){5}[0-9A-F]{2}$"
+        },
+        "deviceKey": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[0-9]{6}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "licenseType": {
+          "type": "string",
+          "enum": ["trial_7_days", "active_yearly", "active_lifetime", "expired"]
+        },
+        "expiresAt": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "parentalPin": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["sapphire_dark", "obsidian_pro", "midnight_cinema"]
+        },
+        "streamFormat": {
+          "type": "string",
+          "enum": ["m3u8", "ts"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["fr", "en", "ar", "es"]
+        },
+        "playlistsJson": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "deviceId",
+        "macAddress",
+        "deviceKey",
+        "ownerId",
+        "licenseType",
+        "expiresAt",
+        "parentalPin",
+        "theme",
+        "streamFormat",
+        "language",
+        "playlistsJson",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -336,6 +415,10 @@
     "/devices/{deviceId}/playlists/{playlistId}": {
       "schema": { "$ref": "#/entities/Playlist" },
       "description": "M3U and Xtream Codes playlists belonging to a registered device."
+    },
+    "/deviceSync/{syncId}": {
+      "schema": { "$ref": "#/entities/DeviceSync" },
+      "description": "Non-PII capability-keyed (MAC_KEY) sync document read by the native Android/TV APK."
     },
     "/resellers/{resellerId}": {
       "schema": { "$ref": "#/entities/ResellerProfile" },

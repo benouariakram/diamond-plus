@@ -85,6 +85,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun mergeCloudAndLocalPlaylists(
+    local: List<SavedPlaylistConfig>,
+    cloud: List<SavedPlaylistConfig>
+): List<SavedPlaylistConfig> {
+    if (cloud.isEmpty()) return local
+    val cloudKeys = cloud.map { "${it.type}|${it.m3uUrl}|${it.serverUrl}|${it.username}" }.toSet()
+    val localOnly = local.filterNot { "${it.type}|${it.m3uUrl}|${it.serverUrl}|${it.username}" in cloudKeys }
+    val combined = cloud + localOnly
+    val hasActive = combined.any { it.isActive }
+    return if (hasActive) {
+        combined
+    } else {
+        combined.mapIndexed { idx, item -> item.copy(isActive = idx == 0) }
+    }
+}
+
 @Composable
 private fun DiamondProRootHost(
     okHttpClient: OkHttpClient,
@@ -98,118 +114,129 @@ private fun DiamondProRootHost(
 
     var route by remember { mutableStateOf(ProRoute.SPLASH_SETUP) }
     var returnRoute by remember { mutableStateOf(ProRoute.LIVE_TV) }
-    var setupProgress by remember { mutableIntStateOf(20) }
-    var setupStep by remember { mutableIntStateOf(1) }
+    var setupProgress by remember { mutableIntStateOf(15) }
+    var setupStep by remember { mutableIntStateOf(0) }
     var reloadNonce by remember { mutableIntStateOf(0) }
 
     var localSettings by remember { mutableStateOf(PlayerLocalSettings()) }
-    var categories by remember {
-        mutableStateOf(
-            listOf(
-                CategoryEntity("ALL", "All Channels", "live"),
-                CategoryEntity("SPORTS", "Sports 4K", "live"),
-                CategoryEntity("CINEMA", "Cinema & Movies", "live")
-            )
-        )
-    }
-    var channels by remember {
-        mutableStateOf(
-            listOf(
-                ChannelEntity(
-                    id = "demo_hls_1",
-                    name = "Diamond+ Demo 4K (HLS)",
-                    categoryId = "SPORTS",
-                    logoUrl = "",
-                    streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-                    epgChannelId = "epg_1",
-                    currentProgramTitle = "Live Technical 4K Stream Test",
-                    nextProgramTitle = "Add your M3U or Xtream playlist in Playlists"
-                )
-            )
-        )
-    }
-    var vodMovies by remember {
-        mutableStateOf(
-            listOf(
-                VodEntity(
-                    id = "vod_demo_1",
-                    title = "Diamond+ 4K Showcase",
-                    mediaType = "movie",
-                    categoryId = "CINEMA",
-                    posterUrl = "",
-                    synopsis = "Demo Media3 ExoPlayer 4K HDR playback stream.",
-                    rating = "9.2",
-                    cast = "Media3 Engine",
-                    streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
-                )
-            )
-        )
-    }
+    var loadStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
+    var channels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
+    var movieCategories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
+    var vodMovies by remember { mutableStateOf<List<VodEntity>>(emptyList()) }
+    var seriesCategories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
     var vodSeries by remember { mutableStateOf<List<VodEntity>>(emptyList()) }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategoryId by remember { mutableStateOf("ALL") }
-    var activeChannel by remember { mutableStateOf<ChannelEntity?>(channels.firstOrNull()) }
+    var activeChannel by remember { mutableStateOf<ChannelEntity?>(null) }
     var playingTitle by remember { mutableStateOf("") }
     var playingSubtitle by remember { mutableStateOf("") }
     var playingUrl by remember { mutableStateOf("") }
 
-    fun persistSettings(updated: PlayerLocalSettings) {
+    fun persistSettingsOnly(updated: PlayerLocalSettings) {
         localSettings = updated
         scope.launch { localPlaylistStore.saveSettings(updated) }
     }
 
-    suspend fun loadActivePlaylistIntoMemory(active: SavedPlaylistConfig?) {
-        if (active == null) return
-        if (active.type == "m3u" && active.m3uUrl.startsWith("http")) {
-            runCatching {
-                val parsed = m3uParser.fetchAndParse(active.m3uUrl)
-                if (parsed.isNotEmpty()) {
-                    val groups = parsed.map { it.groupTitle }.distinct()
-                    val catList = listOf(CategoryEntity("ALL", "All Channels (${parsed.size})", "live")) +
-                        groups.map { g -> CategoryEntity(g, g, "live") }
-                    val chList = parsed.take(1500).mapIndexed { idx, item ->
-                        ChannelEntity(
-                            id = "m3u_$idx",
-                            name = item.name,
-                            categoryId = item.groupTitle,
-                            logoUrl = item.logoUrl,
-                            streamUrl = item.streamUrl,
-                            epgChannelId = item.tvgId,
-                            currentProgramTitle = item.groupTitle,
-                            nextProgramTitle = active.name
-                        )
-                    }
-                    categories = catList
-                    channels = chList
-                    activeChannel = chList.firstOrNull()
-                }
-            }
+    fun persistSettingsAndReload(updated: PlayerLocalSettings) {
+        localSettings = updated
+        scope.launch {
+            // Await disk write BEFORE triggering reload so DataStore never races with LaunchedEffect
+            localPlaylistStore.saveSettings(updated)
+            reloadNonce += 1
         }
     }
 
-    // Animated Splash Setup + Local DataStore & Playlist Loading
+    // Full Startup & Reload Pipeline: Cloud Sync (Firestore REST) -> Merge Playlists -> Load Live/Movies/Series
     LaunchedEffect(reloadNonce) {
         route = ProRoute.SPLASH_SETUP
+        setupStep = 0
+        setupProgress = 15
+
+        // Step 1: Verify Device Access + Sync Cloud Playlists & License from Website
+        val localLoaded = localPlaylistStore.loadSettings()
+        val (_, cloudResult) = viewModel.syncNow()
+
+        val mergedPlaylists = if (cloudResult.synced && cloudResult.playlists.isNotEmpty()) {
+            mergeCloudAndLocalPlaylists(localLoaded.playlists, cloudResult.playlists)
+        } else {
+            localLoaded.playlists
+        }
+
+        val effectiveSettings = localLoaded.copy(
+            playlists = mergedPlaylists,
+            parentalPin = if (cloudResult.synced && cloudResult.parentalPin.length == 4) {
+                cloudResult.parentalPin
+            } else {
+                localLoaded.parentalPin
+            }
+        )
+        localSettings = effectiveSettings
+        localPlaylistStore.saveSettings(effectiveSettings)
+
         setupStep = 1
-        setupProgress = 20
-        val loaded = localPlaylistStore.loadSettings()
-        localSettings = loaded
-        delay(350)
+        setupProgress = 38
 
-        setupStep = 2
-        setupProgress = 48
-        val activePl = loaded.playlists.firstOrNull { it.isActive } ?: loaded.playlists.firstOrNull()
-        loadActivePlaylistIntoMemory(activePl)
-        delay(300)
+        // Step 2-5: Authenticate & Load Active Playlist (M3U or Xtream -> Live TV + Movies + Series)
+        val activePl = effectiveSettings.playlists.firstOrNull { it.isActive }
+            ?: effectiveSettings.playlists.firstOrNull()
 
-        setupStep = 3
-        setupProgress = 72
-        delay(220)
+        if (activePl != null) {
+            setupStep = 2
+            setupProgress = 58
+            val loadAttempt = runCatching { m3uParser.loadPlaylistBundle(activePl) }
+            loadAttempt.onSuccess { bundle ->
+                categories = bundle.liveCategories
+                channels = bundle.liveChannels
+                selectedCategoryId = "ALL"
+                activeChannel = bundle.liveChannels.firstOrNull()
 
-        setupStep = 4
-        setupProgress = 90
-        delay(220)
+                setupStep = 3
+                setupProgress = 80
+                movieCategories = bundle.movieCategories
+                vodMovies = bundle.movies
+
+                setupStep = 4
+                setupProgress = 94
+                seriesCategories = bundle.seriesCategories
+                vodSeries = bundle.series
+
+                loadStatusMessage = "Prêt : ${bundle.summary}"
+                Toast.makeText(context, "Playlist chargée : ${bundle.summary}", Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                val reason = err.message ?: "Impossible de charger la playlist"
+                loadStatusMessage = "Erreur : $reason"
+                Toast.makeText(context, "Erreur playlist : $reason", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            // Keep clean empty catalog + 1 demo test stream if user hasn't added a playlist yet
+            categories = listOf(CategoryEntity("ALL", "Demo Channel (1)", "live"))
+            channels = listOf(
+                ChannelEntity(
+                    id = "demo_hls_1",
+                    name = "Diamond+ Demo 4K (HLS)",
+                    categoryId = "ALL",
+                    logoUrl = "",
+                    streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                    epgChannelId = "epg_1",
+                    currentProgramTitle = "Ajoutez votre lien M3U ou Xtream dans Playlists",
+                    nextProgramTitle = "Portail Web ou + Add Playlist"
+                )
+            )
+            movieCategories = emptyList()
+            vodMovies = emptyList()
+            seriesCategories = emptyList()
+            vodSeries = emptyList()
+            activeChannel = channels.firstOrNull()
+            loadStatusMessage = if (cloudResult.synced) {
+                "Cloud synchronisé · Ajoutez une playlist"
+            } else {
+                "Ajoutez votre playlist M3U / Xtream"
+            }
+            delay(250)
+        }
 
         setupStep = 5
         setupProgress = 100
@@ -225,7 +252,7 @@ private fun DiamondProRootHost(
 
     val planLabel = when (val s = startupState) {
         is AppStartupState.Ready -> when (s.licenseStatus) {
-            LicenseStatus.ACTIVE_LIFETIME -> "Lifetime"
+            LicenseStatus.ACTIVE_LIFETIME -> "Lifetime Active"
             LicenseStatus.ACTIVE_YEARLY -> "1 Year Active"
             LicenseStatus.TRIAL_7_DAYS -> "Free Trial"
             LicenseStatus.EXPIRED -> "Expired"
@@ -238,12 +265,15 @@ private fun DiamondProRootHost(
         is AppStartupState.Ready -> when (s.licenseStatus) {
             LicenseStatus.ACTIVE_LIFETIME -> "Lifetime"
             LicenseStatus.ACTIVE_YEARLY -> "1 Year"
+            LicenseStatus.EXPIRED -> "Expired"
             else -> "7d"
         }
+        is AppStartupState.Expired -> "Expired"
         else -> "7d"
     }
 
-    val activePlaylist = localSettings.playlists.firstOrNull { it.isActive } ?: localSettings.playlists.firstOrNull()
+    val activePlaylist = localSettings.playlists.firstOrNull { it.isActive }
+        ?: localSettings.playlists.firstOrNull()
 
     Box(
         modifier = Modifier
@@ -266,11 +296,11 @@ private fun DiamondProRootHost(
                     activePlaylist = activePlaylist,
                     planDaysLabel = planDaysLabel,
                     channelsCount = channels.size,
+                    moviesCount = vodMovies.size,
+                    seriesCount = vodSeries.size,
+                    loadStatusMessage = loadStatusMessage,
                     onOpenDeviceUpgrade = { route = ProRoute.UPGRADE },
-                    onReload = {
-                        viewModel.syncDeviceWithBackend()
-                        reloadNonce += 1
-                    },
+                    onReload = { reloadNonce += 1 },
                     onOpenSettings = { route = ProRoute.SETTINGS },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
                     onOpenReplay = { route = ProRoute.REPLAY },
@@ -287,27 +317,22 @@ private fun DiamondProRootHost(
                     playlists = localSettings.playlists,
                     autoLoadPlaylist = localSettings.autoLoadPlaylist,
                     onToggleAutoLoad = { enabled ->
-                        persistSettings(localSettings.copy(autoLoadPlaylist = enabled))
+                        persistSettingsOnly(localSettings.copy(autoLoadPlaylist = enabled))
                     },
                     onAddPlaylist = { newPl ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = false) } + newPl
-                        persistSettings(localSettings.copy(playlists = updatedList))
-                        Toast.makeText(context, "Playlist ajoutée — chargement...", Toast.LENGTH_SHORT).show()
-                        reloadNonce += 1
+                        Toast.makeText(context, "Playlist ajoutée — chargement en cours...", Toast.LENGTH_SHORT).show()
+                        persistSettingsAndReload(localSettings.copy(playlists = updatedList))
                     },
                     onSelectPlaylist = { targetId ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = it.id == targetId) }
-                        persistSettings(localSettings.copy(playlists = updatedList))
-                        reloadNonce += 1
+                        persistSettingsAndReload(localSettings.copy(playlists = updatedList))
                     },
                     onDeletePlaylist = { targetId ->
                         val updatedList = localSettings.playlists.filterNot { it.id == targetId }
-                        persistSettings(localSettings.copy(playlists = updatedList))
+                        persistSettingsOnly(localSettings.copy(playlists = updatedList))
                     },
-                    onReloadPlaylists = {
-                        viewModel.syncDeviceWithBackend()
-                        reloadNonce += 1
-                    },
+                    onReloadPlaylists = { reloadNonce += 1 },
                     onClose = { route = ProRoute.HOME }
                 )
             }
@@ -316,8 +341,21 @@ private fun DiamondProRootHost(
                 UpgradeActivateScreen(
                     credentials = credentials,
                     onCheckAgain = {
-                        viewModel.syncDeviceWithBackend()
-                        Toast.makeText(context, "Vérification de la licence...", Toast.LENGTH_SHORT).show()
+                        scope.launch {
+                            val (_, sync) = viewModel.syncNow()
+                            val msg = when {
+                                sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_LIFETIME ->
+                                    "Licence Lifetime activée !"
+                                sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_YEARLY ->
+                                    "Licence 1 An activée !"
+                                sync.synced -> "Synchronisé (${sync.statusNote})"
+                                else -> sync.statusNote.ifBlank { "Aucune activation détectée pour cette MAC/Key" }
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            if (sync.synced && sync.playlists.isNotEmpty()) {
+                                reloadNonce += 1
+                            }
+                        }
                     },
                     onClose = { route = ProRoute.HOME }
                 )
@@ -331,27 +369,27 @@ private fun DiamondProRootHost(
                     activePlaylist = activePlaylist,
                     settings = localSettings,
                     liveCategoriesCount = categories.size,
-                    moviesCategoriesCount = if (vodMovies.isEmpty()) 0 else 1,
-                    seriesCategoriesCount = if (vodSeries.isEmpty()) 0 else 1,
+                    moviesCategoriesCount = movieCategories.size,
+                    seriesCategoriesCount = seriesCategories.size,
                     onSelectLanguage = { lang ->
-                        persistSettings(localSettings.copy(language = lang))
+                        persistSettingsOnly(localSettings.copy(language = lang))
                     },
                     onUpdateParental = { enabled, pin ->
-                        persistSettings(localSettings.copy(parentalEnabled = enabled, parentalPin = pin))
+                        persistSettingsOnly(localSettings.copy(parentalEnabled = enabled, parentalPin = pin))
                     },
                     onClearRecentlyWatched = {
-                        persistSettings(localSettings.copy(recentChannelIds = emptyList()))
+                        persistSettingsOnly(localSettings.copy(recentChannelIds = emptyList()))
                         Toast.makeText(context, "Historique effacé", Toast.LENGTH_SHORT).show()
                     },
                     onClearFavorites = {
-                        persistSettings(localSettings.copy(favoriteChannelIds = emptySet()))
+                        persistSettingsOnly(localSettings.copy(favoriteChannelIds = emptySet()))
                         Toast.makeText(context, "Favoris effacés", Toast.LENGTH_SHORT).show()
                     },
                     onClearWatchProgress = {
                         Toast.makeText(context, "Progression réinitialisée", Toast.LENGTH_SHORT).show()
                     },
                     onClearAllPlaylistsData = {
-                        persistSettings(
+                        persistSettingsAndReload(
                             localSettings.copy(
                                 playlists = emptyList(),
                                 favoriteChannelIds = emptySet(),
@@ -406,13 +444,15 @@ private fun DiamondProRootHost(
             ProRoute.MOVIES -> {
                 VodCatalogProScreen(
                     title = "Movies",
+                    categories = movieCategories,
                     items = vodMovies,
                     onBack = { route = ProRoute.HOME },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
-                    onPlayItem = { item ->
-                        playingTitle = item.title
-                        playingSubtitle = item.synopsis
-                        playingUrl = item.streamUrl
+                    onLoadSeriesEpisodes = { emptyList() },
+                    onPlayStream = { title, subtitle, url ->
+                        playingTitle = title
+                        playingSubtitle = subtitle
+                        playingUrl = url
                         returnRoute = ProRoute.MOVIES
                         route = ProRoute.FULLSCREEN
                     }
@@ -422,13 +462,15 @@ private fun DiamondProRootHost(
             ProRoute.SERIES -> {
                 VodCatalogProScreen(
                     title = "Series",
+                    categories = seriesCategories,
                     items = vodSeries,
                     onBack = { route = ProRoute.HOME },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
-                    onPlayItem = { item ->
-                        playingTitle = item.title
-                        playingSubtitle = item.synopsis
-                        playingUrl = item.streamUrl
+                    onLoadSeriesEpisodes = { uri -> m3uParser.fetchXtreamSeriesEpisodes(uri) },
+                    onPlayStream = { title, subtitle, url ->
+                        playingTitle = title
+                        playingSubtitle = subtitle
+                        playingUrl = url
                         returnRoute = ProRoute.SERIES
                         route = ProRoute.FULLSCREEN
                     }

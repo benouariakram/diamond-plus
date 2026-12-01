@@ -418,6 +418,110 @@ export async function fetchDeviceByMac(macAddress: string): Promise<DiamondDevic
   }
 }
 
+function buildSyncId(deviceId: string, deviceKey: string): string {
+  return `${deviceId}_${deviceKey}`;
+}
+
+function serializePlaylistsForSync(playlists: DiamondPlaylist[]): string {
+  const compact = playlists.map((pl) => ({
+    id: pl.id,
+    name: pl.name,
+    type: pl.type,
+    m3uUrl: pl.m3uUrl,
+    epgUrl: pl.epgUrl,
+    serverUrl: pl.serverUrl,
+    username: pl.username,
+    password: pl.password,
+    isActive: pl.isDefault,
+  }));
+  const json = JSON.stringify(compact);
+  return json.length <= 50000 ? json : JSON.stringify(compact.slice(0, 15));
+}
+
+export async function publishDeviceSyncFirestore(
+  device: DiamondDevice,
+  playlists: DiamondPlaylist[]
+): Promise<void> {
+  if (!device.deviceKey || !/^[0-9]{6}$/.test(device.deviceKey)) return;
+  const syncId = buildSyncId(device.id, device.deviceKey);
+  const path = `deviceSync/${syncId}`;
+  try {
+    await setDoc(doc(db, 'deviceSync', syncId), {
+      deviceId: device.id,
+      macAddress: device.macAddress.toUpperCase(),
+      deviceKey: device.deviceKey,
+      ownerId: device.ownerId,
+      licenseType: device.licenseType,
+      expiresAt: device.expiresAt,
+      parentalPin: device.parentalPin,
+      theme: device.theme,
+      streamFormat: device.streamFormat,
+      language: device.language,
+      playlistsJson: serializePlaylistsForSync(playlists),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.warn(`Non-blocking sync mirror warning (${path}):`, error);
+  }
+}
+
+export async function upsertOrConnectDeviceFirestore(
+  user: User,
+  params: {
+    macAddress: string;
+    deviceKey: string;
+    platform: DevicePlatform;
+  }
+): Promise<{ device: DiamondDevice; playlists: DiamondPlaylist[]; created: boolean }> {
+  const normalizedMac = params.macAddress.trim().toUpperCase();
+  const normalizedKey = params.deviceKey.trim();
+  const docId = macToDocId(normalizedMac);
+  const path = `devices/${docId}`;
+  const isAdmin = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
+
+  try {
+    const deviceRef = doc(db, 'devices', docId);
+    const snap = await getDoc(deviceRef);
+
+    if (snap.exists()) {
+      const existing = mapDeviceDoc(snap.id, snap.data());
+      if (existing.ownerId !== user.uid && existing.resellerId !== user.uid && !isAdmin) {
+        throw new Error('Cette adresse MAC est déjà associée à un autre compte.');
+      }
+
+      let updatedDevice = existing;
+      if (existing.deviceKey !== normalizedKey) {
+        await updateDoc(deviceRef, {
+          deviceKey: normalizedKey,
+          updatedAt: serverTimestamp(),
+        });
+        updatedDevice = {
+          ...existing,
+          deviceKey: normalizedKey,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+
+      const playlists = await fetchDevicePlaylistsFirestore(user, docId);
+      await publishDeviceSyncFirestore(updatedDevice, playlists);
+      return { device: updatedDevice, playlists, created: false };
+    }
+
+    const created = await registerDeviceFirestore(user, {
+      macAddress: normalizedMac,
+      deviceKey: normalizedKey,
+      platform: params.platform,
+    });
+    await publishDeviceSyncFirestore(created, []);
+    return { device: created, playlists: [], created: true };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('déjà associée')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function registerDeviceFirestore(
   user: User,
   params: {
@@ -426,12 +530,13 @@ export async function registerDeviceFirestore(
     platform: DevicePlatform;
   }
 ): Promise<DiamondDevice> {
-  const docId = macToDocId(params.macAddress);
+  const normalizedMac = params.macAddress.trim().toUpperCase();
+  const docId = macToDocId(normalizedMac);
   const path = `devices/${docId}`;
   const expiresAt = addDaysIso(7);
   try {
     await setDoc(doc(db, 'devices', docId), {
-      macAddress: params.macAddress.toUpperCase(),
+      macAddress: normalizedMac,
       deviceKey: params.deviceKey,
       ownerId: user.uid,
       licenseType: 'trial_7_days',
@@ -446,9 +551,9 @@ export async function registerDeviceFirestore(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return {
+    const device: DiamondDevice = {
       id: docId,
-      macAddress: params.macAddress.toUpperCase(),
+      macAddress: normalizedMac,
       deviceKey: params.deviceKey,
       ownerId: user.uid,
       licenseType: 'trial_7_days',
@@ -463,6 +568,8 @@ export async function registerDeviceFirestore(
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+    await publishDeviceSyncFirestore(device, []);
+    return device;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -519,8 +626,8 @@ export async function savePlaylistFirestore(
   const sanitized = {
     name: playlist.name.trim().slice(0, BLUEPRINT_LIMITS.PLAYLIST_NAME_MAX),
     type: playlist.type,
-    m3uUrl: playlist.m3uUrl.trim().slice(0, BLUEPRINT_LIMITS.M3U_URL_MAX),
-    epgUrl: playlist.epgUrl.trim().slice(0, BLUEPRINT_LIMITS.EPG_URL_MAX),
+    m3uUrl: playlist.m3uUrl.trim().slice(0, 2000),
+    epgUrl: playlist.epgUrl.trim().slice(0, 2000),
     serverUrl: playlist.serverUrl.trim().slice(0, BLUEPRINT_LIMITS.SERVER_URL_MAX),
     username: playlist.username.trim().slice(0, BLUEPRINT_LIMITS.USERNAME_MAX),
     password: playlist.password.trim().slice(0, BLUEPRINT_LIMITS.PASSWORD_MAX),
@@ -604,8 +711,7 @@ export async function fetchActivationsFirestore(user: User): Promise<ActivationR
         );
     const snap = await getDocs(q);
     return snap.docs.map((d) => mapActivationDoc(d.id, d.data()));
-  } catch (error) {
-    // If composite index is not yet built on fresh database, gracefully fallback to unordered query
+  } catch {
     try {
       const isAdmin = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
       const fallbackQ = isAdmin
@@ -623,9 +729,11 @@ export async function fetchActivationsFirestore(user: User): Promise<ActivationR
 
 /**
  * Atomic License Activation via Firestore writeBatch:
- * 1. Deducts 1 (yearly) or 2 (lifetime) credits from /resellers/{uid}
- * 2. Creates or updates /devices/{deviceId} with active license & expiration
- * 3. Appends immutable audit entry into /activations/{activationId}
+ * 1. Verifies live device existence directly on Firestore (never relies on stale state)
+ * 2. Deducts 1 (yearly) or 2 (lifetime) credits from /resellers/{uid}
+ * 3. Creates or updates /devices/{deviceId} with active license & expiration
+ * 4. Appends immutable audit entry into /activations/{activationId}
+ * 5. Mirrors license + playlists to /deviceSync/{deviceId}_{deviceKey} for Android APK
  */
 export async function activateDeviceAtomicFirestore(params: {
   user: User;
@@ -653,9 +761,16 @@ export async function activateDeviceAtomicFirestore(params: {
     : params.reseller.credits - creditsCost;
   const safeNote = params.note.trim().slice(0, BLUEPRINT_LIMITS.NOTE_MAX);
   const safeEmail = (params.user.email || params.reseller.email).slice(0, 120);
+  const cleanKey = params.deviceKey && /^[0-9]{6}$/.test(params.deviceKey.trim())
+    ? params.deviceKey.trim()
+    : undefined;
 
   const path = `activations/${activationId}`;
   try {
+    const deviceRef = doc(db, 'devices', deviceId);
+    const liveSnap = await getDoc(deviceRef);
+    const liveExisting = liveSnap.exists() ? mapDeviceDoc(liveSnap.id, liveSnap.data()) : params.existingDevice;
+
     const batch = writeBatch(db);
 
     // 1. Update reseller credits
@@ -665,24 +780,29 @@ export async function activateDeviceAtomicFirestore(params: {
     });
 
     // 2. Create or update target device
-    const deviceRef = doc(db, 'devices', deviceId);
     let updatedDevice: DiamondDevice;
-    if (params.existingDevice) {
-      batch.update(deviceRef, {
+    if (liveExisting) {
+      const effectiveKey = cleanKey || liveExisting.deviceKey;
+      const updatePayload: Record<string, unknown> = {
         licenseType: params.plan,
         expiresAt,
         resellerId: params.user.uid,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (effectiveKey !== liveExisting.deviceKey) {
+        updatePayload.deviceKey = effectiveKey;
+      }
+      batch.update(deviceRef, updatePayload);
       updatedDevice = {
-        ...params.existingDevice,
+        ...liveExisting,
+        deviceKey: effectiveKey,
         licenseType: params.plan,
         expiresAt,
         resellerId: params.user.uid,
         updatedAt: new Date().toISOString(),
       };
     } else {
-      const assignedKey = params.deviceKey || String(Math.floor(100000 + Math.random() * 900000));
+      const assignedKey = cleanKey || String(Math.floor(100000 + Math.random() * 900000));
       const assignedPlatform = params.platform || 'android_tv';
       batch.set(deviceRef, {
         macAddress: normalizedMac,
@@ -734,6 +854,15 @@ export async function activateDeviceAtomicFirestore(params: {
     });
 
     await batch.commit();
+
+    // 4. Immediately sync activated license + existing playlists to /deviceSync/{deviceId}_{deviceKey}
+    let existingPlaylists: DiamondPlaylist[] = [];
+    try {
+      existingPlaylists = await fetchDevicePlaylistsFirestore(params.user, deviceId);
+    } catch {
+      existingPlaylists = [];
+    }
+    await publishDeviceSyncFirestore(updatedDevice, existingPlaylists);
 
     return {
       device: updatedDevice,

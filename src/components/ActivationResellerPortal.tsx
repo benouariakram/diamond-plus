@@ -29,9 +29,12 @@ interface ActivationResellerPortalProps {
   reseller: ResellerProfile;
   devices: DiamondDevice[];
   activations: ActivationRecord[];
+  initialMac?: string;
+  initialKey?: string;
   onSignInGoogle: () => Promise<void>;
   onActivateMac: (params: {
     macAddress: string;
+    deviceKey?: string;
     plan: 'active_yearly' | 'active_lifetime';
     note: string;
   }) => Promise<{ ok: boolean; message: string }>;
@@ -43,12 +46,17 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   reseller,
   devices,
   activations,
+  initialMac = '',
+  initialKey = '',
   onSignInGoogle,
   onActivateMac,
   onRechargeAdminCredits,
 }) => {
-  const [viewMode, setViewMode] = useState<'activate' | 'reseller'>('reseller');
-  const [targetMac, setTargetMac] = useState(DEMO_MAC);
+  const [viewMode, setViewMode] = useState<'activate' | 'reseller'>(
+    initialMac ? 'activate' : 'reseller'
+  );
+  const [targetMac, setTargetMac] = useState(initialMac || DEMO_MAC);
+  const [targetKey, setTargetKey] = useState(initialKey);
   const [selectedPlan, setSelectedPlan] = useState<'active_yearly' | 'active_lifetime'>(
     'active_yearly'
   );
@@ -94,7 +102,8 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   const handleActivateSubmit = async (
     macToUse: string,
     planToUse: 'active_yearly' | 'active_lifetime',
-    noteToUse: string
+    noteToUse: string,
+    keyToUse?: string
   ) => {
     setStatusMessage(null);
     if (!isValidMac(macToUse)) {
@@ -107,8 +116,10 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
     setBusy(true);
     try {
+      const effectiveKey = keyToUse ?? (targetKey.trim() || matchedDevice?.deviceKey);
       const result = await onActivateMac({
         macAddress: macToUse,
+        deviceKey: effectiveKey,
         plan: planToUse,
         note: noteToUse,
       });
@@ -285,6 +296,21 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <div className="space-y-2">
               <label className="text-xs font-medium text-slate-300">
+                Device Key (6 chiffres affichés sur l’app Android)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder={matchedDevice?.deviceKey || 'Ex: 688586'}
+                value={targetKey}
+                onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                className="w-full px-4 py-2.5 rounded-xl bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm font-mono tracking-widest text-white tabular-nums"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-slate-300">
                 Référence / Note (optionnelle)
               </label>
               <input
@@ -383,7 +409,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-              <div className="md:col-span-4 space-y-1.5">
+              <div className="md:col-span-3 space-y-1.5">
                 <label className="text-xs text-slate-400">Adresse MAC cible</label>
                 <input
                   type="text"
@@ -395,7 +421,20 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                 />
               </div>
 
-              <div className="md:col-span-4 space-y-1.5">
+              <div className="md:col-span-2 space-y-1.5">
+                <label className="text-xs text-slate-400">Device Key (6 chiffres)</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={targetKey}
+                  onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                  placeholder={matchedDevice?.deviceKey || '688586'}
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm font-mono text-white tabular-nums"
+                />
+              </div>
+
+              <div className="md:col-span-3 space-y-1.5">
                 <label className="text-xs text-slate-400">Note client (optionnelle)</label>
                 <input
                   type="text"
@@ -528,7 +567,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                                 type="button"
                                 disabled={busy}
                                 onClick={() =>
-                                  handleActivateSubmit(dev.macAddress, 'active_yearly', 'Prolongation 1 An')
+                                  handleActivateSubmit(
+                                    dev.macAddress,
+                                    'active_yearly',
+                                    'Prolongation 1 An',
+                                    dev.deviceKey
+                                  )
                                 }
                                 className="px-2.5 py-1 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
                               >
@@ -538,7 +582,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                                 type="button"
                                 disabled={busy}
                                 onClick={() =>
-                                  handleActivateSubmit(dev.macAddress, 'active_lifetime', 'Passage À vie')
+                                  handleActivateSubmit(
+                                    dev.macAddress,
+                                    'active_lifetime',
+                                    'Passage À vie',
+                                    dev.deviceKey
+                                  )
                                 }
                                 className="px-2.5 py-1 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-[#38BDF8] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
                               >
