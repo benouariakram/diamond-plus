@@ -99,15 +99,16 @@ service cloud.firestore {
           'cacheClearedAt', 'platform', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'macAddress', 'deviceKey', 'ownerId', 'resellerId', 'licenseType', 'expiresAt',
-          'parentalPin', 'theme', 'streamFormat', 'playerEngine', 'language',
-          'cacheClearedAt', 'platform', 'createdAt', 'updatedAt'
+          'macAddress', 'deviceKey', 'ownerId', 'resellerId', 'pairedClientUid',
+          'licenseType', 'expiresAt', 'parentalPin', 'theme', 'streamFormat',
+          'playerEngine', 'language', 'cacheClearedAt', 'platform', 'createdAt', 'updatedAt'
         ]) &&
         isValidMac(data.macAddress) &&
         data.macAddress.replace(':', '_') == targetDeviceId &&
         isValidDeviceKey(data.deviceKey) &&
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
         (!('resellerId' in data) || (data.resellerId is string && data.resellerId.size() <= 128)) &&
+        (!('pairedClientUid' in data) || (data.pairedClientUid is string && data.pairedClientUid.size() <= 128)) &&
         data.licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime', 'expired'] &&
         data.expiresAt is string && data.expiresAt.size() >= 4 && data.expiresAt.size() <= 64 &&
         (data.licenseType != 'active_lifetime' || data.expiresAt == 'LIFETIME') &&
@@ -129,9 +130,9 @@ service cloud.firestore {
           'playlistsJson', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'deviceId', 'macAddress', 'deviceKey', 'ownerId', 'licenseType',
-          'expiresAt', 'parentalPin', 'theme', 'streamFormat', 'language',
-          'playlistsJson', 'updatedAt'
+          'deviceId', 'macAddress', 'deviceKey', 'ownerId', 'pairedClientUid',
+          'licenseType', 'expiresAt', 'parentalPin', 'theme', 'streamFormat',
+          'playerEngine', 'language', 'playlistsJson', 'updatedAt'
         ]) &&
         data.deviceId is string && data.deviceId.size() == 17 &&
         isValidMac(data.macAddress) &&
@@ -139,11 +140,13 @@ service cloud.firestore {
         isValidDeviceKey(data.deviceKey) &&
         (data.deviceId + '_' + data.deviceKey) == targetSyncId &&
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        (!('pairedClientUid' in data) || (data.pairedClientUid is string && data.pairedClientUid.size() <= 128)) &&
         data.licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime', 'expired'] &&
         data.expiresAt is string && data.expiresAt.size() >= 4 && data.expiresAt.size() <= 64 &&
         isValidPin(data.parentalPin) &&
         data.theme in ['sapphire_dark', 'obsidian_pro', 'midnight_cinema'] &&
         data.streamFormat in ['m3u8', 'ts'] &&
+        (!('playerEngine' in data) || data.playerEngine in ['exoplayer_hw', 'exoplayer_sw']) &&
         data.language in ['fr', 'en', 'ar', 'es'] &&
         data.playlistsJson is string && data.playlistsJson.size() <= 50000 &&
         data.updatedAt is timestamp;
@@ -156,12 +159,13 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'deviceId', 'ownerId', 'name', 'type', 'm3uUrl', 'epgUrl',
+          'deviceId', 'ownerId', 'sharedClientUid', 'name', 'type', 'm3uUrl', 'epgUrl',
           'serverUrl', 'username', 'password', 'isPinProtected', 'isDefault',
           'createdAt', 'updatedAt'
         ]) &&
         data.deviceId is string && data.deviceId == parentDeviceId && isValidId(data.deviceId) &&
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        (!('sharedClientUid' in data) || (data.sharedClientUid is string && data.sharedClientUid.size() <= 128)) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
         data.type in ['m3u', 'xtream'] &&
         data.m3uUrl is string && data.m3uUrl.size() <= 2000 &&
@@ -458,11 +462,14 @@ service cloud.firestore {
         isAdmin() ||
         resource == null ||
         existing().ownerId == request.auth.uid ||
+        ('pairedClientUid' in existing() && existing().pairedClientUid == request.auth.uid) ||
         ('resellerId' in existing() && existing().resellerId == request.auth.uid)
       );
 
       allow list: if isVerified() && (
         resource.data.ownerId == request.auth.uid ||
+        ('pairedClientUid' in resource.data && resource.data.pairedClientUid == request.auth.uid) ||
+        ('resellerId' in resource.data && resource.data.resellerId == request.auth.uid) ||
         isBootstrappedAdmin()
       );
 
@@ -495,8 +502,8 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() || (
-            // Action 1: Device Owner Remote Settings & Key Re-pairing Update
-            existing().ownerId == request.auth.uid &&
+            // Action 1: Device Owner or Paired Client Remote Settings & Key Re-pairing Update
+            (existing().ownerId == request.auth.uid || ('pairedClientUid' in existing() && existing().pairedClientUid == request.auth.uid)) &&
             incoming().licenseType == existing().licenseType &&
             incoming().expiresAt == existing().expiresAt &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -513,6 +520,14 @@ service cloud.firestore {
             get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits -
               getAfter(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits ==
               requiredCreditsForLicense(incoming().licenseType)
+          ) || (
+            // Action 3: Client claims pairing access on a reseller-created device via matching 6-digit Device Key
+            incoming().deviceKey == existing().deviceKey &&
+            incoming().pairedClientUid == request.auth.uid &&
+            (!('pairedClientUid' in existing()) || existing().pairedClientUid == '' || existing().pairedClientUid == request.auth.uid) &&
+            incoming().licenseType == existing().licenseType &&
+            incoming().expiresAt == existing().expiresAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pairedClientUid', 'updatedAt'])
           )
         );
 
@@ -533,12 +548,20 @@ service cloud.firestore {
             parentDevice().data.ownerId == request.auth.uid;
         }
 
+        function isParentPairedClient() {
+          return exists(/databases/$(database)/documents/devices/$(deviceId)) &&
+            'pairedClientUid' in parentDevice().data &&
+            parentDevice().data.pairedClientUid == request.auth.uid;
+        }
+
         allow get: if isVerified() && isValidId(deviceId) && isValidId(playlistId) && (
-          isAdmin() || isParentOwner()
+          isAdmin() || isParentOwner() || isParentPairedClient()
         );
 
         allow list: if isVerified() && (
-          resource.data.ownerId == request.auth.uid || isBootstrappedAdmin()
+          resource.data.ownerId == request.auth.uid ||
+          ('sharedClientUid' in resource.data && resource.data.sharedClientUid == request.auth.uid) ||
+          isBootstrappedAdmin()
         );
 
         allow create: if isVerified() &&
@@ -548,8 +571,12 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time && (
             isAdmin() || (
-              isParentOwner() &&
-              incoming().ownerId == request.auth.uid
+              (isParentOwner() || isParentPairedClient()) &&
+              incoming().ownerId == request.auth.uid &&
+              (!('sharedClientUid' in incoming()) ||
+                incoming().sharedClientUid == '' ||
+                incoming().sharedClientUid == parentDevice().data.ownerId ||
+                ('pairedClientUid' in parentDevice().data && incoming().sharedClientUid == parentDevice().data.pairedClientUid))
             )
           );
 
@@ -562,16 +589,16 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
             isAdmin() || (
-              isParentOwner() &&
+              (isParentOwner() || isParentPairedClient()) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'name', 'type', 'm3uUrl', 'epgUrl', 'serverUrl', 'username', 'password',
-                'isPinProtected', 'isDefault', 'updatedAt'
+                'isPinProtected', 'isDefault', 'sharedClientUid', 'updatedAt'
               ])
             )
           );
 
         allow delete: if isVerified() && isValidId(deviceId) && isValidId(playlistId) && (
-          isParentOwner() || isAdmin()
+          isParentOwner() || isParentPairedClient() || isAdmin()
         );
       }
     }
@@ -584,6 +611,8 @@ service cloud.firestore {
       function isSyncParentAuthorized(devId) {
         return existsAfter(/databases/$(database)/documents/devices/$(devId)) && (
           getAfter(/databases/$(database)/documents/devices/$(devId)).data.ownerId == request.auth.uid ||
+          ('pairedClientUid' in getAfter(/databases/$(database)/documents/devices/$(devId)).data &&
+           getAfter(/databases/$(database)/documents/devices/$(devId)).data.pairedClientUid == request.auth.uid) ||
           ('resellerId' in getAfter(/databases/$(database)/documents/devices/$(devId)).data &&
            getAfter(/databases/$(database)/documents/devices/$(devId)).data.resellerId == request.auth.uid)
         );

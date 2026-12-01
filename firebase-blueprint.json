@@ -30,6 +30,11 @@
           "maxLength": 128,
           "description": "Optional Firebase Auth UID of the reseller who activated this device."
         },
+        "pairedClientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional Firebase Auth UID of the client who paired this device via MAC + Device Key."
+        },
         "licenseType": {
           "type": "string",
           "enum": ["trial_7_days", "active_yearly", "active_lifetime", "expired"],
@@ -123,6 +128,11 @@
           "minLength": 1,
           "maxLength": 128,
           "description": "Firebase Auth UID of the device owner."
+        },
+        "sharedClientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional Firebase Auth UID of the paired client on the device."
         },
         "name": {
           "type": "string",
@@ -566,6 +576,10 @@
           "minLength": 1,
           "maxLength": 128
         },
+        "pairedClientUid": {
+          "type": "string",
+          "maxLength": 128
+        },
         "licenseType": {
           "type": "string",
           "enum": ["trial_7_days", "active_yearly", "active_lifetime", "expired"]
@@ -588,6 +602,10 @@
         "streamFormat": {
           "type": "string",
           "enum": ["m3u8", "ts"]
+        },
+        "playerEngine": {
+          "type": "string",
+          "enum": ["exoplayer_hw", "exoplayer_sw"]
         },
         "language": {
           "type": "string",

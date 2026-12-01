@@ -1,5 +1,6 @@
 package com.diamondplus.player.ui.livetv
 
+import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -32,9 +33,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.diamondplus.player.R
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.ui.player.buildFastDiamondExoPlayer
+import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import okhttp3.OkHttpClient
 
 /**
@@ -51,7 +55,8 @@ fun MultiScreenLiveScreen(
 ) {
     BackHandler { onBack() }
 
-    var screenCount by remember { mutableIntStateOf(4) } // 2 or 4
+    val layoutClass = rememberDeviceLayoutClass()
+    var screenCount by remember { mutableIntStateOf(if (layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT) 2 else 4) } // 2 or 4
     var activeAudioSlot by remember { mutableIntStateOf(0) }
     var pickingForSlot by remember { mutableStateOf<Int?>(null) }
     var pickerSearch by remember { mutableStateOf("") }
@@ -110,23 +115,43 @@ fun MultiScreenLiveScreen(
             }
         }
 
-        // Video Grid (2 side-by-side or 2x2)
+        // Video Grid (2 stacked on portrait mobile, 2 side-by-side or 2x2 on tablet/TV)
         if (screenCount == 2) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                for (slot in 0 until 2) {
-                    MultiScreenTile(
-                        slotIndex = slot,
-                        channel = slotChannels[slot],
-                        isAudioActive = activeAudioSlot == slot,
-                        okHttpClient = okHttpClient,
-                        onSelectAudio = { activeAudioSlot = slot },
-                        onChangeChannel = { pickingForSlot = slot },
-                        onMaximize = { slotChannels[slot]?.let(onOpenFullscreen) },
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
+            if (layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for (slot in 0 until 2) {
+                        MultiScreenTile(
+                            slotIndex = slot,
+                            channel = slotChannels[slot],
+                            isAudioActive = activeAudioSlot == slot,
+                            okHttpClient = okHttpClient,
+                            onSelectAudio = { activeAudioSlot = slot },
+                            onChangeChannel = { pickingForSlot = slot },
+                            onMaximize = { slotChannels[slot]?.let(onOpenFullscreen) },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for (slot in 0 until 2) {
+                        MultiScreenTile(
+                            slotIndex = slot,
+                            channel = slotChannels[slot],
+                            isAudioActive = activeAudioSlot == slot,
+                            okHttpClient = okHttpClient,
+                            onSelectAudio = { activeAudioSlot = slot },
+                            onChangeChannel = { pickingForSlot = slot },
+                            onMaximize = { slotChannels[slot]?.let(onOpenFullscreen) },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                    }
                 }
             }
         } else {
@@ -278,11 +303,16 @@ private fun MultiScreenTile(
         if (channel != null) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                         this.player = player
                         useController = false
+                        keepScreenOn = true
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
+                },
+                update = { view ->
+                    if (view.player !== player) view.player = player
+                    view.keepScreenOn = true
                 },
                 modifier = Modifier.fillMaxSize()
             )

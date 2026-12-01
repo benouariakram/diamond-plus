@@ -20,7 +20,6 @@ import {
   fetchUserDevices,
   loadDemoState,
   publishDeviceSyncFirestore,
-  registerDeviceFirestore,
   saveDemoState,
   savePlaylistFirestore,
   setDefaultPlaylistFirestore,
@@ -83,6 +82,13 @@ function DiamondPlusWorkspace() {
   const [firestoreReseller, setFirestoreReseller] = useState<ResellerProfile | null>(null);
 
   const [connectedDeviceId, setConnectedDeviceId] = useState<string | null>(null);
+  const [pendingConnect, setPendingConnect] = useState<{
+    mac: string;
+    key: string;
+    mode: 'connect' | 'register';
+    platform: DevicePlatform;
+  } | null>(null);
+  const lastAuthUidRef = React.useRef<string | null>(null);
 
   // Startup Firestore connectivity validation
   useEffect(() => {
@@ -110,9 +116,14 @@ function DiamondPlusWorkspace() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
+      const nextUid = user?.uid ?? null;
+      const uidChanged = lastAuthUidRef.current !== nextUid;
+      lastAuthUidRef.current = nextUid;
       setAuthUser(user);
-      setConnectedDeviceId(null);
-      setFirestorePlaylists([]);
+      if (uidChanged) {
+        setConnectedDeviceId(null);
+        setFirestorePlaylists([]);
+      }
       if (user) {
         const cached = getCachedAccessToken();
         if (cached) {
@@ -188,85 +199,153 @@ function DiamondPlusWorkspace() {
     }
   };
 
-  const handleConnectDevice = async (
-    mac: string,
-    deviceKey: string
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const normalizedMac = mac.trim().toUpperCase();
-    const normalizedKey = deviceKey.trim();
-    const normalizedId = macToDocId(normalizedMac);
+  const handleConnectDevice = useCallback(
+    async (
+      mac: string,
+      deviceKey: string,
+      overrideUser?: User | null
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const normalizedMac = mac.trim().toUpperCase();
+      const normalizedKey = deviceKey.trim();
+      const normalizedId = macToDocId(normalizedMac);
+      const activeUser = overrideUser ?? authUser;
 
-    if (authUser) {
-      try {
-        const result = await upsertOrConnectDeviceFirestore(authUser, {
-          macAddress: normalizedMac,
-          deviceKey: normalizedKey,
+      if (!activeUser && normalizedMac !== DEMO_MAC) {
+        setPendingConnect({
+          mac: normalizedMac,
+          key: normalizedKey,
+          mode: 'connect',
           platform: 'android_tv',
         });
-        setFirestoreDevices((prev) => {
-          const exists = prev.some((d) => d.id === result.device.id);
-          return exists
-            ? prev.map((d) => (d.id === result.device.id ? result.device : d))
-            : [result.device, ...prev];
-        });
-        setConnectedDeviceId(result.device.id);
-        setFirestorePlaylists(result.playlists);
+        try {
+          const result = await signInWithGoogle();
+          setGmailAccessToken(result.accessToken);
+          return { ok: true };
+        } catch {
+          setPendingConnect(null);
+          return {
+            ok: false,
+            error:
+              'Connexion Google requise pour associer votre adresse MAC et synchroniser vos playlists vers votre appareil.',
+          };
+        }
+      }
+
+      if (activeUser) {
+        try {
+          const result = await upsertOrConnectDeviceFirestore(activeUser, {
+            macAddress: normalizedMac,
+            deviceKey: normalizedKey,
+            platform: 'android_tv',
+          });
+          setFirestoreDevices((prev) => {
+            const exists = prev.some((d) => d.id === result.device.id);
+            return exists
+              ? prev.map((d) => (d.id === result.device.id ? result.device : d))
+              : [result.device, ...prev];
+          });
+          setConnectedDeviceId(result.device.id);
+          setFirestorePlaylists(result.playlists);
+          return { ok: true };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          return {
+            ok: false,
+            error:
+              msg.includes('déjà associée') ||
+              msg.includes('Impossible d’associer') ||
+              msg.includes('introuvable')
+                ? msg
+                : 'Erreur de connexion Firestore. Vérifiez que vous êtes connecté avec Google puis réessayez.',
+          };
+        }
+      }
+
+      const existingByMac = devices.find((d) => d.id === normalizedId);
+      if (existingByMac) {
+        if (existingByMac.deviceKey !== normalizedKey) {
+          setDemoState((prev) => ({
+            ...prev,
+            devices: prev.devices.map((d) =>
+              d.id === normalizedId ? { ...d, deviceKey: normalizedKey } : d
+            ),
+          }));
+        }
+        setConnectedDeviceId(existingByMac.id);
         return { ok: true };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return {
-          ok: false,
-          error: msg.includes('déjà associée')
-            ? msg
-            : 'Erreur de connexion Firestore. Vérifiez que vous êtes connecté avec Google puis réessayez.',
-        };
       }
-    }
 
-    const existingByMac = devices.find((d) => d.id === normalizedId);
-    if (existingByMac) {
-      if (existingByMac.deviceKey !== normalizedKey) {
-        setDemoState((prev) => ({
-          ...prev,
-          devices: prev.devices.map((d) =>
-            d.id === normalizedId ? { ...d, deviceKey: normalizedKey } : d
-          ),
-        }));
-      }
-      setConnectedDeviceId(existingByMac.id);
-      return { ok: true };
-    }
-
-    return await handleRegisterDevice({
-      macAddress: normalizedMac,
-      deviceKey: normalizedKey,
-      platform: 'android_tv',
-    });
-  };
+      return await handleRegisterDevice({
+        macAddress: normalizedMac,
+        deviceKey: normalizedKey,
+        platform: 'android_tv',
+      });
+    },
+    [authUser, devices]
+  );
 
   const handleRegisterDevice = async (params: {
     macAddress: string;
     deviceKey: string;
     platform: DevicePlatform;
   }): Promise<{ ok: boolean; error?: string }> => {
-    const docId = macToDocId(params.macAddress);
-    if (devices.some((d) => d.id === docId)) {
-      return { ok: false, error: 'Cette adresse MAC est déjà enregistrée.' };
+    const normalizedMac = params.macAddress.trim().toUpperCase();
+    const docId = macToDocId(normalizedMac);
+
+    if (!authUser && normalizedMac !== DEMO_MAC) {
+      setPendingConnect({
+        mac: normalizedMac,
+        key: params.deviceKey.trim(),
+        mode: 'register',
+        platform: params.platform,
+      });
+      try {
+        const result = await signInWithGoogle();
+        setGmailAccessToken(result.accessToken);
+        return { ok: true };
+      } catch {
+        setPendingConnect(null);
+        return {
+          ok: false,
+          error: 'Connexion Google requise pour enregistrer une nouvelle adresse MAC.',
+        };
+      }
     }
 
     if (authUser) {
-      const created = await registerDeviceFirestore(authUser, params);
-      setFirestoreDevices((prev) => [created, ...prev]);
-      setConnectedDeviceId(created.id);
-      setFirestorePlaylists([]);
-      return { ok: true };
+      try {
+        const res = await upsertOrConnectDeviceFirestore(authUser, {
+          macAddress: normalizedMac,
+          deviceKey: params.deviceKey.trim(),
+          platform: params.platform,
+        });
+        setFirestoreDevices((prev) => {
+          const exists = prev.some((d) => d.id === res.device.id);
+          return exists
+            ? prev.map((d) => (d.id === res.device.id ? res.device : d))
+            : [res.device, ...prev];
+        });
+        setConnectedDeviceId(res.device.id);
+        setFirestorePlaylists(res.playlists);
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error ? err.message : 'Impossible d’enregistrer ou associer cet appareil.',
+        };
+      }
+    }
+
+    if (devices.some((d) => d.id === docId)) {
+      return { ok: false, error: 'Cette adresse MAC est déjà enregistrée.' };
     }
 
     const expires = new Date();
     expires.setDate(expires.getDate() + 7);
     const newDevice: DiamondDevice = {
       id: docId,
-      macAddress: params.macAddress.toUpperCase(),
+      macAddress: normalizedMac,
       deviceKey: params.deviceKey,
       ownerId: 'demo_user',
       licenseType: 'trial_7_days',
@@ -290,6 +369,32 @@ function DiamondPlusWorkspace() {
     return { ok: true };
   };
 
+  // Automatically complete pending MAC+Key pairing once Google Sign-In finishes
+  useEffect(() => {
+    if (!authUser || !pendingConnect) return;
+    const target = pendingConnect;
+    setPendingConnect(null);
+    void (async () => {
+      try {
+        const res = await upsertOrConnectDeviceFirestore(authUser, {
+          macAddress: target.mac,
+          deviceKey: target.key,
+          platform: target.platform,
+        });
+        setFirestoreDevices((prev) => {
+          const exists = prev.some((d) => d.id === res.device.id);
+          return exists
+            ? prev.map((d) => (d.id === res.device.id ? res.device : d))
+            : [res.device, ...prev];
+        });
+        setConnectedDeviceId(res.device.id);
+        setFirestorePlaylists(res.playlists);
+      } catch (err) {
+        console.error('Auto-pair après Google Sign-In échoué:', err);
+      }
+    })();
+  }, [authUser, pendingConnect]);
+
   const handleSavePlaylist = async (
     playlist: Omit<DiamondPlaylist, 'id' | 'deviceId' | 'ownerId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
@@ -297,7 +402,16 @@ function DiamondPlusWorkspace() {
     if (!connectedDevice) return;
 
     if (authUser) {
-      const saved = await savePlaylistFirestore(authUser, connectedDevice.id, playlist, existingId);
+      const sharedClientUid =
+        connectedDevice.pairedClientUid ||
+        (connectedDevice.ownerId !== authUser.uid ? authUser.uid : connectedDevice.ownerId);
+      const saved = await savePlaylistFirestore(
+        authUser,
+        connectedDevice.id,
+        playlist,
+        existingId,
+        sharedClientUid
+      );
       let nextList = existingId
         ? firestorePlaylists.map((p) => (p.id === existingId ? saved : p))
         : [saved, ...firestorePlaylists];

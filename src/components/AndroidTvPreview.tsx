@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  AlertTriangle,
   ArrowUpRight,
   Check,
   CheckCircle2,
@@ -85,6 +84,8 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
   onUpdateDeviceSettings,
 }) => {
   const [screen, setScreen] = useState<ProPreviewScreen>('home');
+  const [viewportMode, setViewportMode] = useState<'tv' | 'tablet' | 'mobile'>('tv');
+  const [showExitModal, setShowExitModal] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>('account');
   const [selectedPlan, setSelectedPlan] = useState<'yearly' | 'lifetime'>('lifetime');
   const [autoLoad, setAutoLoad] = useState(true);
@@ -137,21 +138,46 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {screenTabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setScreen(t.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                screen === t.id
-                  ? 'bg-[#F5A623] text-[#14110B]'
-                  : 'bg-[#12151E] text-slate-300 border border-[#1F2433] hover:text-white'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="inline-flex rounded-xl bg-[#0F1322] border border-[#1F263D] p-1 self-start">
+            {(
+              [
+                { id: 'tv', label: 'Android TV / Fire TV' },
+                { id: 'tablet', label: 'Tablette / iPad' },
+                { id: 'mobile', label: 'Mobile Portrait' },
+              ] as const
+            ).map((vp) => (
+              <button
+                key={vp.id}
+                type="button"
+                onClick={() => setViewportMode(vp.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  viewportMode === vp.id
+                    ? 'bg-[#38BDF8] text-[#070912]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {vp.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {screenTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setScreen(t.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  screen === t.id
+                    ? 'bg-[#F5A623] text-[#14110B]'
+                    : 'bg-[#12151E] text-slate-300 border border-[#1F2433] hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -162,13 +188,25 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
         </div>
       )}
 
-      {/* 16:9 TV / Landscape Device Frame */}
-      <div className="rounded-3xl overflow-hidden border border-[#1F263D] bg-[#070912] shadow-2xl min-h-[540px] flex flex-col">
+      {/* Adaptive TV / Tablet / Mobile Device Frame */}
+      <div
+        className={`relative rounded-3xl overflow-hidden border border-[#1F263D] bg-[#070912] shadow-2xl min-h-[540px] flex flex-col mx-auto transition-all duration-300 ${
+          viewportMode === 'mobile'
+            ? 'max-w-[390px] w-full'
+            : viewportMode === 'tablet'
+              ? 'max-w-3xl w-full'
+              : 'w-full'
+        }`}
+      >
         {/* =============================================================== */}
         {/* 1. SPLASH SPLIT-SCREEN LOADER ("Setting things up")             */}
         {/* =============================================================== */}
         {screen === 'splash' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-[540px]">
+          <div
+            className={`grid flex-1 min-h-[540px] ${
+              viewportMode === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'
+            }`}
+          >
             <div className="lg:col-span-5 bg-[#070912] p-8 flex flex-col items-center justify-evenly gap-6">
               <div className="text-center space-y-2">
                 <div className="inline-flex items-center gap-2.5 text-2xl font-extrabold text-white">
@@ -271,36 +309,42 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
         {/* 2. HOME BROWSE HUB (Slim Rail + Status Header + 3 Artwork Cards)*/}
         {/* =============================================================== */}
         {screen === 'home' && (
-          <div className="flex flex-1 min-h-[540px]">
-            {/* Slim Left Vertical Rail */}
-            <aside className="w-24 sm:w-28 bg-[#0B0E1A] border-r border-[#1F263D] p-3 flex flex-col items-center gap-4 shrink-0">
-              <div className="text-xs font-extrabold text-white tracking-tight pt-1">
-                Diamond<span className="text-[#F5A623]">+</span>
-              </div>
+          <div
+            className={`flex flex-1 min-h-[540px] ${
+              viewportMode === 'mobile' ? 'flex-col' : 'flex-row'
+            }`}
+          >
+            {/* Left Vertical Rail on TV/Tablet */}
+            {viewportMode !== 'mobile' && (
+              <aside className="w-24 sm:w-28 bg-[#0B0E1A] border-r border-[#1F263D] p-3 flex flex-col items-center gap-4 shrink-0">
+                <div className="text-xs font-extrabold text-white tracking-tight pt-1">
+                  Diamond<span className="text-[#F5A623]">+</span>
+                </div>
 
-              <div className="w-full flex-1 rounded-2xl bg-[#0F1322] border border-[#1F263D] divide-y divide-[#1F263D] flex flex-col justify-between overflow-hidden">
-                {[
-                  { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
-                  { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
-                  { icon: Settings, label: 'Settings', target: 'settings' as ProPreviewScreen },
-                  { icon: List, label: 'Playlists', target: 'playlists' as ProPreviewScreen },
-                  { icon: RotateCcw, label: 'Replay', target: 'replay' as ProPreviewScreen },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={() => setScreen(item.target)}
-                      className="flex-1 py-3 px-2 flex flex-col items-center justify-center gap-1 hover:bg-[#F5A623]/15 text-slate-300 hover:text-[#F5A623] transition-colors cursor-pointer"
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span className="text-[11px] font-medium">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </aside>
+                <div className="w-full flex-1 rounded-2xl bg-[#0F1322] border border-[#1F263D] divide-y divide-[#1F263D] flex flex-col justify-between overflow-hidden">
+                  {[
+                    { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
+                    { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
+                    { icon: Settings, label: 'Settings', target: 'settings' as ProPreviewScreen },
+                    { icon: List, label: 'Playlists', target: 'playlists' as ProPreviewScreen },
+                    { icon: RotateCcw, label: 'Replay', target: 'replay' as ProPreviewScreen },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => setScreen(item.target)}
+                        className="flex-1 py-3 px-2 flex flex-col items-center justify-center gap-1 hover:bg-[#F5A623]/15 text-slate-300 hover:text-[#F5A623] transition-colors cursor-pointer"
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span className="text-[11px] font-medium">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+            )}
 
             {/* Right Main Browse Content */}
             <div className="flex-1 p-5 sm:p-6 flex flex-col gap-5">
@@ -333,16 +377,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 </button>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {!activePlaylist && (
-                    <button
-                      type="button"
-                      onClick={() => setScreen('playlists')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-semibold cursor-pointer"
-                    >
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      Attention
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowExitModal(true)}
+                    className="px-3 py-1.5 rounded-full bg-[#0F1322] border border-[#1F263D] text-xs text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    Quitter
+                  </button>
                   <button
                     type="button"
                     onClick={() => setScreen('upgrade')}
@@ -367,7 +408,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               <div className="text-[11px] font-bold tracking-[0.2em] text-slate-500">BROWSE</div>
 
               {/* 3 Full-Height Cinematic Artwork Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
+              <div
+                className={`grid gap-4 flex-1 ${
+                  viewportMode === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-3'
+                }`}
+              >
                 {[
                   {
                     title: 'Live TV',
@@ -392,7 +437,9 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     key={card.title}
                     type="button"
                     onClick={() => setScreen(card.target)}
-                    className="group relative rounded-2xl overflow-hidden border border-[#1F263D] hover:border-[#F5A623] min-h-[340px] text-left transition-all cursor-pointer"
+                    className={`group relative rounded-2xl overflow-hidden border border-[#1F263D] hover:border-[#F5A623] text-left transition-all cursor-pointer ${
+                      viewportMode === 'mobile' ? 'min-h-[150px]' : 'min-h-[340px]'
+                    }`}
                   >
                     <img
                       src={card.img}
@@ -411,6 +458,32 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* Mobile Portrait Bottom Navigation Bar */}
+            {viewportMode === 'mobile' && (
+              <nav className="bg-[#0B0E1A] border-t border-[#1F263D] px-2 py-2 grid grid-cols-5 gap-1">
+                {[
+                  { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
+                  { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
+                  { icon: Settings, label: 'Settings', target: 'settings' as ProPreviewScreen },
+                  { icon: List, label: 'Playlists', target: 'playlists' as ProPreviewScreen },
+                  { icon: RotateCcw, label: 'Replay', target: 'replay' as ProPreviewScreen },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => setScreen(item.target)}
+                      className="py-1.5 flex flex-col items-center justify-center gap-1 text-slate-300 hover:text-[#F5A623] cursor-pointer"
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span className="text-[10px] font-medium">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
           </div>
         )}
 
@@ -1124,6 +1197,39 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-slate-500 gap-2">
                 <Tv className="w-8 h-8 opacity-50" />
                 <span className="text-xs font-semibold">Select a channel</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Exit Application Modal Overlay */}
+        {showExitModal && (
+          <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-6 z-20">
+            <div className="w-full max-w-sm rounded-2xl bg-[#131722] border border-[#2B3452] overflow-hidden shadow-2xl">
+              <div className="px-5 py-4 border-b border-[#1F263D] flex items-center gap-3">
+                <span className="w-8 h-8 rounded-lg bg-[#F5A623]/15 text-[#F5A623] flex items-center justify-center text-sm font-bold">
+                  ⏻
+                </span>
+                <span className="text-base font-extrabold text-white">Exit Application</span>
+              </div>
+              <div className="p-5 space-y-5">
+                <p className="text-sm text-slate-300">Are you sure you want to quit?</p>
+                <div className="flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowExitModal(false)}
+                    className="px-4 py-2 rounded-xl border border-[#F5A623]/60 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowExitModal(false)}
+                    className="px-5 py-2 rounded-xl bg-[#EF4444] text-xs font-bold text-white cursor-pointer"
+                  >
+                    Confirm
+                  </button>
+                </div>
               </div>
             </div>
           </div>

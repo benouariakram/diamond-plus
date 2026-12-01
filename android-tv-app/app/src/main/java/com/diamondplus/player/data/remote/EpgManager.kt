@@ -223,16 +223,13 @@ class EpgManager @Inject constructor(
         val streamIdFromUrl = channel.streamUrl
             .substringAfterLast("/")
             .substringBefore(".")
+            .substringBefore("?")
             .takeIf { it.all(Char::isDigit) && it.isNotBlank() }
             ?: return emptyList()
 
-        val base = playlist.serverUrl.trim().trimEnd('/').let { raw ->
-            if (raw.startsWith("http", ignoreCase = true)) raw else if (raw.isNotBlank()) "http://$raw" else ""
-        }
-        if (base.isBlank() || playlist.username.isBlank()) return emptyList()
-
-        val user = Uri.encode(playlist.username.trim())
-        val pass = Uri.encode(playlist.password.trim())
+        val (base, userRaw, passRaw) = resolveXtreamCreds(playlist, channel.streamUrl) ?: return emptyList()
+        val user = Uri.encode(userRaw)
+        val pass = Uri.encode(passRaw)
         val url = "$base/player_api.php?username=$user&password=$pass&action=get_short_epg&stream_id=$streamIdFromUrl&limit=4"
 
         return runCatching {
@@ -309,5 +306,41 @@ class EpgManager @Inject constructor(
                 .toInstant()
                 .toEpochMilli()
         }.getOrDefault(0L)
+    }
+
+    private fun resolveXtreamCreds(
+        playlist: SavedPlaylistConfig,
+        streamUrl: String
+    ): Triple<String, String, String>? {
+        val rawServer = playlist.serverUrl.trim().trimEnd('/')
+        if (rawServer.isNotBlank() && playlist.username.isNotBlank()) {
+            val base = if (rawServer.startsWith("http", ignoreCase = true)) rawServer else "http://$rawServer"
+            return Triple(base, playlist.username.trim(), playlist.password.trim())
+        }
+        // Fallback 1: parse get.php?username=...&password=...
+        runCatching {
+            val uri = Uri.parse(playlist.m3uUrl.trim())
+            val user = uri.getQueryParameter("username")?.trim().orEmpty()
+            val pass = uri.getQueryParameter("password")?.trim().orEmpty()
+            if (user.isNotBlank() && pass.isNotBlank() && uri.scheme != null && uri.host != null) {
+                val portPart = if (uri.port != -1) ":${uri.port}" else ""
+                return Triple("${uri.scheme}://${uri.host}$portPart", user, pass)
+            }
+        }
+        // Fallback 2: parse /live/{user}/{pass}/{streamId}.ts
+        runCatching {
+            val uri = Uri.parse(streamUrl)
+            val segments = uri.pathSegments
+            val liveIdx = segments.indexOf("live")
+            if (liveIdx >= 0 && segments.size >= liveIdx + 4 && uri.scheme != null && uri.host != null) {
+                val portPart = if (uri.port != -1) ":${uri.port}" else ""
+                return Triple(
+                    "${uri.scheme}://${uri.host}$portPart",
+                    segments[liveIdx + 1],
+                    segments[liveIdx + 2]
+                )
+            }
+        }
+        return null
     }
 }

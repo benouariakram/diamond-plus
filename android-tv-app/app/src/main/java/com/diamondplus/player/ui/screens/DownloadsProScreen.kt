@@ -1,5 +1,6 @@
 package com.diamondplus.player.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,6 +59,7 @@ fun DownloadsProScreen(
     onCancel: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
+    BackHandler { onBack() }
     var activeFilter by remember { mutableStateOf(DownloadFilter.ALL) }
 
     val counts = remember(downloads) {
@@ -313,12 +315,20 @@ fun DownloadsProScreen(
                                     trackColor = DiamondProColors.BgMidnight,
                                     modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp))
                                 )
+                                val speedStr = when {
+                                    item.speedBytesPerSec >= 1024L * 1024L ->
+                                        String.format(Locale.US, "%.1f Mo/s", item.speedBytesPerSec / (1024.0 * 1024.0))
+                                    item.speedBytesPerSec > 0L ->
+                                        String.format(Locale.US, "%d Ko/s", item.speedBytesPerSec / 1024L)
+                                    else -> ""
+                                }
+                                val sizeStr = if (item.totalBytes > 0L) {
+                                    "${formatFileSize(item.downloadedBytes)} / ${formatFileSize(item.totalBytes)}"
+                                } else {
+                                    "Téléchargement... ${formatFileSize(item.downloadedBytes)}"
+                                }
                                 Text(
-                                    text = if (item.totalBytes > 0L) {
-                                        "${formatFileSize(item.downloadedBytes)} / ${formatFileSize(item.totalBytes)}"
-                                    } else {
-                                        "Téléchargement... ${formatFileSize(item.downloadedBytes)}"
-                                    },
+                                    text = listOfNotNull(sizeStr, speedStr.takeIf { it.isNotBlank() }).joinToString(" · "),
                                     color = DiamondProColors.TextMuted,
                                     fontSize = 11.sp
                                 )

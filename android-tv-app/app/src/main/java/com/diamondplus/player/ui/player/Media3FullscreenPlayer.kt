@@ -3,10 +3,12 @@ package com.diamondplus.player.ui.player
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.view.LayoutInflater
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.diamondplus.player.R
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -212,14 +214,16 @@ fun Media3InlineMiniPlayer(
     ) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                     player = miniPlayer
                     useController = false
+                    keepScreenOn = true
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }
             },
             update = { view ->
                 if (view.player !== miniPlayer) view.player = miniPlayer
+                view.keepScreenOn = true
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -289,22 +293,20 @@ fun Media3InlineMiniPlayer(
 @OptIn(UnstableApi::class)
 @Composable
 fun Media3FullscreenPlayer(
-    mediaId: String,
     title: String,
     epgSubtitle: String,
-    epgNowNext: EpgNowNext? = null,
     streamUrl: String,
-    startPositionMs: Long = 0L,
-    isLiveStream: Boolean = true,
-    isInPipMode: Boolean = false,
+    isLiveTv: Boolean = true,
+    initialPositionMs: Long = 0L,
     useSoftwareDecoder: Boolean,
     okHttpClient: OkHttpClient,
-    quickZapCategories: List<CategoryEntity> = emptyList(),
-    quickZapChannels: List<ChannelEntity> = emptyList(),
-    selectedZapCategoryId: String = "ALL",
-    onSelectZapCategory: (String) -> Unit = {},
-    onSelectZapChannel: (ChannelEntity) -> Unit = {},
-    onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
+    liveCategories: List<CategoryEntity> = emptyList(),
+    liveChannels: List<ChannelEntity> = emptyList(),
+    currentCategoryId: String = "ALL",
+    epgNowNext: EpgNowNext? = null,
+    isInPipMode: Boolean = false,
+    onSelectChannelFromDrawer: (ChannelEntity) -> Unit = {},
+    onProgressUpdate: (positionMs: Long) -> Unit = {},
     onRequestPip: () -> Unit = {},
     onChannelUp: () -> Unit,
     onChannelDown: () -> Unit,
@@ -314,6 +316,9 @@ fun Media3FullscreenPlayer(
     var osdVisible by remember { mutableStateOf(true) }
     var showQuickZap by remember { mutableStateOf(false) }
     var showTrackDialog by remember { mutableStateOf(false) }
+    var controlsLocked by remember { mutableStateOf(false) }
+    var zapCategoryId by remember(currentCategoryId) { mutableStateOf(currentCategoryId) }
+    var zapSearch by remember { mutableStateOf("") }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
     var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl) }
@@ -324,7 +329,7 @@ fun Media3FullscreenPlayer(
     var autoTriedSw by remember(streamUrl) { mutableStateOf(false) }
     var retryCounter by remember(streamUrl) { mutableIntStateOf(0) }
     var playbackError by remember(streamUrl) { mutableStateOf<String?>(null) }
-    var currentPosMs by remember { mutableLongStateOf(startPositionMs) }
+    var currentPosMs by remember { mutableLongStateOf(initialPositionMs) }
     var totalDurMs by remember { mutableLongStateOf(0L) }
 
     // External .srt subtitle picker
@@ -354,11 +359,12 @@ fun Media3FullscreenPlayer(
     // Intercept Android system Back button so it never exits the app
     BackHandler {
         when {
+            controlsLocked -> controlsLocked = false
             showTrackDialog -> showTrackDialog = false
             showQuickZap -> showQuickZap = false
             else -> {
-                if (!isLiveStream && exoPlayer.duration > 0L) {
-                    onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
+                if (!isLiveTv && exoPlayer.duration > 0L) {
+                    onProgressUpdate(exoPlayer.currentPosition)
                 }
                 onExit()
             }
@@ -381,21 +387,21 @@ fun Media3FullscreenPlayer(
             mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
         }
         exoPlayer.setMediaItem(mediaItemBuilder.build())
-        if (!isLiveStream && startPositionMs > 2000L) {
-            exoPlayer.seekTo(startPositionMs)
+        if (!isLiveTv && initialPositionMs > 2000L) {
+            exoPlayer.seekTo(initialPositionMs)
         }
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
     }
 
     // Periodic progress tracker + Continue Watching auto-save
-    LaunchedEffect(exoPlayer, mediaId, isLiveStream) {
+    LaunchedEffect(exoPlayer, streamUrl, isLiveTv) {
         while (true) {
             delay(2_000)
             currentPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             totalDurMs = exoPlayer.duration.coerceAtLeast(0L)
-            if (!isLiveStream && totalDurMs > 30_000L && currentPosMs > 5_000L) {
-                onSaveProgress(currentPosMs, totalDurMs)
+            if (!isLiveTv && totalDurMs > 30_000L && currentPosMs > 5_000L) {
+                onProgressUpdate(currentPosMs)
             }
         }
     }
@@ -436,16 +442,16 @@ fun Media3FullscreenPlayer(
         }
         exoPlayer.addListener(listener)
         onDispose {
-            if (!isLiveStream && exoPlayer.duration > 30_000L && exoPlayer.currentPosition > 5_000L) {
-                onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration)
+            if (!isLiveTv && exoPlayer.duration > 30_000L && exoPlayer.currentPosition > 5_000L) {
+                onProgressUpdate(exoPlayer.currentPosition)
             }
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
     }
 
-    LaunchedEffect(osdVisible, playbackError, showQuickZap, showTrackDialog) {
-        if (osdVisible && playbackError == null && !showQuickZap && !showTrackDialog) {
+    LaunchedEffect(osdVisible, playbackError, showQuickZap, showTrackDialog, controlsLocked) {
+        if (osdVisible && playbackError == null && !showQuickZap && !showTrackDialog && !controlsLocked) {
             delay(5_500)
             osdVisible = false
         }
@@ -484,7 +490,11 @@ fun Media3FullscreenPlayer(
                         android.view.KeyEvent.KEYCODE_DPAD_CENTER,
                         android.view.KeyEvent.KEYCODE_ENTER,
                         android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            if (isLiveStream && quickZapChannels.isNotEmpty() && !showTrackDialog) {
+                            if (controlsLocked) {
+                                controlsLocked = false
+                                osdVisible = true
+                                true
+                            } else if (isLiveTv && liveChannels.isNotEmpty() && !showTrackDialog) {
                                 showQuickZap = !showQuickZap
                                 osdVisible = false
                                 true
@@ -495,7 +505,7 @@ fun Media3FullscreenPlayer(
                         }
                         android.view.KeyEvent.KEYCODE_DPAD_UP,
                         android.view.KeyEvent.KEYCODE_CHANNEL_UP -> {
-                            if (!showQuickZap) {
+                            if (!showQuickZap && !controlsLocked) {
                                 osdVisible = true
                                 onChannelUp()
                                 true
@@ -503,7 +513,7 @@ fun Media3FullscreenPlayer(
                         }
                         android.view.KeyEvent.KEYCODE_DPAD_DOWN,
                         android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                            if (!showQuickZap) {
+                            if (!showQuickZap && !controlsLocked) {
                                 osdVisible = true
                                 onChannelDown()
                                 true
@@ -511,8 +521,10 @@ fun Media3FullscreenPlayer(
                         }
                         android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                         android.view.KeyEvent.KEYCODE_SPACE -> {
-                            osdVisible = true
-                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            if (!controlsLocked) {
+                                osdVisible = true
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            }
                             true
                         }
                         else -> false
@@ -520,7 +532,9 @@ fun Media3FullscreenPlayer(
                 } else false
             }
             .clickable {
-                if (showQuickZap) {
+                if (controlsLocked) {
+                    osdVisible = !osdVisible
+                } else if (showQuickZap) {
                     showQuickZap = false
                 } else {
                     osdVisible = !osdVisible
@@ -529,9 +543,10 @@ fun Media3FullscreenPlayer(
     ) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                     player = exoPlayer
                     useController = false
+                    keepScreenOn = true
                     resizeMode = aspectMode.resizeMode
                 }
             },
@@ -540,6 +555,7 @@ fun Media3FullscreenPlayer(
                 if (view.resizeMode != aspectMode.resizeMode) {
                     view.resizeMode = aspectMode.resizeMode
                 }
+                view.keepScreenOn = true
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -621,8 +637,17 @@ fun Media3FullscreenPlayer(
         }
 
         // TRANSPARENT QUICK-ZAP OVERLAY (OK / Enter during Live Fullscreen)
+        val filteredZapChannels = remember(liveChannels, zapCategoryId, zapSearch) {
+            val q = zapSearch.trim()
+            liveChannels.filter { ch ->
+                val catOk = zapCategoryId == "ALL" || (zapCategoryId == "FAV" && ch.isFavorite) || ch.categoryId == zapCategoryId
+                val qOk = q.isBlank() || ch.name.contains(q, ignoreCase = true)
+                catOk && qOk
+            }.take(300)
+        }
+
         AnimatedVisibility(
-            visible = showQuickZap && !isInPipMode,
+            visible = showQuickZap && !isInPipMode && !controlsLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -630,14 +655,14 @@ fun Media3FullscreenPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.56f)
-                    .background(Color(0xD90A0D16))
+                    .fillMaxWidth(0.66f)
+                    .background(Color(0xE60A0D16))
                     .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.45f))
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Quick Categories
-                Column(modifier = Modifier.weight(0.42f).fillMaxHeight()) {
+                Column(modifier = Modifier.weight(0.40f).fillMaxHeight()) {
                     Text(
                         "CATÉGORIES",
                         color = DiamondProColors.GoldPrimary,
@@ -646,8 +671,8 @@ fun Media3FullscreenPlayer(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(quickZapCategories, key = { it.id }) { cat ->
-                            val selected = cat.id == selectedZapCategoryId
+                        items(liveCategories, key = { it.id }) { cat ->
+                            val selected = cat.id == zapCategoryId
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -659,7 +684,7 @@ fun Media3FullscreenPlayer(
                                         RoundedCornerShape(8.dp)
                                     )
                                     .focusable()
-                                    .clickable { onSelectZapCategory(cat.id) }
+                                    .clickable { zapCategoryId = cat.id }
                                     .padding(horizontal = 10.dp, vertical = 9.dp)
                             ) {
                                 Text(
@@ -675,15 +700,15 @@ fun Media3FullscreenPlayer(
                     }
                 }
 
-                // Quick Channels
-                Column(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
+                // Quick Channels + Search
+                Column(modifier = Modifier.weight(0.60f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "ZAPPING RAPIDE (${quickZapChannels.size})",
+                            "ZAPPING RAPIDE (${filteredZapChannels.size})",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
@@ -695,8 +720,15 @@ fun Media3FullscreenPlayer(
                             modifier = Modifier.clickable { showQuickZap = false }
                         )
                     }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(quickZapChannels, key = { it.id }) { ch ->
+                    OutlinedTextField(
+                        value = zapSearch,
+                        onValueChange = { zapSearch = it },
+                        singleLine = true,
+                        placeholder = { Text("Rechercher une chaîne...", fontSize = 11.sp) },
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    )
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                        items(filteredZapChannels, key = { it.id }) { ch ->
                             val active = ch.streamUrl == streamUrl
                             Row(
                                 modifier = Modifier
@@ -710,7 +742,7 @@ fun Media3FullscreenPlayer(
                                     )
                                     .focusable()
                                     .clickable {
-                                        onSelectZapChannel(ch)
+                                        onSelectChannelFromDrawer(ch)
                                         showQuickZap = false
                                     }
                                     .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -741,9 +773,28 @@ fun Media3FullscreenPlayer(
             }
         }
 
-        // MAIN TRANSPARENT OSD OVERLAY (Hidden automatically in PiP mode)
+        // SCREEN LOCK UNLOCK CHIP
+        if (controlsLocked && osdVisible && !isInPipMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 24.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xDD0A0D16))
+                    .border(1.dp, DiamondProColors.GoldPrimary, RoundedCornerShape(12.dp))
+                    .clickable { controlsLocked = false }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.LockOpen, contentDescription = "Déverrouiller", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
+                    Text("Déverrouiller l'écran", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // MAIN TRANSPARENT OSD OVERLAY (Hidden automatically in PiP mode or when locked)
         AnimatedVisibility(
-            visible = osdVisible && !showQuickZap && !isInPipMode,
+            visible = osdVisible && !showQuickZap && !isInPipMode && !controlsLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -801,7 +852,7 @@ fun Media3FullscreenPlayer(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (isLiveStream && quickZapChannels.isNotEmpty()) {
+                        if (isLiveTv && liveChannels.isNotEmpty()) {
                             OsdChipButton(
                                 icon = Icons.Rounded.List,
                                 label = "Chaînes (OK)",
@@ -811,6 +862,11 @@ fun Media3FullscreenPlayer(
                                 }
                             )
                         }
+                        OsdChipButton(
+                            icon = Icons.Rounded.Lock,
+                            label = "Verrou",
+                            onClick = { controlsLocked = true }
+                        )
                         OsdChipButton(
                             icon = Icons.Rounded.PictureInPictureAlt,
                             label = "PiP",
@@ -824,7 +880,7 @@ fun Media3FullscreenPlayer(
                     modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (!isLiveStream && totalDurMs > 0L) {
+                    if (!isLiveTv && totalDurMs > 0L) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -867,7 +923,7 @@ fun Media3FullscreenPlayer(
                             Text(if (isPlaying) "Pause" else "Lecture", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
 
-                        if (!isLiveStream) {
+                        if (!isLiveTv) {
                             OsdChipButton(
                                 icon = Icons.Rounded.Replay10,
                                 label = "-10s",

@@ -130,6 +130,11 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
   const [macInput, setMacInput] = useState(initialMac);
   const [keyInput, setKeyInput] = useState(initialKey);
   const [loginError, setLoginError] = useState('');
+
+  useEffect(() => {
+    if (initialMac) setMacInput(formatMacInput(initialMac));
+    if (initialKey) setKeyInput(initialKey.replace(/\D/g, '').slice(0, 6));
+  }, [initialMac, initialKey]);
   const [submitting, setSubmitting] = useState(false);
   const [syncingApk, setSyncingApk] = useState(false);
 

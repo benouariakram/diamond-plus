@@ -1,6 +1,13 @@
 package com.diamondplus.player
 
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,17 +21,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diamondplus.player.core.identity.DeviceCredentials
-import com.diamondplus.player.data.local.CategoryEntity
-import com.diamondplus.player.data.local.ChannelEntity
-import com.diamondplus.player.data.local.LocalPlaylistStore
-import com.diamondplus.player.data.local.OfflineDownloadManager
-import com.diamondplus.player.data.local.PlayerLocalSettings
-import com.diamondplus.player.data.local.SavedPlaylistConfig
-import com.diamondplus.player.data.local.VodEntity
+import com.diamondplus.player.data.local.*
+import com.diamondplus.player.data.remote.EpgManager
+import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.data.remote.M3uParser
+import com.diamondplus.player.data.remote.SeriesRichDetail
+import com.diamondplus.player.data.remote.VodRichDetail
 import com.diamondplus.player.data.remote.XtreamServerAccountInfo
 import com.diamondplus.player.ui.livetv.LiveTvThreeColumnScreen
+import com.diamondplus.player.ui.livetv.MultiScreenLiveScreen
 import com.diamondplus.player.ui.player.Media3FullscreenPlayer
 import com.diamondplus.player.ui.screens.*
 import com.diamondplus.player.ui.splash.AppStartupState
@@ -32,6 +41,7 @@ import com.diamondplus.player.ui.splash.DiamondMainViewModel
 import com.diamondplus.player.ui.splash.LicenseStatus
 import com.diamondplus.player.ui.theme.DiamondProColors
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -43,9 +53,9 @@ private enum class ProRoute {
     PLAYLISTS,
     UPGRADE,
     SETTINGS,
-    CATEGORY_MANAGER,
-    DOWNLOADS,
     LIVE_TV,
+    MULTI_SCREEN,
+    DOWNLOADS,
     REPLAY,
     MOVIES,
     SERIES,
@@ -62,10 +72,54 @@ class MainActivity : ComponentActivity() {
     lateinit var m3uParser: M3uParser
 
     @Inject
-    lateinit var localPlaylistStore: LocalPlaylistStore
+    lateinit var epgManager: EpgManager
 
     @Inject
-    lateinit var downloadManager: OfflineDownloadManager
+    lateinit var mediaDao: DiamondMediaDao
+
+    @Inject
+    lateinit var offlineDownloadManager: OfflineDownloadManager
+
+    @Inject
+    lateinit var localPlaylistStore: LocalPlaylistStore
+
+    private var isInPipModeState by mutableStateOf(false)
+    private var isFullscreenPlaying = false
+
+    fun requestPipMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }.onFailure {
+                Toast.makeText(this, "Mode PiP indisponible sur cet appareil", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(this, "PiP nécessite Android 8.0+", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isFullscreenPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipModeState = isInPictureInPictureMode
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,8 +135,13 @@ class MainActivity : ComponentActivity() {
                 DiamondProRootHost(
                     okHttpClient = okHttpClient,
                     m3uParser = m3uParser,
+                    epgManager = epgManager,
+                    mediaDao = mediaDao,
+                    offlineDownloadManager = offlineDownloadManager,
                     localPlaylistStore = localPlaylistStore,
-                    downloadManager = downloadManager
+                    isInPipMode = isInPipModeState,
+                    onFullscreenActiveChange = { active -> isFullscreenPlaying = active },
+                    onRequestPip = { requestPipMode() }
                 )
             }
         }
@@ -105,102 +164,257 @@ private fun mergeCloudAndLocalPlaylists(
     }
 }
 
+private fun playlistListSignature(list: List<SavedPlaylistConfig>): String =
+    list.joinToString(";") { "${it.id}:${it.type}:${it.m3uUrl}:${it.serverUrl}:${it.username}:${it.isActive}" }
+
 @Composable
 private fun DiamondProRootHost(
     okHttpClient: OkHttpClient,
     m3uParser: M3uParser,
+    epgManager: EpgManager,
+    mediaDao: DiamondMediaDao,
+    offlineDownloadManager: OfflineDownloadManager,
     localPlaylistStore: LocalPlaylistStore,
-    downloadManager: OfflineDownloadManager,
+    isInPipMode: Boolean,
+    onFullscreenActiveChange: (Boolean) -> Unit,
+    onRequestPip: () -> Unit,
     viewModel: DiamondMainViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val startupState by viewModel.startupState.collectAsState()
-    val downloads by downloadManager.downloads.collectAsState()
 
     var route by remember { mutableStateOf(ProRoute.SPLASH_SETUP) }
     var returnRoute by remember { mutableStateOf(ProRoute.LIVE_TV) }
-    var postReloadRoute by remember { mutableStateOf(ProRoute.HOME) }
-    var categoryManagerTarget by remember { mutableStateOf("live") }
-    var setupProgress by remember { mutableIntStateOf(15) }
+    var setupProgress by remember { mutableIntStateOf(10) }
     var setupStep by remember { mutableIntStateOf(0) }
     var reloadNonce by remember { mutableIntStateOf(0) }
+    var categoryManagerTarget by remember { mutableStateOf<String?>(null) }
 
     var localSettings by remember { mutableStateOf(PlayerLocalSettings()) }
-    var serverAccountInfo by remember { mutableStateOf<XtreamServerAccountInfo?>(null) }
+    var accountInfo by remember { mutableStateOf<XtreamServerAccountInfo?>(null) }
     var loadStatusMessage by remember { mutableStateOf<String?>(null) }
     var syncedStreamFormat by remember { mutableStateOf("ts") }
     var syncedUseSwDecoder by remember { mutableStateOf(false) }
+    var lastCloudSyncSignature by remember { mutableStateOf("") }
 
-    var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
-    var channels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
-    var movieCategories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
-    var vodMovies by remember { mutableStateOf<List<VodEntity>>(emptyList()) }
-    var seriesCategories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
-    var vodSeries by remember { mutableStateOf<List<VodEntity>>(emptyList()) }
+    // Filter state
+    var selectedLiveCategoryId by remember { mutableStateOf("ALL") }
+    var liveSearchQuery by remember { mutableStateOf("") }
+    var unlockedCategoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedCategoryId by remember { mutableStateOf("ALL") }
+    // Room reactive Flows (unfiltered base flows for instant O(1) UI switching across 50,000+ streams)
+    val liveCategories by mediaDao.observeCategories("live").collectAsState(initial = emptyList())
+    val allLiveChannels by remember { mediaDao.observeChannels("ALL", "") }
+        .collectAsState(initial = emptyList())
+
+    val movieCategories by mediaDao.observeCategories("vod").collectAsState(initial = emptyList())
+    val allMovies by remember { mediaDao.observeVodItems("movie", "ALL", "") }
+        .collectAsState(initial = emptyList())
+
+    val seriesCategories by mediaDao.observeCategories("series").collectAsState(initial = emptyList())
+    val allSeries by remember { mediaDao.observeVodItems("series", "ALL", "") }
+        .collectAsState(initial = emptyList())
+
+    val channelsCount by mediaDao.observeChannelsCount().collectAsState(initial = 0)
+    val moviesCount by mediaDao.observeVodCount("movie").collectAsState(initial = 0)
+    val seriesCount by mediaDao.observeVodCount("series").collectAsState(initial = 0)
+    val continueWatching by mediaDao.observeContinueWatching().collectAsState(initial = emptyList())
+    val downloads by offlineDownloadManager.downloads.collectAsState()
+
+    // Active playback state
     var activeChannel by remember { mutableStateOf<ChannelEntity?>(null) }
-
+    var activeChannelEpg by remember { mutableStateOf<EpgNowNext?>(null) }
+    var playingMediaId by remember { mutableStateOf("") }
     var playingTitle by remember { mutableStateOf("") }
     var playingSubtitle by remember { mutableStateOf("") }
+    var playingPosterUrl by remember { mutableStateOf("") }
     var playingUrl by remember { mutableStateOf("") }
-    var playingIsLiveTv by remember { mutableStateOf(true) }
-    var playingItemId by remember { mutableStateOf("") }
-    var playingInitialPosMs by remember { mutableLongStateOf(0L) }
+    var playingIsLive by remember { mutableStateOf(true) }
+    var playingStartPositionMs by remember { mutableLongStateOf(0L) }
+
+    // Programmatic Keep Screen On flag during video playback routes
+    DisposableEffect(route) {
+        val window = (context as? Activity)?.window
+        val keepScreenOn = route == ProRoute.FULLSCREEN ||
+            route == ProRoute.LIVE_TV ||
+            route == ProRoute.REPLAY ||
+            route == ProRoute.MULTI_SCREEN
+        if (keepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Keep Activity informed whether Fullscreen video is active (for Auto-PiP on Home press)
+    LaunchedEffect(route) {
+        onFullscreenActiveChange(route == ProRoute.FULLSCREEN)
+    }
+
+    // Automatically select the first live channel when channels load
+    LaunchedEffect(allLiveChannels) {
+        if (activeChannel == null && allLiveChannels.isNotEmpty()) {
+            activeChannel = allLiveChannels.first()
+        }
+    }
+
+    val activePlaylist = localSettings.playlists.firstOrNull { it.isActive }
+        ?: localSettings.playlists.firstOrNull()
+
+    val effectiveUseSwDecoder = when (localSettings.preferredDecoder.lowercase()) {
+        "sw" -> true
+        "hw" -> false
+        else -> syncedUseSwDecoder
+    }
+
+    val effectiveStreamFormat = localSettings.preferredStreamFormat
+        .ifBlank { syncedStreamFormat }
+        .ifBlank { "ts" }
+
+    // Real-time Localized EPG resolver (Room XMLTV + Xtream Short EPG fallback + Time Shift)
+    LaunchedEffect(activeChannel?.id, localSettings.epgTimeOffsetHours, activePlaylist?.id) {
+        val ch = activeChannel
+        if (ch == null) {
+            activeChannelEpg = null
+        } else {
+            activeChannelEpg = runCatching {
+                epgManager.resolveNowNext(ch, activePlaylist, localSettings.epgTimeOffsetHours)
+            }.getOrNull()
+        }
+    }
 
     fun persistSettingsOnly(updated: PlayerLocalSettings) {
         localSettings = updated
         scope.launch { localPlaylistStore.saveSettings(updated) }
     }
 
-    fun persistSettingsAndReload(updated: PlayerLocalSettings, targetAfterReload: ProRoute = ProRoute.HOME) {
+    fun persistSettingsAndReload(updated: PlayerLocalSettings) {
         localSettings = updated
-        postReloadRoute = targetAfterReload
         scope.launch {
             localPlaylistStore.saveSettings(updated)
             reloadNonce += 1
         }
     }
 
-    fun triggerReload(targetAfterReload: ProRoute) {
-        postReloadRoute = targetAfterReload
-        reloadNonce += 1
+    fun toggleHideCategory(catId: String) {
+        val next = if (catId in localSettings.hiddenCategories) {
+            localSettings.hiddenCategories - catId
+        } else {
+            localSettings.hiddenCategories + catId
+        }
+        persistSettingsOnly(localSettings.copy(hiddenCategories = next))
+    }
+
+    fun toggleHideGroupPrefix(@Suppress("UNUSED_PARAMETER") prefix: String, catIds: List<String>) {
+        val allHidden = catIds.all { it in localSettings.hiddenCategories }
+        val next = if (allHidden) {
+            localSettings.hiddenCategories - catIds.toSet()
+        } else {
+            localSettings.hiddenCategories + catIds.toSet()
+        }
+        persistSettingsOnly(localSettings.copy(hiddenCategories = next))
     }
 
     fun recordRecentChannel(channelId: String) {
-        val updated = (listOf(channelId) + localSettings.recentChannelIds.filterNot { it == channelId }).take(40)
-        persistSettingsOnly(localSettings.copy(recentChannelIds = updated))
+        val nextRecents = (listOf(channelId) + localSettings.recentChannelIds.filterNot { it == channelId }).take(30)
+        persistSettingsOnly(localSettings.copy(recentChannelIds = nextRecents))
     }
 
-    fun recordRecentVod(vodId: String) {
-        if (vodId.isBlank()) return
-        val updated = (listOf(vodId) + localSettings.recentVodIds.filterNot { it == vodId }).take(40)
-        persistSettingsOnly(localSettings.copy(recentVodIds = updated))
-    }
-
-    fun toggleHiddenCategory(catId: String) {
-        val next = localSettings.hiddenCategories.toMutableSet().apply {
-            if (!add(catId)) remove(catId)
+    fun launchVodOrOfflinePlayback(
+        mediaId: String,
+        title: String,
+        subtitle: String,
+        posterUrl: String,
+        streamUrl: String,
+        originRoute: ProRoute,
+        explicitStartMs: Long? = null
+    ) {
+        scope.launch {
+            val resumeMs = explicitStartMs
+                ?: localSettings.watchProgressMs[mediaId]
+                ?: mediaDao.getWatchProgress(mediaId)?.positionMs
+                ?: 0L
+            playingMediaId = mediaId
+            playingTitle = title
+            playingSubtitle = subtitle
+            playingPosterUrl = posterUrl
+            playingUrl = streamUrl
+            playingIsLive = false
+            playingStartPositionMs = resumeMs
+            returnRoute = originRoute
+            route = ProRoute.FULLSCREEN
         }
-        persistSettingsOnly(localSettings.copy(hiddenCategories = next))
     }
 
-    fun toggleHiddenGroupPrefix(catIds: List<String>) {
-        val allHidden = catIds.isNotEmpty() && catIds.all { it in localSettings.hiddenCategories }
-        val next = localSettings.hiddenCategories.toMutableSet().apply {
-            if (allHidden) removeAll(catIds.toSet()) else addAll(catIds)
+    // Helper for applying cloud sync state when Web Portal updates playlists or license
+    suspend fun applyCloudSyncCheck(showToastOnPlaylistChange: Boolean) {
+        val (_, cloudResult) = viewModel.syncNow()
+        if (!cloudResult.synced) return
+
+        val incomingSig = cloudResult.syncSignature
+        val sigChanged = incomingSig.isNotBlank() &&
+            lastCloudSyncSignature.isNotBlank() &&
+            incomingSig != lastCloudSyncSignature
+
+        val mergedPlaylists = if (cloudResult.playlists.isNotEmpty()) {
+            mergeCloudAndLocalPlaylists(localSettings.playlists, cloudResult.playlists)
+        } else {
+            localSettings.playlists
         }
-        persistSettingsOnly(localSettings.copy(hiddenCategories = next))
+
+        val playlistsChanged = playlistListSignature(mergedPlaylists) != playlistListSignature(localSettings.playlists)
+
+        syncedStreamFormat = cloudResult.streamFormat
+        syncedUseSwDecoder = cloudResult.playerEngine.equals("exoplayer_sw", ignoreCase = true)
+
+        val updatedSettings = localSettings.copy(
+            playlists = mergedPlaylists,
+            parentalPin = if (cloudResult.parentalPin.length == 4) cloudResult.parentalPin else localSettings.parentalPin
+        )
+        if (updatedSettings != localSettings) {
+            localSettings = updatedSettings
+            localPlaylistStore.saveSettings(updatedSettings)
+        }
+
+        if (incomingSig.isNotBlank()) {
+            lastCloudSyncSignature = incomingSig
+        }
+
+        if ((sigChanged || playlistsChanged) && route != ProRoute.SPLASH_SETUP && route != ProRoute.FULLSCREEN) {
+            if (showToastOnPlaylistChange) {
+                Toast.makeText(context, "Mise à jour détectée depuis le portail web — synchronisation...", Toast.LENGTH_SHORT).show()
+            }
+            reloadNonce += 1
+        }
     }
 
-    fun adjustEpgOffset(delta: Int) {
-        val clamped = (localSettings.epgTimeOffsetHours + delta).coerceIn(-12, 12)
-        persistSettingsOnly(localSettings.copy(epgTimeOffsetHours = clamped))
+    // Lifecycle ON_RESUME sync (immediate web -> app sync when returning to the app)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && route != ProRoute.SPLASH_SETUP) {
+                scope.launch { runCatching { applyCloudSyncCheck(showToastOnPlaylistChange = true) } }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Full Startup & Reload Pipeline: Cloud Sync -> Merge Playlists -> Fast Unlimited Streaming Parse
+    // Background periodic web -> app sync polling every 15s (non-intrusive during playback)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            if (route != ProRoute.SPLASH_SETUP && route != ProRoute.FULLSCREEN) {
+                runCatching { applyCloudSyncCheck(showToastOnPlaylistChange = true) }
+            }
+        }
+    }
+
+    // Full Startup & Unlimited Streaming Reload Pipeline
     LaunchedEffect(reloadNonce) {
         route = ProRoute.SPLASH_SETUP
         setupStep = 0
@@ -218,6 +432,9 @@ private fun DiamondProRootHost(
         if (cloudResult.synced) {
             syncedStreamFormat = cloudResult.streamFormat
             syncedUseSwDecoder = cloudResult.playerEngine.equals("exoplayer_sw", ignoreCase = true)
+            if (cloudResult.syncSignature.isNotBlank()) {
+                lastCloudSyncSignature = cloudResult.syncSignature
+            }
         }
 
         val effectiveSettings = localLoaded.copy(
@@ -237,74 +454,68 @@ private fun DiamondProRootHost(
         val activePl = effectiveSettings.playlists.firstOrNull { it.isActive }
             ?: effectiveSettings.playlists.firstOrNull()
 
-        val chosenFormat = effectiveSettings.preferredStreamFormat.ifBlank { syncedStreamFormat }
+        val streamFmt = effectiveSettings.preferredStreamFormat
+            .ifBlank { syncedStreamFormat }
+            .ifBlank { "ts" }
 
         if (activePl != null) {
-            setupStep = 2
-            setupProgress = 36
-            val loadAttempt = runCatching {
+            val importAttempt = runCatching {
                 m3uParser.loadPlaylistBundle(
                     config = activePl,
-                    preferredStreamFormat = chosenFormat,
-                    onProgress = { step, pct ->
-                        setupStep = step
+                    preferredStreamFormat = streamFmt,
+                    tmdbApiKey = effectiveSettings.tmdbApiKey,
+                    favoriteChannelIds = effectiveSettings.favoriteChannelIds,
+                    onProgress = { stepIdx, pct ->
+                        setupStep = stepIdx
                         setupProgress = pct
                     }
                 )
             }
-            loadAttempt.onSuccess { bundle ->
-                categories = bundle.liveCategories
-                channels = bundle.liveChannels
-                selectedCategoryId = "ALL"
-                if (activeChannel == null || bundle.liveChannels.none { it.id == activeChannel?.id }) {
-                    activeChannel = bundle.liveChannels.firstOrNull()
-                }
-                movieCategories = bundle.movieCategories
-                vodMovies = bundle.movies
-                seriesCategories = bundle.seriesCategories
-                vodSeries = bundle.series
-                serverAccountInfo = bundle.accountInfo
 
+            importAttempt.onSuccess { bundle ->
+                accountInfo = bundle.accountInfo
+                selectedLiveCategoryId = "ALL"
+                activeChannel = bundle.liveChannels.firstOrNull() ?: mediaDao.getSampleChannels(1).firstOrNull()
                 loadStatusMessage = "Prêt : ${bundle.summary}"
-                Toast.makeText(context, "Playlist chargée : ${bundle.summary}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Catalogue chargé : ${bundle.summary}", Toast.LENGTH_LONG).show()
             }.onFailure { err ->
                 val reason = err.message ?: "Impossible de charger la playlist"
                 loadStatusMessage = "Erreur : $reason"
                 Toast.makeText(context, "Erreur playlist : $reason", Toast.LENGTH_LONG).show()
             }
         } else {
-            categories = listOf(CategoryEntity("ALL", "Demo Channel (1)", "live"))
-            channels = listOf(
-                ChannelEntity(
-                    id = "demo_hls_1",
-                    name = "Diamond+ Demo 4K (HLS)",
-                    categoryId = "ALL",
-                    logoUrl = "",
-                    streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-                    epgChannelId = "epg_1",
-                    currentProgramTitle = "Ajoutez votre lien M3U ou Xtream dans Playlists",
-                    nextProgramTitle = "Portail Web ou + Add Playlist"
+            accountInfo = null
+            mediaDao.clearCatalogTables()
+            mediaDao.upsertCategories(
+                listOf(
+                    CategoryEntity("ALL", "Demo Channel (1)", "live"),
+                    CategoryEntity("FAV", "★ Favoris", "live")
                 )
             )
-            movieCategories = emptyList()
-            vodMovies = emptyList()
-            seriesCategories = emptyList()
-            vodSeries = emptyList()
-            serverAccountInfo = null
-            activeChannel = channels.firstOrNull()
+            val demoChannel = ChannelEntity(
+                id = "demo_hls_1",
+                name = "Diamond+ Demo 4K (HLS)",
+                categoryId = "ALL",
+                logoUrl = "",
+                streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                epgChannelId = "epg_1",
+                currentProgramTitle = "Ajoutez votre lien M3U ou Xtream dans Playlists",
+                nextProgramTitle = "Portail Web ou + Add Playlist"
+            )
+            mediaDao.upsertChannels(listOf(demoChannel))
+            activeChannel = demoChannel
             loadStatusMessage = if (cloudResult.synced) {
                 "Cloud synchronisé · Ajoutez une playlist"
             } else {
                 "Ajoutez votre playlist M3U / Xtream"
             }
-            delay(220)
+            delay(200)
         }
 
         setupStep = 5
         setupProgress = 100
         delay(150)
-        route = postReloadRoute
-        postReloadRoute = ProRoute.HOME
+        route = ProRoute.HOME
     }
 
     val credentials = when (val s = startupState) {
@@ -315,35 +526,33 @@ private fun DiamondProRootHost(
 
     val isLifetime = (startupState as? AppStartupState.Ready)?.licenseStatus == LicenseStatus.ACTIVE_LIFETIME
 
+    // Safety guard: never allow UPGRADE route when user has an Active Lifetime License
+    LaunchedEffect(isLifetime, route) {
+        if (isLifetime && route == ProRoute.UPGRADE) {
+            route = ProRoute.HOME
+        }
+    }
+
     val planLabel = when (val s = startupState) {
         is AppStartupState.Ready -> when (s.licenseStatus) {
-            LicenseStatus.ACTIVE_LIFETIME -> "Lifetime Active"
+            LicenseStatus.ACTIVE_LIFETIME -> "Licence à vie (Active)"
             LicenseStatus.ACTIVE_YEARLY -> "1 Year Active"
-            LicenseStatus.TRIAL_7_DAYS -> "Free Trial"
-            LicenseStatus.EXPIRED -> "Expired"
+            LicenseStatus.TRIAL_7_DAYS -> "Essai gratuit 7 jours"
+            LicenseStatus.EXPIRED -> "Expiré"
         }
-        is AppStartupState.Expired -> "Expired"
-        else -> "Free Trial"
+        is AppStartupState.Expired -> "Expiré"
+        else -> "Essai gratuit"
     }
 
     val planDaysLabel = when (val s = startupState) {
         is AppStartupState.Ready -> when (s.licenseStatus) {
             LicenseStatus.ACTIVE_LIFETIME -> "Lifetime"
             LicenseStatus.ACTIVE_YEARLY -> "1 Year"
-            LicenseStatus.EXPIRED -> "Expired"
-            else -> "7d"
+            LicenseStatus.EXPIRED -> "Expiré"
+            else -> "7j"
         }
-        is AppStartupState.Expired -> "Expired"
-        else -> "7d"
-    }
-
-    val activePlaylist = localSettings.playlists.firstOrNull { it.isActive }
-        ?: localSettings.playlists.firstOrNull()
-
-    val effectiveSwDecoder = when (localSettings.preferredDecoder.lowercase()) {
-        "sw" -> true
-        "hw" -> false
-        else -> syncedUseSwDecoder
+        is AppStartupState.Expired -> "Expiré"
+        else -> "7j"
     }
 
     Box(
@@ -365,29 +574,35 @@ private fun DiamondProRootHost(
             ProRoute.HOME -> {
                 HomeBrowseScreen(
                     activePlaylist = activePlaylist,
-                    accountInfo = serverAccountInfo,
                     planDaysLabel = planDaysLabel,
                     isLifetime = isLifetime,
-                    channelsCount = channels.size,
-                    moviesCount = vodMovies.size,
-                    seriesCount = vodSeries.size,
+                    channelsCount = channelsCount,
+                    moviesCount = moviesCount,
+                    seriesCount = seriesCount,
                     downloadsCount = downloads.size,
+                    continueWatching = continueWatching,
                     loadStatusMessage = loadStatusMessage,
-                    onOpenDeviceUpgrade = {
-                        if (isLifetime) {
-                            Toast.makeText(context, "Licence Lifetime Active — accès illimité activé !", Toast.LENGTH_SHORT).show()
-                        } else {
-                            route = ProRoute.UPGRADE
-                        }
-                    },
-                    onReload = { triggerReload(ProRoute.HOME) },
+                    onOpenDeviceUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
+                    onReload = { reloadNonce += 1 },
                     onOpenSettings = { route = ProRoute.SETTINGS },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
-                    onOpenReplay = { route = ProRoute.REPLAY },
+                    onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
+                    onOpenReplay = { route = ProRoute.REPLAY },
                     onOpenLiveTv = { route = ProRoute.LIVE_TV },
                     onOpenMovies = { route = ProRoute.MOVIES },
-                    onOpenSeries = { route = ProRoute.SERIES }
+                    onOpenSeries = { route = ProRoute.SERIES },
+                    onResumeWatch = { item ->
+                        launchVodOrOfflinePlayback(
+                            mediaId = item.mediaId,
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            posterUrl = item.posterUrl,
+                            streamUrl = item.streamUrl,
+                            originRoute = ProRoute.HOME,
+                            explicitStartMs = item.positionMs
+                        )
+                    }
                 )
             }
 
@@ -402,7 +617,7 @@ private fun DiamondProRootHost(
                     },
                     onAddPlaylist = { newPl ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = false) } + newPl
-                        Toast.makeText(context, "Playlist ajoutée — chargement en cours...", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Playlist ajoutée — chargement illimité en cours...", Toast.LENGTH_SHORT).show()
                         persistSettingsAndReload(localSettings.copy(playlists = updatedList))
                     },
                     onSelectPlaylist = { targetId ->
@@ -413,7 +628,7 @@ private fun DiamondProRootHost(
                         val updatedList = localSettings.playlists.filterNot { it.id == targetId }
                         persistSettingsOnly(localSettings.copy(playlists = updatedList))
                     },
-                    onReloadPlaylists = { triggerReload(ProRoute.HOME) },
+                    onReloadPlaylists = { reloadNonce += 1 },
                     onClose = { route = ProRoute.HOME }
                 )
             }
@@ -426,7 +641,7 @@ private fun DiamondProRootHost(
                             val (_, sync) = viewModel.syncNow()
                             val msg = when {
                                 sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_LIFETIME ->
-                                    "Licence Lifetime activée !"
+                                    "Statut : Licence à vie (Active) !"
                                 sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_YEARLY ->
                                     "Licence 1 An activée !"
                                 sync.synced -> "Synchronisé (${sync.statusNote})"
@@ -437,7 +652,7 @@ private fun DiamondProRootHost(
                                 route = ProRoute.HOME
                             }
                             if (sync.synced && sync.playlists.isNotEmpty()) {
-                                triggerReload(ProRoute.HOME)
+                                reloadNonce += 1
                             }
                         }
                     },
@@ -446,168 +661,178 @@ private fun DiamondProRootHost(
             }
 
             ProRoute.SETTINGS -> {
-                SettingsProScreen(
-                    credentials = credentials,
-                    planLabel = planLabel,
-                    expiryDaysLabel = planDaysLabel,
-                    isLifetime = isLifetime,
-                    activePlaylist = activePlaylist,
-                    accountInfo = serverAccountInfo,
-                    settings = localSettings,
-                    liveCategoriesCount = categories.size,
-                    moviesCategoriesCount = movieCategories.size,
-                    seriesCategoriesCount = seriesCategories.size,
-                    onSelectLanguage = { lang ->
-                        persistSettingsOnly(localSettings.copy(language = lang))
-                    },
-                    onOpenCategoryManager = { target ->
-                        categoryManagerTarget = target
-                        route = ProRoute.CATEGORY_MANAGER
-                    },
-                    onAdjustEpgOffset = { delta -> adjustEpgOffset(delta) },
-                    onUpdateDecoder = { mode ->
-                        persistSettingsOnly(localSettings.copy(preferredDecoder = mode))
-                        Toast.makeText(context, "Décodeur réglé sur : ${mode.uppercase()}", Toast.LENGTH_SHORT).show()
-                    },
-                    onUpdateStreamFormat = { fmt ->
-                        persistSettingsAndReload(
-                            localSettings.copy(preferredStreamFormat = fmt),
-                            targetAfterReload = ProRoute.SETTINGS
-                        )
-                    },
-                    onTestServerSpeed = {
-                        val urlToPing = serverAccountInfo?.serverBaseUrl?.ifBlank { null }
-                            ?: activePlaylist?.serverUrl?.ifBlank { null }
-                            ?: activePlaylist?.m3uUrl.orEmpty()
-                        m3uParser.measureServerLatencyMs(urlToPing)
-                    },
-                    onUpdateParental = { enabled, pin ->
-                        persistSettingsOnly(localSettings.copy(parentalEnabled = enabled, parentalPin = pin))
-                    },
-                    onClearRecentlyWatched = {
-                        persistSettingsOnly(localSettings.copy(recentChannelIds = emptyList(), recentVodIds = emptyList()))
-                        Toast.makeText(context, "Historique effacé", Toast.LENGTH_SHORT).show()
-                    },
-                    onClearFavorites = {
-                        persistSettingsOnly(localSettings.copy(favoriteChannelIds = emptySet(), favoriteVodIds = emptySet()))
-                        Toast.makeText(context, "Favoris effacés", Toast.LENGTH_SHORT).show()
-                    },
-                    onClearWatchProgress = {
-                        persistSettingsOnly(localSettings.copy(watchProgressMs = emptyMap()))
-                        Toast.makeText(context, "Progression réinitialisée", Toast.LENGTH_SHORT).show()
-                    },
-                    onClearAllPlaylistsData = {
-                        persistSettingsAndReload(
-                            localSettings.copy(
-                                playlists = emptyList(),
-                                favoriteChannelIds = emptySet(),
-                                recentChannelIds = emptyList(),
-                                favoriteVodIds = emptySet(),
-                                recentVodIds = emptyList(),
-                                watchProgressMs = emptyMap(),
-                                hiddenCategories = emptySet()
+                val mgrTarget = categoryManagerTarget
+                if (mgrTarget != null) {
+                    val (mgrTitle, mgrCats) = when (mgrTarget) {
+                        "movies" -> "Movies Categories" to movieCategories
+                        "series" -> "Series Categories" to seriesCategories
+                        else -> "Live TV Categories" to liveCategories
+                    }
+                    CategoryVisibilityEditorScreen(
+                        headerTitle = mgrTitle,
+                        categories = mgrCats,
+                        hiddenCategories = localSettings.hiddenCategories,
+                        showRecentlyWatching = if (mgrTarget == "live") localSettings.showRecentlyWatching else null,
+                        showFavoritesPinned = if (mgrTarget == "live") localSettings.showFavoritesPinned else null,
+                        onToggleShowRecent = if (mgrTarget == "live") {
+                            { enabled -> persistSettingsOnly(localSettings.copy(showRecentlyWatching = enabled)) }
+                        } else null,
+                        onToggleShowFavorites = if (mgrTarget == "live") {
+                            { enabled -> persistSettingsOnly(localSettings.copy(showFavoritesPinned = enabled)) }
+                        } else null,
+                        onToggleHideCategory = ::toggleHideCategory,
+                        onToggleHideGroupPrefix = ::toggleHideGroupPrefix,
+                        onResetAll = {
+                            val catIds = mgrCats.map { it.id }.toSet()
+                            persistSettingsOnly(localSettings.copy(hiddenCategories = localSettings.hiddenCategories - catIds))
+                        },
+                        onBack = { categoryManagerTarget = null }
+                    )
+                } else {
+                    SettingsProScreen(
+                        credentials = credentials,
+                        planLabel = planLabel,
+                        expiryDaysLabel = planDaysLabel,
+                        isLifetime = isLifetime,
+                        activePlaylist = activePlaylist,
+                        accountInfo = accountInfo,
+                        settings = localSettings,
+                        liveCategoriesCount = liveCategories.size,
+                        moviesCategoriesCount = movieCategories.size,
+                        seriesCategoriesCount = seriesCategories.size,
+                        watchProgressCount = continueWatching.size,
+                        onSelectLanguage = { lang ->
+                            persistSettingsOnly(localSettings.copy(language = lang))
+                        },
+                        onOpenCategoryManager = { target ->
+                            categoryManagerTarget = target
+                        },
+                        onAdjustEpgOffset = { nextOffset ->
+                            persistSettingsOnly(localSettings.copy(epgTimeOffsetHours = nextOffset.coerceIn(-12, 12)))
+                        },
+                        onUpdateDecoder = { decoder ->
+                            persistSettingsOnly(localSettings.copy(preferredDecoder = decoder))
+                        },
+                        onUpdateStreamFormat = { fmt ->
+                            persistSettingsAndReload(localSettings.copy(preferredStreamFormat = fmt))
+                        },
+                        onTestServerSpeed = {
+                            val targetUrl = activePlaylist?.serverUrl?.ifBlank { activePlaylist.m3uUrl }
+                                ?: activePlaylist?.m3uUrl.orEmpty()
+                            m3uParser.measureServerLatencyMs(targetUrl)
+                        },
+                        onUpdateTmdbKey = { key ->
+                            persistSettingsOnly(localSettings.copy(tmdbApiKey = key.trim()))
+                        },
+                        onUpdateParental = { enabled, pin ->
+                            persistSettingsOnly(localSettings.copy(parentalEnabled = enabled, parentalPin = pin))
+                        },
+                        onClearRecentlyWatched = {
+                            persistSettingsOnly(localSettings.copy(recentChannelIds = emptyList()))
+                            Toast.makeText(context, "Historique effacé", Toast.LENGTH_SHORT).show()
+                        },
+                        onClearFavorites = {
+                            persistSettingsOnly(
+                                localSettings.copy(
+                                    favoriteChannelIds = emptySet(),
+                                    favoriteVodIds = emptySet()
+                                )
                             )
-                        )
-                        Toast.makeText(context, "Données réinitialisées", Toast.LENGTH_SHORT).show()
-                    },
-                    onClose = { route = ProRoute.HOME }
-                )
-            }
-
-            ProRoute.CATEGORY_MANAGER -> {
-                val (header, targetCats) = when (categoryManagerTarget) {
-                    "movies" -> "Movies Categories" to movieCategories
-                    "series" -> "Series Categories" to seriesCategories
-                    else -> "Live TV Categories" to categories
+                            scope.launch(Dispatchers.IO) {
+                                allLiveChannels.filter { it.isFavorite }.forEach { mediaDao.setChannelFavorite(it.id, false) }
+                                allMovies.filter { it.isFavorite }.forEach { mediaDao.setVodFavorite(it.id, false) }
+                                allSeries.filter { it.isFavorite }.forEach { mediaDao.setVodFavorite(it.id, false) }
+                            }
+                            Toast.makeText(context, "Favoris effacés", Toast.LENGTH_SHORT).show()
+                        },
+                        onClearWatchProgress = {
+                            persistSettingsOnly(localSettings.copy(watchProgressMs = emptyMap()))
+                            scope.launch(Dispatchers.IO) { mediaDao.clearWatchProgress() }
+                            Toast.makeText(context, "Progression réinitialisée", Toast.LENGTH_SHORT).show()
+                        },
+                        onClearAllPlaylistsData = {
+                            accountInfo = null
+                            scope.launch(Dispatchers.IO) {
+                                mediaDao.clearCatalogTables()
+                                mediaDao.clearEpg()
+                                mediaDao.clearWatchProgress()
+                            }
+                            persistSettingsAndReload(
+                                localSettings.copy(
+                                    playlists = emptyList(),
+                                    favoriteChannelIds = emptySet(),
+                                    favoriteVodIds = emptySet(),
+                                    recentChannelIds = emptyList(),
+                                    watchProgressMs = emptyMap(),
+                                    hiddenCategories = emptySet()
+                                )
+                            )
+                            Toast.makeText(context, "Toutes les données ont été réinitialisées", Toast.LENGTH_SHORT).show()
+                        },
+                        onClose = {
+                            categoryManagerTarget = null
+                            route = ProRoute.HOME
+                        }
+                    )
                 }
-                CategoryVisibilityEditorScreen(
-                    headerTitle = header,
-                    categories = targetCats.filter { it.id != "ALL" },
-                    hiddenCategories = localSettings.hiddenCategories,
-                    showRecentlyWatching = if (categoryManagerTarget == "live") localSettings.showRecentlyWatching else null,
-                    showFavoritesPinned = if (categoryManagerTarget == "live") localSettings.showFavoritesPinned else null,
-                    onToggleShowRecent = { enabled ->
-                        persistSettingsOnly(localSettings.copy(showRecentlyWatching = enabled))
-                    },
-                    onToggleShowFavorites = { enabled ->
-                        persistSettingsOnly(localSettings.copy(showFavoritesPinned = enabled))
-                    },
-                    onToggleHideCategory = { catId -> toggleHiddenCategory(catId) },
-                    onToggleHideGroupPrefix = { _, catIds -> toggleHiddenGroupPrefix(catIds) },
-                    onResetAll = {
-                        val idsToClear = targetCats.map { it.id }.toSet()
-                        persistSettingsOnly(
-                            localSettings.copy(hiddenCategories = localSettings.hiddenCategories - idsToClear)
-                        )
-                    },
-                    onBack = { route = ProRoute.SETTINGS }
-                )
-            }
-
-            ProRoute.DOWNLOADS -> {
-                DownloadsProScreen(
-                    downloads = downloads,
-                    onBack = { route = ProRoute.HOME },
-                    onPlayOffline = { title, subtitle, localUri, itemId ->
-                        playingTitle = title
-                        playingSubtitle = subtitle
-                        playingUrl = localUri
-                        playingIsLiveTv = false
-                        playingItemId = itemId
-                        playingInitialPosMs = localSettings.watchProgressMs[itemId] ?: 0L
-                        returnRoute = ProRoute.DOWNLOADS
-                        route = ProRoute.FULLSCREEN
-                    },
-                    onRetry = { id -> downloadManager.retryDownload(id) },
-                    onCancel = { id -> downloadManager.cancelDownload(id) },
-                    onDelete = { id -> downloadManager.deleteDownload(id) }
-                )
             }
 
             ProRoute.LIVE_TV, ProRoute.REPLAY -> {
                 val isReplay = route == ProRoute.REPLAY
-                val effectiveCategories = if (isReplay && activePlaylist == null) emptyList() else categories
-                val effectiveChannels = if (isReplay && activePlaylist == null) emptyList() else channels
+                val displayCategories = if (isReplay && activePlaylist == null) emptyList() else liveCategories
+                val displayChannels = if (isReplay && activePlaylist == null) emptyList() else allLiveChannels
+                val currentPreview = activeChannel?.takeIf { displayChannels.isNotEmpty() }
+                    ?: displayChannels.firstOrNull()
 
                 LiveTvThreeColumnScreen(
                     screenTitle = if (isReplay) "Replay" else "Live TV",
-                    categories = effectiveCategories,
-                    allChannels = effectiveChannels,
+                    categories = displayCategories,
+                    allChannels = displayChannels,
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteChannelIds = localSettings.favoriteChannelIds,
                     recentChannelIds = localSettings.recentChannelIds,
                     showRecentlyWatching = localSettings.showRecentlyWatching,
                     showFavoritesPinned = localSettings.showFavoritesPinned,
                     epgTimeOffsetHours = localSettings.epgTimeOffsetHours,
-                    selectedCategoryId = selectedCategoryId,
-                    previewChannel = if (effectiveChannels.isEmpty()) null else activeChannel,
-                    searchQuery = searchQuery,
+                    selectedCategoryId = selectedLiveCategoryId,
+                    previewChannel = currentPreview,
+                    searchQuery = liveSearchQuery,
                     okHttpClient = okHttpClient,
-                    useSoftwareDecoder = effectiveSwDecoder,
+                    useSoftwareDecoder = effectiveUseSwDecoder,
+                    parentalEnabled = localSettings.parentalEnabled,
+                    parentalPin = localSettings.parentalPin,
+                    unlockedCategoryIds = unlockedCategoryIds,
+                    onUnlockCategory = { catId -> unlockedCategoryIds = unlockedCategoryIds + catId },
                     onLoadChannelEpg = { ch ->
                         m3uParser.fetchChannelEpg(
                             channel = ch,
-                            accountInfo = serverAccountInfo,
-                            epgOffsetHours = localSettings.epgTimeOffsetHours
+                            accountInfo = accountInfo,
+                            epgOffsetHours = localSettings.epgTimeOffsetHours,
+                            activePlaylist = activePlaylist
                         )
                     },
                     onBack = { route = ProRoute.HOME },
                     onSwitchToMovies = { route = ProRoute.MOVIES },
                     onSwitchToSeries = { route = ProRoute.SERIES },
-                    onReload = {
-                        Toast.makeText(context, "Actualisation des chaînes & liens...", Toast.LENGTH_SHORT).show()
-                        triggerReload(route)
-                    },
-                    onSearchChange = { searchQuery = it },
-                    onSelectCategory = { selectedCategoryId = it },
-                    onToggleFavoriteChannel = { channelId ->
-                        val next = localSettings.favoriteChannelIds.toMutableSet().apply {
-                            if (!add(channelId)) remove(channelId)
+                    onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
+                    onReload = { reloadNonce += 1 },
+                    onSearchChange = { liveSearchQuery = it },
+                    onSelectCategory = { selectedLiveCategoryId = it },
+                    onToggleFavoriteChannel = { chId ->
+                        val nextFav = chId !in localSettings.favoriteChannelIds
+                        val updatedFavs = if (nextFav) {
+                            localSettings.favoriteChannelIds + chId
+                        } else {
+                            localSettings.favoriteChannelIds - chId
                         }
-                        persistSettingsOnly(localSettings.copy(favoriteChannelIds = next))
+                        persistSettingsOnly(localSettings.copy(favoriteChannelIds = updatedFavs))
+                        scope.launch(Dispatchers.IO) { mediaDao.setChannelFavorite(chId, nextFav) }
+                        if (activeChannel?.id == chId) {
+                            activeChannel = activeChannel?.copy(isFavorite = nextFav)
+                        }
                     },
-                    onToggleHideCategory = { catId -> toggleHiddenCategory(catId) },
-                    onToggleHideGroupPrefix = { _, catIds -> toggleHiddenGroupPrefix(catIds) },
+                    onToggleHideCategory = ::toggleHideCategory,
+                    onToggleHideGroupPrefix = ::toggleHideGroupPrefix,
                     onToggleShowRecent = { enabled ->
                         persistSettingsOnly(localSettings.copy(showRecentlyWatching = enabled))
                     },
@@ -615,12 +840,12 @@ private fun DiamondProRootHost(
                         persistSettingsOnly(localSettings.copy(showFavoritesPinned = enabled))
                     },
                     onResetHiddenCategories = {
-                        val liveIds = categories.map { it.id }.toSet()
-                        persistSettingsOnly(
-                            localSettings.copy(hiddenCategories = localSettings.hiddenCategories - liveIds)
-                        )
+                        val liveIds = liveCategories.map { it.id }.toSet()
+                        persistSettingsOnly(localSettings.copy(hiddenCategories = localSettings.hiddenCategories - liveIds))
                     },
-                    onAdjustEpgOffset = { delta -> adjustEpgOffset(delta) },
+                    onAdjustEpgOffset = { nextOffset ->
+                        persistSettingsOnly(localSettings.copy(epgTimeOffsetHours = nextOffset.coerceIn(-12, 12)))
+                    },
                     onStartPreviewChannel = { ch ->
                         activeChannel = ch
                         recordRecentChannel(ch.id)
@@ -628,15 +853,60 @@ private fun DiamondProRootHost(
                     onOpenFullscreen = { ch ->
                         activeChannel = ch
                         recordRecentChannel(ch.id)
+                        playingMediaId = ch.id
                         playingTitle = ch.name
-                        playingSubtitle = ch.currentProgramTitle
+                        playingSubtitle = activeChannelEpg?.currentTitle?.ifBlank { ch.currentProgramTitle }
+                            ?: ch.currentProgramTitle
+                        playingPosterUrl = ch.logoUrl
                         playingUrl = ch.streamUrl
-                        playingIsLiveTv = true
-                        playingItemId = ch.id
-                        playingInitialPosMs = 0L
+                        playingIsLive = true
+                        playingStartPositionMs = 0L
                         returnRoute = route
                         route = ProRoute.FULLSCREEN
                     }
+                )
+            }
+
+            ProRoute.MULTI_SCREEN -> {
+                MultiScreenLiveScreen(
+                    allChannels = allLiveChannels,
+                    initialChannel = activeChannel,
+                    okHttpClient = okHttpClient,
+                    onOpenFullscreen = { ch ->
+                        activeChannel = ch
+                        recordRecentChannel(ch.id)
+                        playingMediaId = ch.id
+                        playingTitle = ch.name
+                        playingSubtitle = ch.currentProgramTitle
+                        playingPosterUrl = ch.logoUrl
+                        playingUrl = ch.streamUrl
+                        playingIsLive = true
+                        playingStartPositionMs = 0L
+                        returnRoute = ProRoute.MULTI_SCREEN
+                        route = ProRoute.FULLSCREEN
+                    },
+                    onBack = { route = ProRoute.LIVE_TV }
+                )
+            }
+
+            ProRoute.DOWNLOADS -> {
+                DownloadsProScreen(
+                    downloads = downloads,
+                    onBack = { route = ProRoute.HOME },
+                    onPlayOffline = { title, subtitle, localFileUri, itemId ->
+                        val item = downloads.find { it.id == itemId }
+                        launchVodOrOfflinePlayback(
+                            mediaId = itemId,
+                            title = title,
+                            subtitle = subtitle,
+                            posterUrl = item?.posterUrl.orEmpty(),
+                            streamUrl = localFileUri,
+                            originRoute = ProRoute.DOWNLOADS
+                        )
+                    },
+                    onRetry = { id -> offlineDownloadManager.retryDownload(id) },
+                    onCancel = { id -> offlineDownloadManager.cancelDownload(id) },
+                    onDelete = { id -> offlineDownloadManager.deleteDownload(id) }
                 )
             }
 
@@ -644,7 +914,7 @@ private fun DiamondProRootHost(
                 VodCatalogProScreen(
                     title = "Movies",
                     categories = movieCategories,
-                    items = vodMovies,
+                    items = allMovies,
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteVodIds = localSettings.favoriteVodIds,
                     watchProgressMs = localSettings.watchProgressMs,
@@ -653,32 +923,36 @@ private fun DiamondProRootHost(
                     onSwitchToLiveTv = { route = ProRoute.LIVE_TV },
                     onSwitchToOtherVod = { route = ProRoute.SERIES },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
-                    onReload = {
-                        Toast.makeText(context, "Actualisation des films...", Toast.LENGTH_SHORT).show()
-                        triggerReload(ProRoute.MOVIES)
-                    },
+                    onReload = { reloadNonce += 1 },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
                     onToggleFavoriteVod = { vodId ->
-                        val next = localSettings.favoriteVodIds.toMutableSet().apply {
-                            if (!add(vodId)) remove(vodId)
+                        val nextFav = vodId !in localSettings.favoriteVodIds
+                        val updatedFavs = if (nextFav) {
+                            localSettings.favoriteVodIds + vodId
+                        } else {
+                            localSettings.favoriteVodIds - vodId
                         }
-                        persistSettingsOnly(localSettings.copy(favoriteVodIds = next))
+                        persistSettingsOnly(localSettings.copy(favoriteVodIds = updatedFavs))
+                        scope.launch(Dispatchers.IO) { mediaDao.setVodFavorite(vodId, nextFav) }
                     },
-                    onToggleHideCategory = { catId -> toggleHiddenCategory(catId) },
+                    onToggleHideCategory = ::toggleHideCategory,
                     onResetHiddenCategories = {
-                        val movieCatIds = movieCategories.map { it.id }.toSet()
-                        persistSettingsOnly(
-                            localSettings.copy(hiddenCategories = localSettings.hiddenCategories - movieCatIds)
-                        )
+                        val movieIds = movieCategories.map { it.id }.toSet()
+                        persistSettingsOnly(localSettings.copy(hiddenCategories = localSettings.hiddenCategories - movieIds))
                     },
                     onLoadVodDetail = { vod ->
-                        m3uParser.fetchXtreamVodDetail(vod = vod, accountInfo = serverAccountInfo)
+                        m3uParser.fetchXtreamVodDetail(
+                            vod = vod,
+                            accountInfo = accountInfo,
+                            activePlaylist = activePlaylist,
+                            tmdbApiKey = localSettings.tmdbApiKey
+                        )
                     },
                     onLoadSeriesDetail = { vod ->
-                        m3uParser.fetchXtreamSeriesDetail(vod)
+                        SeriesRichDetail(title = vod.title)
                     },
                     onStartDownload = { id, title, subtitle, mediaType, posterUrl, streamUrl ->
-                        downloadManager.startDownload(
+                        offlineDownloadManager.startDownload(
                             id = id,
                             title = title,
                             subtitle = subtitle,
@@ -688,15 +962,16 @@ private fun DiamondProRootHost(
                         )
                     },
                     onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs ->
-                        recordRecentVod(itemId)
-                        playingTitle = title
-                        playingSubtitle = subtitle
-                        playingUrl = streamUrl
-                        playingIsLiveTv = false
-                        playingItemId = itemId
-                        playingInitialPosMs = resumeMs
-                        returnRoute = ProRoute.MOVIES
-                        route = ProRoute.FULLSCREEN
+                        val matchedVod = allMovies.find { it.id == itemId }
+                        launchVodOrOfflinePlayback(
+                            mediaId = itemId,
+                            title = title,
+                            subtitle = subtitle,
+                            posterUrl = matchedVod?.posterUrl.orEmpty(),
+                            streamUrl = streamUrl,
+                            originRoute = ProRoute.MOVIES,
+                            explicitStartMs = resumeMs
+                        )
                     }
                 )
             }
@@ -705,7 +980,7 @@ private fun DiamondProRootHost(
                 VodCatalogProScreen(
                     title = "Series",
                     categories = seriesCategories,
-                    items = vodSeries,
+                    items = allSeries,
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteVodIds = localSettings.favoriteVodIds,
                     watchProgressMs = localSettings.watchProgressMs,
@@ -714,32 +989,34 @@ private fun DiamondProRootHost(
                     onSwitchToLiveTv = { route = ProRoute.LIVE_TV },
                     onSwitchToOtherVod = { route = ProRoute.MOVIES },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
-                    onReload = {
-                        Toast.makeText(context, "Actualisation des séries...", Toast.LENGTH_SHORT).show()
-                        triggerReload(ProRoute.SERIES)
-                    },
+                    onReload = { reloadNonce += 1 },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
                     onToggleFavoriteVod = { vodId ->
-                        val next = localSettings.favoriteVodIds.toMutableSet().apply {
-                            if (!add(vodId)) remove(vodId)
+                        val nextFav = vodId !in localSettings.favoriteVodIds
+                        val updatedFavs = if (nextFav) {
+                            localSettings.favoriteVodIds + vodId
+                        } else {
+                            localSettings.favoriteVodIds - vodId
                         }
-                        persistSettingsOnly(localSettings.copy(favoriteVodIds = next))
+                        persistSettingsOnly(localSettings.copy(favoriteVodIds = updatedFavs))
+                        scope.launch(Dispatchers.IO) { mediaDao.setVodFavorite(vodId, nextFav) }
                     },
-                    onToggleHideCategory = { catId -> toggleHiddenCategory(catId) },
+                    onToggleHideCategory = ::toggleHideCategory,
                     onResetHiddenCategories = {
-                        val seriesCatIds = seriesCategories.map { it.id }.toSet()
-                        persistSettingsOnly(
-                            localSettings.copy(hiddenCategories = localSettings.hiddenCategories - seriesCatIds)
-                        )
+                        val seriesIds = seriesCategories.map { it.id }.toSet()
+                        persistSettingsOnly(localSettings.copy(hiddenCategories = localSettings.hiddenCategories - seriesIds))
                     },
                     onLoadVodDetail = { vod ->
-                        m3uParser.fetchXtreamVodDetail(vod = vod, accountInfo = serverAccountInfo)
+                        VodRichDetail(title = vod.title, streamUrl = vod.streamUrl)
                     },
-                    onLoadSeriesDetail = { vod ->
-                        m3uParser.fetchXtreamSeriesDetail(vod)
+                    onLoadSeriesDetail = { series ->
+                        m3uParser.fetchXtreamSeriesDetail(
+                            vod = series,
+                            tmdbApiKey = localSettings.tmdbApiKey
+                        )
                     },
                     onStartDownload = { id, title, subtitle, mediaType, posterUrl, streamUrl ->
-                        downloadManager.startDownload(
+                        offlineDownloadManager.startDownload(
                             id = id,
                             title = title,
                             subtitle = subtitle,
@@ -749,15 +1026,15 @@ private fun DiamondProRootHost(
                         )
                     },
                     onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs ->
-                        recordRecentVod(itemId)
-                        playingTitle = title
-                        playingSubtitle = subtitle
-                        playingUrl = streamUrl
-                        playingIsLiveTv = false
-                        playingItemId = itemId
-                        playingInitialPosMs = resumeMs
-                        returnRoute = ProRoute.SERIES
-                        route = ProRoute.FULLSCREEN
+                        launchVodOrOfflinePlayback(
+                            mediaId = itemId,
+                            title = title,
+                            subtitle = subtitle,
+                            posterUrl = "",
+                            streamUrl = streamUrl,
+                            originRoute = ProRoute.SERIES,
+                            explicitStartMs = resumeMs
+                        )
                     }
                 )
             }
@@ -767,50 +1044,72 @@ private fun DiamondProRootHost(
                     title = playingTitle,
                     epgSubtitle = playingSubtitle,
                     streamUrl = playingUrl,
-                    isLiveTv = playingIsLiveTv,
-                    initialPositionMs = playingInitialPosMs,
-                    useSoftwareDecoder = effectiveSwDecoder,
+                    isLiveTv = playingIsLive,
+                    initialPositionMs = playingStartPositionMs,
+                    useSoftwareDecoder = effectiveUseSwDecoder,
                     okHttpClient = okHttpClient,
-                    liveCategories = categories.filter { it.id !in localSettings.hiddenCategories },
-                    liveChannels = channels,
-                    currentCategoryId = selectedCategoryId,
+                    liveCategories = liveCategories,
+                    liveChannels = allLiveChannels,
+                    currentCategoryId = selectedLiveCategoryId,
+                    epgNowNext = if (playingIsLive) activeChannelEpg else null,
+                    isInPipMode = isInPipMode,
                     onSelectChannelFromDrawer = { ch ->
                         activeChannel = ch
                         recordRecentChannel(ch.id)
+                        playingMediaId = ch.id
                         playingTitle = ch.name
                         playingSubtitle = ch.currentProgramTitle
+                        playingPosterUrl = ch.logoUrl
                         playingUrl = ch.streamUrl
-                        playingIsLiveTv = true
-                        playingItemId = ch.id
-                        playingInitialPosMs = 0L
+                        playingIsLive = true
+                        playingStartPositionMs = 0L
                     },
                     onProgressUpdate = { posMs ->
-                        if (!playingIsLiveTv && playingItemId.isNotBlank() && posMs > 5_000L) {
-                            val updatedProgress = localSettings.watchProgressMs.toMutableMap().apply {
-                                put(playingItemId, posMs)
+                        if (!playingIsLive && playingMediaId.isNotBlank() && posMs > 5_000L) {
+                            val updatedMap = localSettings.watchProgressMs + (playingMediaId to posMs)
+                            localSettings = localSettings.copy(watchProgressMs = updatedMap)
+                            scope.launch(Dispatchers.IO) {
+                                localPlaylistStore.saveSettings(localSettings)
+                                mediaDao.upsertWatchProgress(
+                                    WatchProgressEntity(
+                                        mediaId = playingMediaId,
+                                        title = playingTitle,
+                                        subtitle = playingSubtitle,
+                                        mediaType = if (returnRoute == ProRoute.SERIES) "episode" else "movie",
+                                        posterUrl = playingPosterUrl,
+                                        streamUrl = playingUrl,
+                                        positionMs = posMs,
+                                        durationMs = 0L,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
                             }
-                            persistSettingsOnly(localSettings.copy(watchProgressMs = updatedProgress))
                         }
                     },
+                    onRequestPip = onRequestPip,
                     onChannelUp = {
-                        if (playingIsLiveTv && channels.isNotEmpty()) {
-                            val idx = channels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
-                            val next = channels[(idx + 1) % channels.size]
+                        if (playingIsLive && allLiveChannels.isNotEmpty()) {
+                            val idx = allLiveChannels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
+                            val next = allLiveChannels[(idx + 1) % allLiveChannels.size]
                             activeChannel = next
                             recordRecentChannel(next.id)
+                            playingMediaId = next.id
                             playingTitle = next.name
                             playingSubtitle = next.currentProgramTitle
+                            playingPosterUrl = next.logoUrl
                             playingUrl = next.streamUrl
                         }
                     },
                     onChannelDown = {
-                        if (playingIsLiveTv && channels.isNotEmpty()) {
-                            val idx = channels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
-                            val prev = channels[(idx - 1 + channels.size) % channels.size]
+                        if (playingIsLive && allLiveChannels.isNotEmpty()) {
+                            val idx = allLiveChannels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
+                            val prev = allLiveChannels[(idx - 1 + allLiveChannels.size) % allLiveChannels.size]
                             activeChannel = prev
                             recordRecentChannel(prev.id)
+                            playingMediaId = prev.id
                             playingTitle = prev.name
                             playingSubtitle = prev.currentProgramTitle
+                            playingPosterUrl = prev.logoUrl
                             playingUrl = prev.streamUrl
                         }
                     },

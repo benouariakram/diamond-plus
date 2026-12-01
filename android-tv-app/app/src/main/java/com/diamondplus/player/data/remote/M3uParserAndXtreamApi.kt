@@ -11,14 +11,79 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+
+fun formatCompactCount(count: Int): String {
+    return if (count >= 1000) {
+        String.format(Locale.US, "%.1fk+", count / 1000.0)
+    } else {
+        count.toString()
+    }
+}
+
+data class XtreamServerAccountInfo(
+    val serverBaseUrl: String = "",
+    val status: String = "",
+    val expDateEpochSec: Long = 0L,
+    val isTrial: Boolean = false,
+    val activeConnections: Int = 1,
+    val maxConnections: Int = 1,
+    val expiresDisplay: String = "Unlimited"
+)
+
+data class CatalogBundle(
+    val liveCategories: List<CategoryEntity>,
+    val liveChannels: List<ChannelEntity>,
+    val movieCategories: List<CategoryEntity>,
+    val movies: List<VodEntity>,
+    val seriesCategories: List<CategoryEntity>,
+    val series: List<VodEntity>,
+    val accountInfo: XtreamServerAccountInfo?,
+    val summary: String,
+    val detectedEpgUrl: String = ""
+)
+
+data class VodRichDetail(
+    val title: String = "",
+    val synopsis: String = "",
+    val posterUrl: String = "",
+    val backdropUrl: String = "",
+    val rating: String = "",
+    val releaseYear: String = "",
+    val duration: String = "",
+    val genre: String = "",
+    val director: String = "",
+    val cast: String = "",
+    val country: String = "",
+    val qualityInfo: String = "",
+    val trailerYoutubeId: String = "",
+    val streamUrl: String = ""
+)
+
+data class SeriesRichDetail(
+    val title: String = "",
+    val synopsis: String = "",
+    val posterUrl: String = "",
+    val backdropUrl: String = "",
+    val rating: String = "",
+    val releaseYear: String = "",
+    val genre: String = "",
+    val director: String = "",
+    val cast: String = "",
+    val trailerYoutubeId: String = "",
+    val episodes: List<SeriesEpisodeItem> = emptyList()
+)
 
 data class CatalogImportSummary(
     val liveCount: Int,
@@ -56,8 +121,12 @@ data class SeriesFullDetails(
 @Singleton
 class M3uParser @Inject constructor(
     private val okHttpClient: OkHttpClient,
-    private val mediaDao: DiamondMediaDao
+    private val mediaDao: DiamondMediaDao,
+    private val epgManager: EpgManager
 ) {
+    private val epgSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var lastLoadedPlaylist: SavedPlaylistConfig? = null
+    @Volatile private var lastTmdbKey: String = ""
     private val tvgIdRegex = Regex("""tvg-id=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val tvgLogoRegex = Regex("""tvg-logo=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val tvgNameRegex = Regex("""tvg-name=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
@@ -176,6 +245,183 @@ class M3uParser @Inject constructor(
             favoriteChannelIds = favoriteChannelIds,
             onProgress = onProgress
         )
+    }
+
+    /**
+     * High-level playlist loader returning Room-backed categories, channels, movies, series,
+     * Xtream server account metadata, and triggering XMLTV background EPG caching.
+     */
+    suspend fun loadPlaylistBundle(
+        config: SavedPlaylistConfig,
+        preferredStreamFormat: String = "ts",
+        tmdbApiKey: String = "",
+        favoriteChannelIds: Set<String> = emptySet(),
+        onProgress: (stepIndex: Int, progressPct: Int) -> Unit = { _, _ -> }
+    ): CatalogBundle = withContext(Dispatchers.IO) {
+        lastLoadedPlaylist = config
+        if (tmdbApiKey.isNotBlank()) lastTmdbKey = tmdbApiKey
+
+        onProgress(1, 30)
+        val accountInfo = fetchXtreamAccountInfo(config)
+
+        val importSummary = syncPlaylistIntoRoom(
+            config = config,
+            preferredStreamFormat = preferredStreamFormat,
+            favoriteChannelIds = favoriteChannelIds,
+            onProgress = { step, pct, _ -> onProgress(step, pct) }
+        )
+
+        val effectiveEpg = config.epgUrl.trim().ifBlank { importSummary.detectedEpgUrl }
+        if (effectiveEpg.isNotBlank()) {
+            epgSyncScope.launch {
+                runCatching { epgManager.syncXmltvIntoRoom(effectiveEpg) }
+            }
+        }
+
+        val allCats = mediaDao.getAllCategories()
+        val liveCats = allCats.filter { it.type == "live" }
+        val vodCats = allCats.filter { it.type == "vod" }
+        val seriesCats = allCats.filter { it.type == "series" }
+
+        val liveChannels = mediaDao.getAllChannels()
+        val movies = mediaDao.getAllVodByType("movie")
+        val series = mediaDao.getAllVodByType("series")
+
+        CatalogBundle(
+            liveCategories = liveCats,
+            liveChannels = liveChannels,
+            movieCategories = vodCats,
+            movies = movies,
+            seriesCategories = seriesCats,
+            series = series,
+            accountInfo = accountInfo,
+            summary = importSummary.summary,
+            detectedEpgUrl = effectiveEpg
+        )
+    }
+
+    suspend fun fetchChannelEpg(
+        channel: ChannelEntity,
+        accountInfo: XtreamServerAccountInfo?,
+        epgOffsetHours: Int,
+        activePlaylist: SavedPlaylistConfig? = lastLoadedPlaylist
+    ): EpgNowNext {
+        val fallbackConfig = activePlaylist ?: accountInfo?.let { info ->
+            SavedPlaylistConfig(
+                id = "epg_tmp",
+                name = "Live",
+                type = "xtream",
+                serverUrl = info.serverBaseUrl
+            )
+        }
+        return epgManager.resolveNowNext(channel, fallbackConfig, epgOffsetHours)
+    }
+
+    suspend fun fetchXtreamVodDetail(
+        vod: VodEntity,
+        accountInfo: XtreamServerAccountInfo?,
+        activePlaylist: SavedPlaylistConfig? = lastLoadedPlaylist,
+        tmdbApiKey: String = lastTmdbKey
+    ): VodRichDetail {
+        val effectivePlaylist = activePlaylist ?: accountInfo?.let {
+            SavedPlaylistConfig(id = "tmp", name = "Vod", type = "xtream", serverUrl = it.serverBaseUrl)
+        }
+        val enriched = fetchVodFullDetails(vod, effectivePlaylist, tmdbApiKey)
+        return VodRichDetail(
+            title = enriched.title,
+            synopsis = enriched.synopsis,
+            posterUrl = enriched.posterUrl,
+            backdropUrl = enriched.backdropUrl,
+            rating = enriched.rating,
+            releaseYear = enriched.releaseYear,
+            duration = enriched.duration,
+            genre = enriched.genre,
+            director = enriched.director,
+            cast = enriched.cast,
+            qualityInfo = enriched.containerExtension.uppercase(),
+            trailerYoutubeId = enriched.trailerUrl,
+            streamUrl = enriched.streamUrl
+        )
+    }
+
+    suspend fun fetchXtreamSeriesDetail(
+        vod: VodEntity,
+        tmdbApiKey: String = lastTmdbKey
+    ): SeriesRichDetail {
+        val full = fetchSeriesFullDetails(vod, tmdbApiKey)
+        return SeriesRichDetail(
+            title = vod.title,
+            synopsis = full.plot,
+            posterUrl = full.posterUrl,
+            backdropUrl = full.backdropUrl,
+            rating = full.rating,
+            releaseYear = full.releaseYear,
+            genre = full.genre,
+            director = full.director,
+            cast = full.cast,
+            trailerYoutubeId = full.trailerUrl,
+            episodes = full.episodes
+        )
+    }
+
+    suspend fun measureServerLatencyMs(rawUrl: String): Long = withContext(Dispatchers.IO) {
+        val normalized = normalizeUrlScheme(rawUrl)
+        if (normalized.isBlank()) return@withContext -1L
+        val start = System.currentTimeMillis()
+        runCatching {
+            val req = Request.Builder()
+                .url(normalized)
+                .head()
+                .header("User-Agent", userAgents.first())
+                .build()
+            okHttpClient.newCall(req).execute().use { _ ->
+                (System.currentTimeMillis() - start).coerceAtLeast(1L)
+            }
+        }.getOrElse { -1L }
+    }
+
+    private fun fetchXtreamAccountInfo(config: SavedPlaylistConfig): XtreamServerAccountInfo? {
+        val creds = if (config.type.equals("xtream", ignoreCase = true)) {
+            val base = normalizeUrlScheme(config.serverUrl).trimEnd('/')
+            if (base.isBlank() || config.username.isBlank()) null
+            else Triple(base, config.username.trim(), config.password.trim())
+        } else {
+            tryExtractXtreamFromM3uUrl(normalizeUrlScheme(config.m3uUrl))
+        } ?: return null
+
+        val url = "${creds.first}/player_api.php?username=${Uri.encode(creds.second)}&password=${Uri.encode(creds.third)}"
+        return runCatching {
+            okHttpClient.newCall(Request.Builder().url(url).header("User-Agent", userAgents.first()).build()).execute().use { res ->
+                if (!res.isSuccessful) return@use null
+                val body = res.body?.string().orEmpty()
+                val root = JsonParser.parseString(body).asJsonObject
+                val userInfo = root.getAsJsonObject("user_info") ?: return@use null
+                val status = userInfo.get("status")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                val expEpoch = userInfo.get("exp_date")?.takeIf { !it.isJsonNull }?.asString?.toLongOrNull() ?: 0L
+                val isTrial = userInfo.get("is_trial")?.takeIf { !it.isJsonNull }?.asString == "1"
+                val activeConns = userInfo.get("active_cons")?.takeIf { !it.isJsonNull }?.asString?.toIntOrNull() ?: 0
+                val maxConns = userInfo.get("max_connections")?.takeIf { !it.isJsonNull }?.asString?.toIntOrNull() ?: 1
+
+                val expiresDisplay = if (expEpoch <= 0L) {
+                    "Unlimited"
+                } else {
+                    val remainingSec = (expEpoch - System.currentTimeMillis() / 1000L).coerceAtLeast(0L)
+                    val days = remainingSec / 86400L
+                    val hours = (remainingSec % 86400L) / 3600L
+                    if (days > 0) "${days}d ${hours}h" else "${hours}h"
+                }
+
+                XtreamServerAccountInfo(
+                    serverBaseUrl = creds.first,
+                    status = status,
+                    expDateEpochSec = expEpoch,
+                    isTrial = isTrial,
+                    activeConnections = activeConns,
+                    maxConnections = maxConns.coerceAtLeast(1),
+                    expiresDisplay = expiresDisplay
+                )
+            }
+        }.getOrNull()
     }
 
     private fun tryExtractXtreamFromM3uUrl(url: String): Triple<String, String, String>? {
@@ -410,29 +656,6 @@ class M3uParser @Inject constructor(
             throw IllegalStateException("Aucune chaîne ni VOD trouvée dans ce lien M3U.")
         }
 
-        val allCats = ArrayList<CategoryEntity>()
-        if (liveCount > 0) {
-            allCats.add(CategoryEntity("ALL", "Toutes ($liveCount)", "live", false))
-            allCats.add(CategoryEntity("FAV", "★ Favoris", "live", false))
-            liveGroups.forEach { g ->
-                allCats.add(CategoryEntity(g, g, "live", isAdultCategoryName(g)))
-            }
-        }
-        if (movieCount > 0) {
-            allCats.add(CategoryEntity("ALL", "Tous les Films ($movieCount)", "vod", false))
-            allCats.add(CategoryEntity("FAV", "★ Favoris", "vod", false))
-            movieGroups.forEach { g ->
-                allCats.add(CategoryEntity("vod_$g", g, "vod", isAdultCategoryName(g)))
-            }
-        }
-        if (seriesCount > 0) {
-            allCats.add(CategoryEntity("ALL", "Toutes les Séries ($seriesCount)", "series", false))
-            allCats.add(CategoryEntity("FAV", "★ Favoris", "series", false))
-            seriesGroups.forEach { g ->
-                allCats.add(CategoryEntity("ser_$g", g, "series", isAdultCategoryName(g)))
-            }
-        }
-        // Normalize VOD/Series categoryIds to match original group names directly (avoid prefix mismatch)
         val cleanCats = ArrayList<CategoryEntity>()
         if (liveCount > 0) {
             cleanCats.add(CategoryEntity("ALL", "Toutes ($liveCount)", "live", false))

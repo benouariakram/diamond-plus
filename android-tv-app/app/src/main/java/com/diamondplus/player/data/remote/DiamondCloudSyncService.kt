@@ -20,7 +20,8 @@ data class CloudSyncResult(
     val streamFormat: String = "ts",
     val playerEngine: String = "exoplayer_hw",
     val playlists: List<SavedPlaylistConfig> = emptyList(),
-    val statusNote: String = ""
+    val statusNote: String = "",
+    val syncSignature: String = ""
 )
 
 @Singleton
@@ -86,6 +87,7 @@ class DiamondCloudSyncService @Inject constructor(
                     val streamFormat = fieldString("streamFormat", "ts").ifBlank { "ts" }
                     val playerEngine = fieldString("playerEngine", "exoplayer_hw").ifBlank { "exoplayer_hw" }
                     val playlistsJson = fieldString("playlistsJson", "[]")
+                    val signature = "$licenseStr|$expiresAt|$parentalPin|$streamFormat|$playerEngine|$playlistsJson"
 
                     val licenseStatus = when (licenseStr) {
                         "active_yearly" -> LicenseStatus.ACTIVE_YEARLY
@@ -104,7 +106,8 @@ class DiamondCloudSyncService @Inject constructor(
                         streamFormat = streamFormat,
                         playerEngine = playerEngine,
                         playlists = playlists,
-                        statusNote = "Cloud synchronisé (${playlists.size} playlist(s))"
+                        statusNote = "Cloud synchronisé (${playlists.size} playlist(s))",
+                        syncSignature = signature
                     )
                 }
             }.getOrElse { err ->

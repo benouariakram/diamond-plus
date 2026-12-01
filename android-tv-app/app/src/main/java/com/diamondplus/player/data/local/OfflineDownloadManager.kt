@@ -42,6 +42,7 @@ data class OfflineDownloadItem(
     val progressPercent: Int = 0,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
+    val speedBytesPerSec: Long = 0L,
     val errorMessage: String = "",
     val createdAtMs: Long = System.currentTimeMillis()
 )
@@ -79,14 +80,21 @@ class OfflineDownloadManager @Inject constructor(
             val raw = indexFile.readText(Charsets.UTF_8)
             val type = object : TypeToken<List<OfflineDownloadItem>>() {}.type
             val loaded: List<OfflineDownloadItem> = gson.fromJson(raw, type) ?: emptyList()
-            // Any item left in DOWNLOADING across app restart becomes PAUSED so user can retry cleanly
             val normalized = loaded.map { item ->
                 if (item.status == DownloadStatus.DOWNLOADING) {
-                    item.copy(status = DownloadStatus.PAUSED, errorMessage = "Téléchargement interrompu")
+                    item.copy(
+                        status = DownloadStatus.PAUSED,
+                        speedBytesPerSec = 0L,
+                        errorMessage = "Téléchargement en pause"
+                    )
                 } else if (item.status == DownloadStatus.COMPLETED && !File(item.localFilePath).exists()) {
-                    item.copy(status = DownloadStatus.FAILED, errorMessage = "Fichier local supprimé")
+                    item.copy(
+                        status = DownloadStatus.FAILED,
+                        speedBytesPerSec = 0L,
+                        errorMessage = "Fichier local supprimé"
+                    )
                 } else {
-                    item
+                    item.copy(speedBytesPerSec = 0L)
                 }
             }
             _downloads.value = normalized
@@ -139,31 +147,41 @@ class OfflineDownloadManager @Inject constructor(
             progressPercent = 0,
             downloadedBytes = 0L,
             totalBytes = 0L,
+            speedBytesPerSec = 0L,
             errorMessage = ""
         )
 
         upsertItem(item)
-        launchDownloadJob(item, targetFile)
+        launchDownloadJob(item, targetFile, appendIfPartial = false)
         return true
     }
 
     fun retryDownload(id: String) {
         val item = _downloads.value.find { it.id == id } ?: return
         val targetFile = File(item.localFilePath)
-        val resetItem = item.copy(
+        val existingBytes = if (targetFile.exists()) targetFile.length() else 0L
+        val resumeItem = item.copy(
             status = DownloadStatus.DOWNLOADING,
-            progressPercent = 0,
-            downloadedBytes = 0L,
+            downloadedBytes = existingBytes,
+            speedBytesPerSec = 0L,
             errorMessage = ""
         )
-        upsertItem(resetItem)
-        launchDownloadJob(resetItem, targetFile)
+        upsertItem(resumeItem)
+        launchDownloadJob(resumeItem, targetFile, appendIfPartial = existingBytes > 0L)
     }
 
     fun cancelDownload(id: String) {
         activeJobs.remove(id)?.cancel()
         val item = _downloads.value.find { it.id == id } ?: return
-        upsertItem(item.copy(status = DownloadStatus.PAUSED, errorMessage = "En pause"))
+        val partialBytes = File(item.localFilePath).takeIf { it.exists() }?.length() ?: item.downloadedBytes
+        upsertItem(
+            item.copy(
+                status = DownloadStatus.PAUSED,
+                downloadedBytes = partialBytes,
+                speedBytesPerSec = 0L,
+                errorMessage = "En pause"
+            )
+        )
     }
 
     fun deleteDownload(id: String) {
@@ -199,37 +217,57 @@ class OfflineDownloadManager @Inject constructor(
         }
     }
 
-    private fun launchDownloadJob(item: OfflineDownloadItem, targetFile: File) {
+    private fun launchDownloadJob(
+        item: OfflineDownloadItem,
+        targetFile: File,
+        appendIfPartial: Boolean
+    ) {
         activeJobs[item.id]?.cancel()
         val job = scope.launch {
             try {
-                val request = Request.Builder()
+                val partialSize = if (appendIfPartial && targetFile.exists()) targetFile.length() else 0L
+                val reqBuilder = Request.Builder()
                     .url(item.streamUrl)
                     .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
                     .header("Accept", "*/*")
-                    .build()
+                if (partialSize > 0L) {
+                    reqBuilder.header("Range", "bytes=$partialSize-")
+                }
 
-                okHttpClient.newCall(request).execute().use { response ->
+                okHttpClient.newCall(reqBuilder.build()).execute().use { response ->
                     if (!response.isSuccessful) {
                         throw IllegalStateException("HTTP ${response.code}")
                     }
                     val body = response.body ?: throw IllegalStateException("Flux vide")
-                    val total = body.contentLength()
-                    var downloaded = 0L
-                    var lastReportTime = 0L
+                    val supportsResume = response.code == 206 && partialSize > 0L
+                    val startOffset = if (supportsResume) partialSize else 0L
+                    val remainingLength = body.contentLength()
+                    val total = if (remainingLength > 0L) startOffset + remainingLength else item.totalBytes
+
+                    var downloaded = startOffset
+                    var bytesInWindow = 0L
+                    var windowStartMs = System.currentTimeMillis()
+                    var lastReportTime = windowStartMs
 
                     body.byteStream().use { input ->
-                        FileOutputStream(targetFile).use { output ->
+                        FileOutputStream(targetFile, supportsResume).use { output ->
                             val buffer = ByteArray(64 * 1024)
                             while (true) {
                                 val read = input.read(buffer)
                                 if (read == -1) break
                                 output.write(buffer, 0, read)
                                 downloaded += read
+                                bytesInWindow += read
 
                                 val now = System.currentTimeMillis()
-                                if (now - lastReportTime >= 450L) {
+                                val deltaMs = (now - lastReportTime).coerceAtLeast(1L)
+                                if (deltaMs >= 500L) {
+                                    val speedElapsedMs = (now - windowStartMs).coerceAtLeast(1L)
+                                    val speedBps = (bytesInWindow * 1000L) / speedElapsedMs
                                     lastReportTime = now
+                                    windowStartMs = now
+                                    bytesInWindow = 0L
+
                                     val pct = if (total > 0L) {
                                         ((downloaded * 100L) / total).toInt().coerceIn(0, 99)
                                     } else {
@@ -242,7 +280,8 @@ class OfflineDownloadManager @Inject constructor(
                                                     status = DownloadStatus.DOWNLOADING,
                                                     progressPercent = pct,
                                                     downloadedBytes = downloaded,
-                                                    totalBytes = total.coerceAtLeast(0L)
+                                                    totalBytes = total.coerceAtLeast(0L),
+                                                    speedBytesPerSec = speedBps
                                                 )
                                             } else it
                                         }
@@ -259,6 +298,7 @@ class OfflineDownloadManager @Inject constructor(
                             progressPercent = 100,
                             downloadedBytes = downloaded,
                             totalBytes = if (total > 0L) total else downloaded,
+                            speedBytesPerSec = 0L,
                             errorMessage = ""
                         )
                     )
@@ -270,6 +310,7 @@ class OfflineDownloadManager @Inject constructor(
                 upsertItem(
                     item.copy(
                         status = DownloadStatus.FAILED,
+                        speedBytesPerSec = 0L,
                         errorMessage = err.message ?: "Erreur réseau"
                     )
                 )

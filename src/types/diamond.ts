@@ -48,6 +48,7 @@ export interface DiamondDevice {
   deviceKey: string;
   ownerId: string;
   resellerId?: string;
+  pairedClientUid?: string;
   licenseType: LicenseType;
   expiresAt: string; // ISO date string or 'LIFETIME'
   parentalPin: string;
@@ -65,6 +66,7 @@ export interface DiamondPlaylist {
   id: string;
   deviceId: string;
   ownerId: string;
+  sharedClientUid?: string;
   name: string;
   type: PlaylistType;
   m3uUrl: string;

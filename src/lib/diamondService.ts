@@ -71,6 +71,7 @@ function mapDeviceDoc(id: string, data: DocumentData): DiamondDevice {
     deviceKey: String(data.deviceKey ?? ''),
     ownerId: String(data.ownerId ?? ''),
     resellerId: data.resellerId ? String(data.resellerId) : undefined,
+    pairedClientUid: data.pairedClientUid ? String(data.pairedClientUid) : undefined,
     licenseType: (data.licenseType ?? 'trial_7_days') as LicenseType,
     expiresAt: String(data.expiresAt ?? ''),
     parentalPin: String(data.parentalPin ?? '0000'),
@@ -90,6 +91,7 @@ function mapPlaylistDoc(id: string, data: DocumentData): DiamondPlaylist {
     id,
     deviceId: String(data.deviceId ?? ''),
     ownerId: String(data.ownerId ?? ''),
+    sharedClientUid: data.sharedClientUid ? String(data.sharedClientUid) : undefined,
     name: String(data.name ?? ''),
     type: (data.type ?? 'm3u') as PlaylistType,
     m3uUrl: String(data.m3uUrl ?? ''),
@@ -476,11 +478,24 @@ export async function fetchUserDevices(user: User): Promise<DiamondDevice[]> {
   try {
     const isAdmin =
       (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
-    const q = isAdmin
-      ? query(collection(db, 'devices'))
-      : query(collection(db, 'devices'), where('ownerId', '==', user.uid));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map((d) => mapDeviceDoc(d.id, d.data()));
+    if (isAdmin) {
+      const snapshot = await getDocs(query(collection(db, 'devices')));
+      return snapshot.docs.map((d) => mapDeviceDoc(d.id, d.data()));
+    }
+    const [ownerSnap, pairedSnap, resellerSnap] = await Promise.all([
+      getDocs(query(collection(db, 'devices'), where('ownerId', '==', user.uid))),
+      getDocs(query(collection(db, 'devices'), where('pairedClientUid', '==', user.uid))),
+      getDocs(query(collection(db, 'devices'), where('resellerId', '==', user.uid))),
+    ]);
+    const merged = new Map<string, DiamondDevice>();
+    for (const snap of [ownerSnap, pairedSnap, resellerSnap]) {
+      for (const d of snap.docs) {
+        merged.set(d.id, mapDeviceDoc(d.id, d.data()));
+      }
+    }
+    return Array.from(merged.values()).sort((a, b) =>
+      (b.updatedAt || '').localeCompare(a.updatedAt || '')
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -533,11 +548,13 @@ export async function publishDeviceSyncFirestore(
       macAddress: device.macAddress.toUpperCase(),
       deviceKey: device.deviceKey,
       ownerId: device.ownerId,
+      pairedClientUid: device.pairedClientUid || '',
       licenseType: device.licenseType,
       expiresAt: device.expiresAt,
       parentalPin: device.parentalPin,
       theme: device.theme,
       streamFormat: device.streamFormat,
+      playerEngine: device.playerEngine || 'exoplayer_hw',
       language: device.language,
       playlistsJson: serializePlaylistsForSync(playlists),
       updatedAt: serverTimestamp(),
@@ -567,11 +584,70 @@ export async function upsertOrConnectDeviceFirestore(
 
   try {
     const deviceRef = doc(db, 'devices', docId);
-    const snap = await getDoc(deviceRef);
+    let snap;
+    try {
+      snap = await getDoc(deviceRef);
+    } catch {
+      // Access denied on /devices/{docId} means another owner/reseller created it.
+      // Verify the capability pair via /deviceSync/{MAC}_{KEY} and claim pairedClientUid.
+      const syncId = buildSyncId(docId, normalizedKey);
+      const syncSnap = await getDoc(doc(db, 'deviceSync', syncId));
+      if (!syncSnap.exists()) {
+        throw new Error(
+          'Impossible d’associer cette adresse MAC : vérifiez la Device Key à 6 chiffres affichée sur votre appareil.'
+        );
+      }
+
+      try {
+        await updateDoc(deviceRef, {
+          pairedClientUid: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        throw new Error('Cette adresse MAC est déjà associée à un autre compte client.');
+      }
+
+      const claimedSnap = await getDoc(deviceRef);
+      if (!claimedSnap.exists()) {
+        throw new Error('Appareil introuvable après appairage.');
+      }
+      const claimedDevice = mapDeviceDoc(claimedSnap.id, claimedSnap.data());
+      let knownPlaylistIds: string[] = [];
+      try {
+        const raw = String(syncSnap.data().playlistsJson || '[]');
+        const parsed = JSON.parse(raw) as Array<{ id?: string }>;
+        knownPlaylistIds = parsed.map((p) => String(p.id || '')).filter(Boolean);
+      } catch {
+        knownPlaylistIds = [];
+      }
+      const playlists = await fetchDevicePlaylistsFirestore(user, docId, knownPlaylistIds);
+      const syncRes = await publishDeviceSyncFirestore(claimedDevice, playlists);
+      return { device: claimedDevice, playlists, created: false, synced: syncRes.ok };
+    }
 
     if (snap.exists()) {
       const existing = mapDeviceDoc(snap.id, snap.data());
-      if (existing.ownerId !== user.uid && existing.resellerId !== user.uid && !isAdmin) {
+      const hasAccess =
+        existing.ownerId === user.uid ||
+        existing.pairedClientUid === user.uid ||
+        existing.resellerId === user.uid ||
+        isAdmin;
+
+      if (!hasAccess) {
+        if (existing.deviceKey === normalizedKey && !existing.pairedClientUid) {
+          await updateDoc(deviceRef, {
+            pairedClientUid: user.uid,
+            updatedAt: serverTimestamp(),
+          });
+          const claimed: DiamondDevice = {
+            ...existing,
+            pairedClientUid: user.uid,
+            updatedAt: new Date().toISOString(),
+          };
+          const playlists = await fetchDevicePlaylistsFirestore(user, docId);
+          const syncRes = await publishDeviceSyncFirestore(claimed, playlists);
+          return { device: claimed, playlists, created: false, synced: syncRes.ok };
+        }
         throw new Error('Cette adresse MAC est déjà associée à un autre compte.');
       }
 
@@ -601,7 +677,12 @@ export async function upsertOrConnectDeviceFirestore(
     const syncRes = await publishDeviceSyncFirestore(created, []);
     return { device: created, playlists: [], created: true, synced: syncRes.ok };
   } catch (error) {
-    if (error instanceof Error && error.message.includes('déjà associée')) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('déjà associée') ||
+        error.message.includes('Impossible d’associer') ||
+        error.message.includes('introuvable'))
+    ) {
       throw error;
     }
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -685,17 +766,49 @@ export async function updateDeviceSettingsFirestore(
 
 export async function fetchDevicePlaylistsFirestore(
   user: User,
-  deviceId: string
+  deviceId: string,
+  extraPlaylistIds: string[] = []
 ): Promise<DiamondPlaylist[]> {
   const path = `devices/${deviceId}/playlists`;
   try {
     const isAdmin =
       (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
-    const q = isAdmin
-      ? query(collection(db, 'devices', deviceId, 'playlists'))
-      : query(collection(db, 'devices', deviceId, 'playlists'), where('ownerId', '==', user.uid));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => mapPlaylistDoc(d.id, d.data()));
+    if (isAdmin) {
+      const snap = await getDocs(query(collection(db, 'devices', deviceId, 'playlists')));
+      return snap.docs.map((d) => mapPlaylistDoc(d.id, d.data()));
+    }
+
+    const [ownerSnap, sharedSnap] = await Promise.all([
+      getDocs(query(collection(db, 'devices', deviceId, 'playlists'), where('ownerId', '==', user.uid))),
+      getDocs(
+        query(
+          collection(db, 'devices', deviceId, 'playlists'),
+          where('sharedClientUid', '==', user.uid)
+        )
+      ),
+    ]);
+
+    const merged = new Map<string, DiamondPlaylist>();
+    for (const snap of [ownerSnap, sharedSnap]) {
+      for (const d of snap.docs) {
+        merged.set(d.id, mapPlaylistDoc(d.id, d.data()));
+      }
+    }
+
+    for (const extraId of extraPlaylistIds) {
+      if (!merged.has(extraId)) {
+        try {
+          const singleSnap = await getDoc(doc(db, 'devices', deviceId, 'playlists', extraId));
+          if (singleSnap.exists()) {
+            merged.set(singleSnap.id, mapPlaylistDoc(singleSnap.id, singleSnap.data()));
+          }
+        } catch {
+          // Skip inaccessible doc
+        }
+      }
+    }
+
+    return Array.from(merged.values());
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -705,7 +818,8 @@ export async function savePlaylistFirestore(
   user: User,
   deviceId: string,
   playlist: Omit<DiamondPlaylist, 'id' | 'deviceId' | 'ownerId' | 'createdAt' | 'updatedAt'>,
-  existingId?: string
+  existingId?: string,
+  sharedClientUid?: string
 ): Promise<DiamondPlaylist> {
   const playlistId = existingId || `pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const path = `devices/${deviceId}/playlists/${playlistId}`;
@@ -720,6 +834,7 @@ export async function savePlaylistFirestore(
     password: playlist.password.trim().slice(0, BLUEPRINT_LIMITS.PASSWORD_MAX),
     isPinProtected: Boolean(playlist.isPinProtected),
     isDefault: Boolean(playlist.isDefault),
+    sharedClientUid: (sharedClientUid || playlist.sharedClientUid || '').slice(0, 128),
   };
 
   try {

@@ -11,7 +11,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -33,450 +35,706 @@ import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.remote.EpgNowNext
+import com.diamondplus.player.ui.player.Media3InlineMiniPlayer
+import com.diamondplus.player.ui.screens.CategoryVisibilityEditorScreen
+import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
+import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
+import okhttp3.OkHttpClient
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun LiveTvThreeColumnScreen(
     screenTitle: String = "Live TV",
     categories: List<CategoryEntity>,
-    channels: List<ChannelEntity>,
+    allChannels: List<ChannelEntity>,
+    hiddenCategories: Set<String>,
+    favoriteChannelIds: Set<String>,
+    recentChannelIds: List<String>,
+    showRecentlyWatching: Boolean,
+    showFavoritesPinned: Boolean,
+    epgTimeOffsetHours: Int,
     selectedCategoryId: String,
     previewChannel: ChannelEntity?,
-    previewEpg: EpgNowNext?,
     searchQuery: String,
-    parentalEnabled: Boolean,
-    parentalPin: String,
-    unlockedCategoryIds: Set<String>,
-    onUnlockCategory: (String) -> Unit,
+    okHttpClient: OkHttpClient,
+    useSoftwareDecoder: Boolean,
+    parentalEnabled: Boolean = false,
+    parentalPin: String = "0000",
+    unlockedCategoryIds: Set<String> = emptySet(),
+    onUnlockCategory: (String) -> Unit = {},
+    onLoadChannelEpg: suspend (ChannelEntity) -> EpgNowNext,
     onBack: () -> Unit,
+    onSwitchToMovies: () -> Unit,
+    onSwitchToSeries: () -> Unit,
+    onOpenMultiScreen: () -> Unit = {},
     onReload: () -> Unit,
-    onOpenMultiScreen: () -> Unit,
     onSearchChange: (String) -> Unit,
     onSelectCategory: (String) -> Unit,
-    onSelectChannelPlay: (ChannelEntity) -> Unit,
-    onToggleFavorite: (ChannelEntity) -> Unit,
-    onOpenFullscreen: (ChannelEntity) -> Unit,
-    miniPlayerContent: @Composable (ChannelEntity) -> Unit
+    onToggleFavoriteChannel: (String) -> Unit,
+    onToggleHideCategory: (String) -> Unit,
+    onToggleHideGroupPrefix: (String, List<String>) -> Unit,
+    onToggleShowRecent: (Boolean) -> Unit,
+    onToggleShowFavorites: (Boolean) -> Unit,
+    onResetHiddenCategories: () -> Unit,
+    onAdjustEpgOffset: (Int) -> Unit,
+    onStartPreviewChannel: (ChannelEntity) -> Unit,
+    onOpenFullscreen: (ChannelEntity) -> Unit
 ) {
     BackHandler { onBack() }
 
+    val layoutClass = rememberDeviceLayoutClass()
+    val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
+    val isReplayMode = screenTitle.equals("Replay", ignoreCase = true)
+
+    var isEditCategories by remember { mutableStateOf(false) }
     var pendingPinCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
+    var selectedReplayDayOffset by remember { mutableIntStateOf(0) }
 
-    // Rapid double-click detector on channel rows (single click -> plays immediately in mini-player, double click -> fullscreen)
+    // Fetch live EPG for currently previewed channel
+    var previewEpg by remember(previewChannel?.id, epgTimeOffsetHours) { mutableStateOf<EpgNowNext?>(null) }
+    LaunchedEffect(previewChannel?.id, epgTimeOffsetHours) {
+        if (previewChannel != null) {
+            previewEpg = runCatching { onLoadChannelEpg(previewChannel) }.getOrNull()
+        } else {
+            previewEpg = null
+        }
+    }
+
+    if (isEditCategories) {
+        CategoryVisibilityEditorScreen(
+            headerTitle = "$screenTitle Categories",
+            categories = categories.filter { it.id != "ALL" && it.id != "FAV" },
+            hiddenCategories = hiddenCategories,
+            showRecentlyWatching = showRecentlyWatching,
+            showFavoritesPinned = showFavoritesPinned,
+            onToggleShowRecent = onToggleShowRecent,
+            onToggleShowFavorites = onToggleShowFavorites,
+            onToggleHideCategory = onToggleHideCategory,
+            onToggleHideGroupPrefix = onToggleHideGroupPrefix,
+            onResetAll = onResetHiddenCategories,
+            onBack = { isEditCategories = false }
+        )
+        return
+    }
+
+    // O(N) category count map so 50,000+ channels switch instantly
+    val channelCountsByCat = remember(allChannels) {
+        val map = HashMap<String, Int>(256)
+        allChannels.forEach { ch ->
+            map[ch.categoryId] = (map[ch.categoryId] ?: 0) + 1
+        }
+        map
+    }
+
+    val visibleCategories = remember(
+        categories,
+        hiddenCategories,
+        showFavoritesPinned,
+        showRecentlyWatching,
+        favoriteChannelIds,
+        recentChannelIds
+    ) {
+        val result = ArrayList<CategoryEntity>(categories.size + 2)
+        if (showRecentlyWatching && recentChannelIds.isNotEmpty()) {
+            result.add(CategoryEntity("RECENT", "⏱ Recently Watching", "live", false))
+        }
+        if (showFavoritesPinned) {
+            result.add(CategoryEntity("FAV", "★ Favorites (${favoriteChannelIds.size})", "live", false))
+        }
+        categories.forEach { cat ->
+            if (cat.id != "FAV" && cat.id !in hiddenCategories) {
+                result.add(cat)
+            }
+        }
+        result
+    }
+
+    val filteredChannels = remember(
+        allChannels,
+        selectedCategoryId,
+        searchQuery,
+        favoriteChannelIds,
+        recentChannelIds
+    ) {
+        val q = searchQuery.trim()
+        val base = when {
+            q.isNotBlank() -> allChannels.filter { it.name.contains(q, ignoreCase = true) }
+            selectedCategoryId == "FAV" -> allChannels.filter { it.id in favoriteChannelIds || it.isFavorite }
+            selectedCategoryId == "RECENT" -> {
+                val byId = allChannels.associateBy { it.id }
+                recentChannelIds.mapNotNull { byId[it] }
+            }
+            selectedCategoryId == "ALL" -> allChannels
+            else -> allChannels.filter { it.categoryId == selectedCategoryId }
+        }
+        base
+    }
+
     var lastClickedChannelId by remember { mutableStateOf<String?>(null) }
     var lastClickTimeMs by remember { mutableLongStateOf(0L) }
+
+    fun handleCategoryTap(cat: CategoryEntity) {
+        val isLocked = parentalEnabled && cat.isAdultLocked && cat.id !in unlockedCategoryIds
+        if (isLocked) {
+            pendingPinCategory = cat
+            pinInput = ""
+            pinError = false
+        } else {
+            onSelectCategory(cat.id)
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DiamondProColors.BgMidnight)
     ) {
-        // Top Header Bar (< Live TV | Logo | Search | Multi-Screen | Reload)
-        Row(
+        // Header Bar (Responsive: wraps secondary pills cleanly on compact portrait)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DiamondProColors.BgDeepPanel)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .focusable()
-                    .clickable(onClick = onBack)
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
-                Text(screenTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .focusable()
+                        .clickable(onClick = onBack)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
+                    Text(screenTitle, color = Color.White, fontSize = if (isCompact) 16.sp else 18.sp, fontWeight = FontWeight.ExtraBold)
+                }
+
+                if (!isCompact) {
+                    DiamondProLogo(compact = true, showProBadge = true)
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        singleLine = true,
+                        placeholder = {
+                            Text("Rechercher une chaîne...", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(18.dp))
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+
+                HeaderPillBtn(
+                    icon = Icons.Rounded.Movie,
+                    label = if (isCompact) "Films" else "Movies",
+                    tint = Color.White,
+                    onClick = onSwitchToMovies
+                )
+                HeaderPillBtn(
+                    icon = Icons.Rounded.VideoLibrary,
+                    label = if (isCompact) "Séries" else "Series",
+                    tint = Color.White,
+                    onClick = onSwitchToSeries
+                )
+                if (!isCompact) {
+                    HeaderPillBtn(
+                        icon = Icons.Rounded.GridView,
+                        label = "Multi-Écran",
+                        tint = Color(0xFF38BDF8),
+                        onClick = onOpenMultiScreen
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(DiamondProColors.GoldTint)
+                        .border(1.dp, DiamondProColors.GoldPrimary, RoundedCornerShape(10.dp))
+                        .focusable()
+                        .clickable(onClick = onReload)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
+                    if (!isCompact) {
+                        Text("Reload", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
             }
 
-            DiamondProLogo(compact = true, showProBadge = true)
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                singleLine = true,
-                placeholder = {
-                    Text("Rechercher une chaîne...", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
-                },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(18.dp))
-                },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            )
-
-            // Multi-Screen (2–4 Live Channels)
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(DiamondProColors.SurfaceCard)
-                    .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
-                    .focusable()
-                    .clickable(onClick = onOpenMultiScreen)
-                    .padding(horizontal = 11.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Rounded.GridView, contentDescription = "Multi-Screen", tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
-                Text("Multi-Écran", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-
-            // Visible 1-Click Reload / Actualiser Button
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(DiamondProColors.GoldTint)
-                    .border(1.dp, DiamondProColors.GoldPrimary, RoundedCornerShape(10.dp))
-                    .focusable()
-                    .clickable(onClick = onReload)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
-                Text("Reload", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            if (isCompact) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        singleLine = true,
+                        placeholder = { Text("Rechercher une chaîne...", fontSize = 12.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(46.dp)
+                    )
+                    HeaderPillBtn(
+                        icon = Icons.Rounded.GridView,
+                        label = "Multi",
+                        tint = Color(0xFF38BDF8),
+                        onClick = onOpenMultiScreen
+                    )
+                }
             }
         }
 
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DiamondProColors.BorderSubtle))
 
-        // 3 Clean Divided Columns
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            // Column 1: CATEGORIES
-            Column(
-                modifier = Modifier
-                    .weight(0.26f)
-                    .fillMaxHeight()
-                    .background(DiamondProColors.BgMidnight)
-                    .padding(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "CATÉGORIES (${categories.size})",
-                        color = DiamondProColors.TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    )
-                    Icon(Icons.Rounded.Layers, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
-                }
-
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize()) {
-                    items(categories, key = { it.id }) { category ->
-                        val isLocked = parentalEnabled && category.isAdultLocked && category.id !in unlockedCategoryIds
-                        DiamondTvFocusableRow(
-                            isSelected = category.id == selectedCategoryId,
-                            onClick = {
-                                if (isLocked) {
-                                    pendingPinCategory = category
-                                    pinInput = ""
-                                    pinError = false
-                                } else {
-                                    onSelectCategory(category.id)
-                                }
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = category.name,
-                                    color = if (category.id == selectedCategoryId) DiamondProColors.GoldPrimary else Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (category.id == selectedCategoryId) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (isLocked) {
-                                    Icon(
-                                        Icons.Rounded.Lock,
-                                        contentDescription = "Verrouillé",
-                                        tint = DiamondProColors.Crimson,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(DiamondProColors.BorderSubtle))
-
-            // Column 2: CHANNELS
-            Column(
-                modifier = Modifier
-                    .weight(0.35f)
-                    .fillMaxHeight()
-                    .background(DiamondProColors.BgMidnight)
-                    .padding(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "CHAÎNES (${channels.size})",
-                        color = DiamondProColors.TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    )
-                    Text(
-                        text = "1x Lire · 2x Plein écran",
-                        color = DiamondProColors.TextMuted,
-                        fontSize = 10.sp
-                    )
-                }
-
-                if (channels.isEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(38.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text("Aucune chaîne", color = DiamondProColors.TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxSize()) {
-                        items(channels, key = { it.id }) { channel ->
-                            val isCurrent = previewChannel?.id == channel.id
-                            DiamondTvFocusableRow(
-                                isSelected = isCurrent,
-                                onClick = {
-                                    val now = System.currentTimeMillis()
-                                    if (lastClickedChannelId == channel.id && (now - lastClickTimeMs) <= 450L) {
-                                        lastClickedChannelId = null
-                                        onOpenFullscreen(channel)
-                                    } else {
-                                        lastClickedChannelId = channel.id
-                                        lastClickTimeMs = now
-                                        onSelectChannelPlay(channel)
-                                    }
-                                },
-                                onDoubleClick = {
-                                    onSelectChannelPlay(channel)
-                                    onOpenFullscreen(channel)
-                                }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                                ) {
-                                    AsyncImage(
-                                        model = channel.logoUrl,
-                                        contentDescription = channel.name,
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(DiamondProColors.SurfaceElevated)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = channel.name,
-                                            color = if (isCurrent) DiamondProColors.GoldPrimary else Color.White,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        val subtitle = if (isCurrent && !previewEpg?.currentTitle.isNullOrBlank()) {
-                                            listOfNotNull(
-                                                previewEpg?.currentTimeRange?.takeIf { it.isNotBlank() },
-                                                previewEpg?.currentTitle
-                                            ).joinToString(" · ")
-                                        } else {
-                                            channel.currentProgramTitle.ifBlank { "Live · HD / 4K" }
-                                        }
-                                        Text(
-                                            text = subtitle,
-                                            color = DiamondProColors.TextSecondary,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (isCurrent && (previewEpg?.progressFraction ?: 0f) > 0f) {
-                                            Spacer(Modifier.height(3.dp))
-                                            LinearProgressIndicator(
-                                                progress = { previewEpg?.progressFraction ?: 0f },
-                                                color = DiamondProColors.GoldPrimary,
-                                                trackColor = DiamondProColors.BorderSubtle,
-                                                modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(99.dp))
-                                            )
-                                        }
-                                    }
-                                    // Favorite Star Toggle
-                                    IconButton(
-                                        onClick = { onToggleFavorite(channel) },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (channel.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                            contentDescription = "Favori",
-                                            tint = if (channel.isFavorite) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    // Direct Fullscreen Button
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(DiamondProColors.GoldTint)
-                                            .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(8.dp))
-                                            .clickable { onOpenFullscreen(channel) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Fullscreen,
-                                            contentDescription = "Plein écran",
-                                            tint = DiamondProColors.GoldPrimary,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(DiamondProColors.BorderSubtle))
-
-            // Column 3: LIVE INLINE MINI-PLAYER + LOCALIZED EPG GUIDE
-            Column(
-                modifier = Modifier
-                    .weight(0.39f)
-                    .fillMaxHeight()
-                    .background(DiamondProColors.BgMidnight)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (previewChannel == null) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(38.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text("Sélectionnez une chaîne pour lire", color = DiamondProColors.TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                } else {
+        if (isCompact) {
+            // MOBILE PORTRAIT STACKED LAYOUT: Inline Player + EPG -> Category Strip -> Channels List
+            Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                if (previewChannel != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(14.dp))
                             .background(Color.Black)
-                            .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
                     ) {
-                        miniPlayerContent(previewChannel)
+                        Media3InlineMiniPlayer(
+                            streamUrl = previewChannel.streamUrl,
+                            channelName = previewChannel.name,
+                            okHttpClient = okHttpClient,
+                            useSoftwareDecoder = useSoftwareDecoder,
+                            onDoubleClickFullscreen = { onOpenFullscreen(previewChannel) },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    EpgCompactBar(
+                        channel = previewChannel,
+                        epg = previewEpg,
+                        isFavorite = previewChannel.id in favoriteChannelIds || previewChannel.isFavorite,
+                        epgOffsetHours = epgTimeOffsetHours,
+                        onAdjustEpgOffset = onAdjustEpgOffset,
+                        onToggleFavorite = { onToggleFavoriteChannel(previewChannel.id) },
+                        onWatchFullscreen = { onOpenFullscreen(previewChannel) }
+                    )
+                }
+
+                // Horizontal Category Strip + Group/Edit
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.SurfaceCard)
+                                .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
+                                .clickable { isEditCategories = true }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text("⚙ Edit", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    items(visibleCategories, key = { it.id }) { cat ->
+                        val active = cat.id == selectedCategoryId
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
+                                .border(1.dp, if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                                .clickable { handleCategoryTap(cat) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = cat.name,
+                                color = if (active) DiamondProColors.GoldPrimary else Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Channels List
+                ChannelsColumnList(
+                    channels = filteredChannels,
+                    previewChannel = previewChannel,
+                    previewEpg = previewEpg,
+                    favoriteChannelIds = favoriteChannelIds,
+                    lastClickedChannelId = lastClickedChannelId,
+                    lastClickTimeMs = lastClickTimeMs,
+                    onClickStateUpdate = { id, ts ->
+                        lastClickedChannelId = id
+                        lastClickTimeMs = ts
+                    },
+                    onSelectChannelPlay = onStartPreviewChannel,
+                    onToggleFavorite = onToggleFavoriteChannel,
+                    onOpenFullscreen = onOpenFullscreen,
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                )
+            }
+        } else {
+            // TABLET & ANDROID TV / FIRE TV 3-COLUMN LAYOUT
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                // Column 1: CATEGORIES + Group / Edit controls
+                Column(
+                    modifier = Modifier
+                        .weight(0.25f)
+                        .fillMaxHeight()
+                        .background(DiamondProColors.BgMidnight)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.GoldTint)
+                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
+                                .clickable { onSelectCategory("ALL") }
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Layers, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Group", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.SurfaceCard)
+                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                                .clickable { isEditCategories = true }
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Edit", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
 
-                    // EPG Detail Card with Time Range & Live Progress Bar
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(DiamondProColors.SurfaceCard)
-                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize()) {
+                        items(visibleCategories, key = { it.id }) { category ->
+                            val isLocked = parentalEnabled && category.isAdultLocked && category.id !in unlockedCategoryIds
+                            val countLabel = when (category.id) {
+                                "ALL" -> allChannels.size.toString()
+                                "FAV" -> favoriteChannelIds.size.toString()
+                                "RECENT" -> recentChannelIds.size.toString()
+                                else -> (channelCountsByCat[category.id] ?: 0).toString()
+                            }
+                            DiamondTvFocusableRow(
+                                isSelected = category.id == selectedCategoryId,
+                                onClick = { handleCategoryTap(category) }
                             ) {
-                                Text(
-                                    text = previewChannel.name,
-                                    color = Color.White,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (!previewEpg?.currentTimeRange.isNullOrBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        text = previewEpg?.currentTimeRange.orEmpty(),
-                                        color = DiamondProColors.GoldPrimary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
+                                        text = category.name,
+                                        color = if (category.id == selectedCategoryId) DiamondProColors.GoldPrimary else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (category.id == selectedCategoryId) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
                                     )
+                                    if (isLocked) {
+                                        Icon(
+                                            Icons.Rounded.Lock,
+                                            contentDescription = "Verrouillé",
+                                            tint = DiamondProColors.Crimson,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = countLabel,
+                                            color = if (category.id == selectedCategoryId) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
+                        }
+                    }
+                }
 
+                Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(DiamondProColors.BorderSubtle))
+
+                // Column 2: CHANNELS
+                Column(
+                    modifier = Modifier
+                        .weight(0.36f)
+                        .fillMaxHeight()
+                        .background(DiamondProColors.BgMidnight)
+                        .padding(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "CHAÎNES (${filteredChannels.size})",
+                            color = DiamondProColors.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        )
+                        Text(
+                            text = "1x Lire · 2x Plein écran",
+                            color = DiamondProColors.TextMuted,
+                            fontSize = 10.sp
+                        )
+                    }
+
+                    ChannelsColumnList(
+                        channels = filteredChannels,
+                        previewChannel = previewChannel,
+                        previewEpg = previewEpg,
+                        favoriteChannelIds = favoriteChannelIds,
+                        lastClickedChannelId = lastClickedChannelId,
+                        lastClickTimeMs = lastClickTimeMs,
+                        onClickStateUpdate = { id, ts ->
+                            lastClickedChannelId = id
+                            lastClickTimeMs = ts
+                        },
+                        onSelectChannelPlay = onStartPreviewChannel,
+                        onToggleFavorite = onToggleFavoriteChannel,
+                        onOpenFullscreen = onOpenFullscreen,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(DiamondProColors.BorderSubtle))
+
+                // Column 3: LIVE INLINE MINI-PLAYER + LOCALIZED EPG GUIDE + REPLAY DAYS
+                Column(
+                    modifier = Modifier
+                        .weight(0.39f)
+                        .fillMaxHeight()
+                        .background(DiamondProColors.BgMidnight)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (previewChannel == null) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(38.dp))
+                            Spacer(Modifier.height(10.dp))
                             Text(
-                                text = "En cours : ${previewEpg?.currentTitle?.takeIf { it.isNotBlank() } ?: previewChannel.currentProgramTitle.ifBlank { "Flux en direct" }}",
-                                color = DiamondProColors.GoldPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                text = if (isReplayMode) "Aucun programme Replay disponible" else "Sélectionnez une chaîne pour lire",
+                                color = DiamondProColors.TextMuted,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
-
-                            if ((previewEpg?.progressFraction ?: 0f) > 0f) {
-                                LinearProgressIndicator(
-                                    progress = { previewEpg?.progressFraction ?: 0f },
-                                    color = DiamondProColors.GoldPrimary,
-                                    trackColor = DiamondProColors.BgMidnight,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(99.dp))
-                                )
-                            }
-
-                            val nextLine = if (!previewEpg?.nextTitle.isNullOrBlank()) {
-                                "À suivre (${previewEpg?.nextStartTime.orEmpty()}) : ${previewEpg?.nextTitle}"
-                            } else {
-                                "À suivre : ${previewChannel.nextProgramTitle.ifBlank { "Programme suivant" }}"
-                            }
-                            Text(
-                                text = nextLine,
-                                color = DiamondProColors.TextSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black)
+                                .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Media3InlineMiniPlayer(
+                                streamUrl = previewChannel.streamUrl,
+                                channelName = previewChannel.name,
+                                okHttpClient = okHttpClient,
+                                useSoftwareDecoder = useSoftwareDecoder,
+                                onDoubleClickFullscreen = { onOpenFullscreen(previewChannel) },
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
 
-                        Button(
-                            onClick = { onOpenFullscreen(previewChannel) },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
-                            modifier = Modifier.fillMaxWidth()
+                        if (isReplayMode) {
+                            val fmt = remember { DateTimeFormatter.ofPattern("EEE dd", Locale.getDefault()) }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items((0..6).toList()) { offset ->
+                                    val label = when (offset) {
+                                        0 -> "Aujourd'hui"
+                                        1 -> "Hier"
+                                        else -> LocalDate.now().minusDays(offset.toLong()).format(fmt)
+                                    }
+                                    val active = selectedReplayDayOffset == offset
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
+                                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(8.dp))
+                                            .clickable { selectedReplayDayOffset = offset }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (active) Color(0xFF14110B) else Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // EPG Detail Card with Local Timezone + Shift + Watch & Favorite CTAs
+                        val isFav = previewChannel.id in favoriteChannelIds || previewChannel.isFavorite
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(DiamondProColors.SurfaceCard)
+                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Rounded.Fullscreen, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Plein écran (Double-clic)", color = Color(0xFF14110B), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = previewChannel.name,
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "EPG ${if (epgTimeOffsetHours >= 0) "+$epgTimeOffsetHours" else "$epgTimeOffsetHours"}h",
+                                            color = DiamondProColors.TextSecondary,
+                                            fontSize = 10.sp,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(DiamondProColors.BgMidnight)
+                                                .clickable {
+                                                    val nextDelta = if (epgTimeOffsetHours >= 12) -12 else 1
+                                                    onAdjustEpgOffset(nextDelta)
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                        )
+                                        if (!previewEpg?.currentTimeRange.isNullOrBlank()) {
+                                            Text(
+                                                text = previewEpg?.currentTimeRange.orEmpty(),
+                                                color = DiamondProColors.GoldPrimary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = "En cours : ${previewEpg?.currentTitle?.takeIf { it.isNotBlank() } ?: previewChannel.currentProgramTitle.ifBlank { "Flux en direct" }}",
+                                    color = DiamondProColors.GoldPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                if ((previewEpg?.progressFraction ?: 0f) > 0f) {
+                                    LinearProgressIndicator(
+                                        progress = { previewEpg?.progressFraction ?: 0f },
+                                        color = DiamondProColors.GoldPrimary,
+                                        trackColor = DiamondProColors.BgMidnight,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(99.dp))
+                                    )
+                                }
+
+                                val nextLine = if (!previewEpg?.nextTitle.isNullOrBlank()) {
+                                    "À suivre (${previewEpg?.nextStartTime.orEmpty()}) : ${previewEpg?.nextTitle}"
+                                } else {
+                                    "À suivre : ${previewChannel.nextProgramTitle.ifBlank { "Programme suivant (${ZoneId.systemDefault().id})" }}"
+                                }
+                                Text(
+                                    text = nextLine,
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = { onOpenFullscreen(previewChannel) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Watch", color = Color(0xFF14110B), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isFav) Color(0x33FB7185) else DiamondProColors.BgMidnight)
+                                        .border(1.dp, if (isFav) Color(0xFFFB7185) else DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
+                                        .clickable { onToggleFavoriteChannel(previewChannel.id) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = "Favorite",
+                                        tint = if (isFav) Color(0xFFFB7185) else Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -484,56 +742,321 @@ fun LiveTvThreeColumnScreen(
         }
     }
 
-    // Parental PIN Unlock Dialog
+    // Custom 3x4 Keypad Parental PIN Unlock Dialog
     if (pendingPinCategory != null) {
         Dialog(onDismissRequest = { pendingPinCategory = null }) {
             Column(
                 modifier = Modifier
+                    .widthIn(max = 340.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(DiamondProColors.SurfaceCard)
-                    .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(16.dp))
+                    .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(18.dp))
                     .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Contrôle Parental", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Saisissez votre code PIN à 4 chiffres pour ouvrir « ${pendingPinCategory?.name} ».",
+                    "Saisissez le PIN pour « ${pendingPinCategory?.name} »",
                     color = DiamondProColors.TextSecondary,
                     fontSize = 12.sp
                 )
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = {
-                        pinInput = it.filter(Char::isDigit).take(4)
-                        pinError = false
-                    },
-                    label = { Text("Code PIN (4 chiffres)") },
-                    isError = pinError,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+
+                // 4 PIN Dots
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (i in 0 until 4) {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (i < pinInput.length) DiamondProColors.GoldPrimary
+                                    else DiamondProColors.BgMidnight
+                                )
+                                .border(1.dp, DiamondProColors.BorderLight, CircleShape)
+                        )
+                    }
+                }
+
                 if (pinError) {
                     Text("Code PIN incorrect.", color = Color(0xFFFCA5A5), fontSize = 12.sp)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { pendingPinCategory = null }) {
-                        Text("Annuler", color = DiamondProColors.TextSecondary)
-                    }
-                    Button(
-                        onClick = {
-                            val target = pendingPinCategory ?: return@Button
-                            if (pinInput == parentalPin) {
-                                onUnlockCategory(target.id)
-                                onSelectCategory(target.id)
-                                pendingPinCategory = null
-                            } else {
-                                pinError = true
+
+                // 3x4 Keypad
+                val rows = listOf(
+                    listOf("1", "2", "3"),
+                    listOf("4", "5", "6"),
+                    listOf("7", "8", "9"),
+                    listOf("⌫", "0", "✓")
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowKeys ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            rowKeys.forEach { key ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 74.dp, height = 46.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (key == "✓") DiamondProColors.GoldPrimary else DiamondProColors.BgMidnight)
+                                        .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                                        .focusable()
+                                        .clickable {
+                                            pinError = false
+                                            when (key) {
+                                                "⌫" -> if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1)
+                                                "✓" -> {
+                                                    val target = pendingPinCategory
+                                                    if (target != null && pinInput == parentalPin) {
+                                                        onUnlockCategory(target.id)
+                                                        onSelectCategory(target.id)
+                                                        pendingPinCategory = null
+                                                    } else {
+                                                        pinError = true
+                                                        pinInput = ""
+                                                    }
+                                                }
+                                                else -> if (pinInput.length < 4) {
+                                                    pinInput += key
+                                                    if (pinInput.length == 4) {
+                                                        val target = pendingPinCategory
+                                                        if (target != null && pinInput == parentalPin) {
+                                                            onUnlockCategory(target.id)
+                                                            onSelectCategory(target.id)
+                                                            pendingPinCategory = null
+                                                        } else {
+                                                            pinError = true
+                                                            pinInput = ""
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = key,
+                                        color = if (key == "✓") Color(0xFF14110B) else Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
+                        }
+                    }
+                }
+
+                TextButton(onClick = { pendingPinCategory = null }) {
+                    Text("Annuler", color = DiamondProColors.TextSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderPillBtn(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(DiamondProColors.SurfaceCard)
+            .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun EpgCompactBar(
+    channel: ChannelEntity,
+    epg: EpgNowNext?,
+    isFavorite: Boolean,
+    epgOffsetHours: Int,
+    onAdjustEpgOffset: (Int) -> Unit,
+    onToggleFavorite: () -> Unit,
+    onWatchFullscreen: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(DiamondProColors.SurfaceCard)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(channel.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = listOfNotNull(
+                    epg?.currentTimeRange?.takeIf { it.isNotBlank() },
+                    epg?.currentTitle?.takeIf { it.isNotBlank() } ?: channel.currentProgramTitle.ifBlank { "Live" }
+                ).joinToString(" · "),
+                color = DiamondProColors.GoldPrimary,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "${if (epgOffsetHours >= 0) "+$epgOffsetHours" else "$epgOffsetHours"}h",
+                color = DiamondProColors.TextSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(DiamondProColors.BgMidnight)
+                    .clickable { onAdjustEpgOffset(if (epgOffsetHours >= 12) -12 else 1) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = "Favorite",
+                    tint = if (isFavorite) Color(0xFFFB7185) else Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Button(
+                onClick = onWatchFullscreen,
+                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text("Watch", color = Color(0xFF14110B), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelsColumnList(
+    channels: List<ChannelEntity>,
+    previewChannel: ChannelEntity?,
+    previewEpg: EpgNowNext?,
+    favoriteChannelIds: Set<String>,
+    lastClickedChannelId: String?,
+    lastClickTimeMs: Long,
+    onClickStateUpdate: (String?, Long) -> Unit,
+    onSelectChannelPlay: (ChannelEntity) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onOpenFullscreen: (ChannelEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (channels.isEmpty()) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(38.dp))
+            Spacer(Modifier.height(10.dp))
+            Text("Aucune chaîne", color = DiamondProColors.TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = modifier) {
+            items(channels, key = { it.id }) { channel ->
+                val isCurrent = previewChannel?.id == channel.id
+                val isFav = channel.id in favoriteChannelIds || channel.isFavorite
+                DiamondTvFocusableRow(
+                    isSelected = isCurrent,
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        if (lastClickedChannelId == channel.id && (now - lastClickTimeMs) <= 450L) {
+                            onClickStateUpdate(null, 0L)
+                            onOpenFullscreen(channel)
+                        } else {
+                            onClickStateUpdate(channel.id, now)
+                            onSelectChannelPlay(channel)
+                        }
+                    },
+                    onDoubleClick = {
+                        onSelectChannelPlay(channel)
+                        onOpenFullscreen(channel)
+                    }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Text("Déverrouiller", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
+                        AsyncImage(
+                            model = channel.logoUrl,
+                            contentDescription = channel.name,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(DiamondProColors.SurfaceElevated)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = channel.name,
+                                color = if (isCurrent) DiamondProColors.GoldPrimary else Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val subtitle = if (isCurrent && !previewEpg?.currentTitle.isNullOrBlank()) {
+                                listOfNotNull(
+                                    previewEpg?.currentTimeRange?.takeIf { it.isNotBlank() },
+                                    previewEpg?.currentTitle
+                                ).joinToString(" · ")
+                            } else {
+                                channel.currentProgramTitle.ifBlank { "Live · HD / 4K" }
+                            }
+                            Text(
+                                text = subtitle,
+                                color = DiamondProColors.TextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isCurrent && (previewEpg?.progressFraction ?: 0f) > 0f) {
+                                Spacer(Modifier.height(3.dp))
+                                LinearProgressIndicator(
+                                    progress = { previewEpg?.progressFraction ?: 0f },
+                                    color = DiamondProColors.GoldPrimary,
+                                    trackColor = DiamondProColors.BorderSubtle,
+                                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(99.dp))
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { onToggleFavorite(channel.id) },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Favori",
+                                tint = if (isFav) Color(0xFFFB7185) else DiamondProColors.TextMuted,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(DiamondProColors.GoldTint)
+                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(8.dp))
+                                .clickable { onOpenFullscreen(channel) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Fullscreen,
+                                contentDescription = "Plein écran",
+                                tint = DiamondProColors.GoldPrimary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
             }

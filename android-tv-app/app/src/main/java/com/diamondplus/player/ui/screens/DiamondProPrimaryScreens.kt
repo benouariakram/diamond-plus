@@ -1,14 +1,18 @@
 package com.diamondplus.player.ui.screens
 
+import android.app.Activity
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,13 +38,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import com.diamondplus.player.R
 import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.data.local.SavedPlaylistConfig
+import com.diamondplus.player.data.local.WatchProgressEntity
 import com.diamondplus.player.data.remote.DiamondCloudSyncService
-import com.diamondplus.player.data.remote.XtreamServerAccountInfo
-import com.diamondplus.player.data.remote.formatCompactCount
 import com.diamondplus.player.ui.theme.*
+import java.util.Locale
+
+private fun formatCompactCount(count: Int): String {
+    return when {
+        count >= 1000 -> String.format(Locale.US, "%.1fk+", count / 1000.0)
+        else -> count.toString()
+    }
+}
 
 // ============================================================================
 // SCREEN 1: SPLIT-SCREEN SETUP LOADER ("Setting things up")
@@ -53,6 +65,7 @@ fun SettingUpSplitScreen(
     progressPercent: Int,
     currentStepIndex: Int
 ) {
+    val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     val steps = listOf(
         "Verifying Device Access",
         "Authenticating Playlist",
@@ -61,22 +74,20 @@ fun SettingUpSplitScreen(
         "Loading Series"
     )
 
-    Row(modifier = Modifier.fillMaxSize()) {
-        // Left Midnight Panel (43%)
+    @Composable
+    fun MidnightBrandPane(modifier: Modifier) {
         Column(
-            modifier = Modifier
-                .weight(0.43f)
-                .fillMaxHeight()
+            modifier = modifier
                 .background(DiamondProColors.BgMidnight)
-                .padding(horizontal = 28.dp, vertical = 24.dp),
+                .padding(horizontal = if (isCompact) 18.dp else 28.dp, vertical = if (isCompact) 20.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 16.dp else 20.dp, Alignment.CenterVertically)
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                DiamondProLogo(compact = false, showProBadge = true)
+                DiamondProLogo(compact = isCompact, showProBadge = true)
                 Text(
                     text = "Watch anywhere · anytime · any device",
                     color = DiamondProColors.TextSecondary,
@@ -91,20 +102,20 @@ fun SettingUpSplitScreen(
                 activePlaylistName = activePlaylistName ?: "Loading playlist..."
             )
         }
+    }
 
-        // Right Warm Gold Gradient Panel (57%)
+    @Composable
+    fun GoldProgressPane(modifier: Modifier) {
         Column(
-            modifier = Modifier
-                .weight(0.57f)
-                .fillMaxHeight()
+            modifier = modifier
                 .background(DiamondProColors.GoldPanelBrush)
-                .padding(horizontal = 36.dp, vertical = 28.dp),
+                .padding(horizontal = if (isCompact) 18.dp else 36.dp, vertical = if (isCompact) 22.dp else 28.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = "Setting things up",
                 color = Color(0xFF14110B),
-                fontSize = 30.sp,
+                fontSize = if (isCompact) 24.sp else 30.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(Modifier.height(4.dp))
@@ -212,6 +223,23 @@ fun SettingUpSplitScreen(
             }
         }
     }
+
+    if (isCompact) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DiamondProColors.BgMidnight)
+                .verticalScroll(rememberScrollState())
+        ) {
+            MidnightBrandPane(Modifier.fillMaxWidth())
+            GoldProgressPane(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(modifier = Modifier.fillMaxSize()) {
+            MidnightBrandPane(Modifier.weight(0.43f).fillMaxHeight())
+            GoldProgressPane(Modifier.weight(0.57f).fillMaxHeight())
+        }
+    }
 }
 
 @Composable
@@ -281,251 +309,224 @@ fun DeviceAccessCard(
 @Composable
 fun HomeBrowseScreen(
     activePlaylist: SavedPlaylistConfig?,
-    accountInfo: XtreamServerAccountInfo?,
     planDaysLabel: String,
     isLifetime: Boolean,
     channelsCount: Int,
     moviesCount: Int,
     seriesCount: Int,
     downloadsCount: Int,
+    continueWatching: List<WatchProgressEntity>,
     loadStatusMessage: String?,
     onOpenDeviceUpgrade: () -> Unit,
     onReload: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPlaylists: () -> Unit,
-    onOpenReplay: () -> Unit,
+    onOpenMultiScreen: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenReplay: () -> Unit,
     onOpenLiveTv: () -> Unit,
     onOpenMovies: () -> Unit,
-    onOpenSeries: () -> Unit
+    onOpenSeries: () -> Unit,
+    onResumeWatch: (WatchProgressEntity) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DiamondProColors.BgMidnight)
-    ) {
-        // Slim Left Navigation Rail (Matches Reference Screenshot 7 with Downloads)
-        Column(
-            modifier = Modifier
-                .width(106.dp)
-                .fillMaxHeight()
-                .background(DiamondProColors.BgDeepPanel)
-                .border(BorderStroke(1.dp, DiamondProColors.BorderSubtle.copy(alpha = 0.5f)))
-                .padding(horizontal = 10.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            DiamondProLogo(compact = true, showProBadge = false)
+    val context = LocalContext.current
+    val layoutClass = rememberDeviceLayoutClass()
+    val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
+    var showExitDialog by remember { mutableStateOf(false) }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(DiamondProColors.SurfaceCard)
-                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(18.dp))
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                RailNavItem(icon = Icons.Rounded.Tv, label = "Device", onClick = onOpenDeviceUpgrade)
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                RailNavItem(icon = Icons.Rounded.Refresh, label = "Reload", onClick = onReload)
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                RailNavItem(icon = Icons.Rounded.Settings, label = "Settings", onClick = onOpenSettings)
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists)
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay)
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                RailNavItem(
-                    icon = Icons.Rounded.Download,
-                    label = "Downloads",
-                    badgeCount = downloadsCount,
-                    onClick = onOpenDownloads
-                )
-            }
-        }
+    BackHandler {
+        showExitDialog = true
+    }
 
-        // Main Right Content Area
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            // Top Status & Actions Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    @Composable
+    fun ContinueWatchingSection() {
+        if (continueWatching.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "REPRENDRE LA LECTURE",
+                color = DiamondProColors.GoldPrimary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().height(72.dp)
             ) {
-                // Playlist Profile Info
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.clickable(onClick = onOpenPlaylists)
-                ) {
-                    Box(
+                items(continueWatching, key = { it.mediaId }) { item ->
+                    val fraction = if (item.durationMs > 0L) {
+                        (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0.04f, 1f)
+                    } else 0.1f
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
+                            .width(235.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
                             .background(DiamondProColors.SurfaceCard)
-                            .border(1.dp, DiamondProColors.BorderLight, CircleShape),
-                        contentAlignment = Alignment.Center
+                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+                            .diamondFocusable(RoundedCornerShape(12.dp))
+                            .clickable { onResumeWatch(item) }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    }
-
-                    Column {
-                        Text(
-                            text = activePlaylist?.name ?: "Playlist unavailable",
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Box(
+                            modifier = Modifier
+                                .width(42.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(DiamondProColors.BgMidnight),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (activePlaylist != null) DiamondProColors.Emerald else DiamondProColors.Crimson)
-                            )
-                            val playlistStatusText = when {
-                                activePlaylist == null -> "Playlist Needs attention"
-                                accountInfo != null && accountInfo.expiresDisplay.isNotBlank() && accountInfo.expiresDisplay != "Unlimited" ->
-                                    "Playlist ${accountInfo.expiresDisplay} left"
-                                else -> "Active · ${formatCompactCount(channelsCount)} ch"
+                            if (item.posterUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = item.posterUrl,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.GoldPrimary)
                             }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                text = playlistStatusText,
+                                text = item.title,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.subtitle.ifBlank { "Reprendre à ${(item.positionMs / 60000L)} min" },
                                 color = DiamondProColors.TextSecondary,
-                                fontSize = 11.sp
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Box(
                                 modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
                                     .clip(RoundedCornerShape(99.dp))
-                                    .background(if (isLifetime) DiamondProColors.EmeraldTint else DiamondProColors.CrimsonTint)
-                                    .border(
-                                        1.dp,
-                                        if (isLifetime) DiamondProColors.EmeraldBorder else DiamondProColors.CrimsonBorder,
-                                        RoundedCornerShape(99.dp)
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .background(DiamondProColors.BgMidnight)
                             ) {
-                                Text(
-                                    text = if (isLifetime) "Lifetime Active" else "App $planDaysLabel",
-                                    color = if (isLifetime) DiamondProColors.Emerald else Color(0xFFFCA5A5),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(fraction)
+                                        .background(DiamondProColors.GoldPrimary)
                                 )
                             }
                         }
                     }
                 }
+            }
+        }
+    }
 
-                // Right Quick Action Pills
+    if (isCompact) {
+        // MOBILE PORTRAIT HOME LAYOUT
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DiamondProColors.BgMidnight)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (activePlaylist == null) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(DiamondProColors.CrimsonTint)
-                                .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(99.dp))
-                                .clickable(onClick = onOpenPlaylists)
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(14.dp))
-                            Text("Attention", color = Color(0xFFFCA5A5), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    DiamondProLogo(compact = true, showProBadge = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!isLifetime) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(DiamondProColors.CrimsonDark)
+                                    .clickable(onClick = onOpenDeviceUpgrade)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text("Upgrade", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
-                    }
-
-                    // HIDE "Upgrade Plan" when client has ACTIVE_LIFETIME; show premium Lifetime badge instead
-                    if (isLifetime) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(DiamondProColors.GoldTint)
-                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(99.dp))
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(14.dp))
-                            Text("Lifetime PRO", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    } else {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(DiamondProColors.CrimsonDark)
-                                .focusable()
-                                .clickable(onClick = onOpenDeviceUpgrade)
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.GoldTint)
+                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
+                                .clickable(onClick = onReload),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text("Upgrade Plan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
                         }
                     }
+                }
 
-                    val connText = if (accountInfo != null) {
-                        "${accountInfo.activeConnections}/${accountInfo.maxConnections}"
-                    } else if (activePlaylist != null) {
-                        "1/1"
-                    } else {
-                        "0/1"
+                // Active Playlist Summary Card
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(DiamondProColors.SurfaceCard)
+                        .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenPlaylists)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(DiamondProColors.BgMidnight)
+                                .border(1.dp, DiamondProColors.BorderLight, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        Column {
+                            Text(
+                                text = activePlaylist?.name ?: "Aucune playlist",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (activePlaylist != null) {
+                                    "${formatCompactCount(channelsCount)} ch · ${formatCompactCount(moviesCount)} films · ${formatCompactCount(seriesCount)} séries"
+                                } else {
+                                    "Touchez pour ajouter une playlist"
+                                },
+                                color = DiamondProColors.TextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(DiamondProColors.SurfaceCard)
-                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
-                            .padding(horizontal = 11.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(13.dp))
-                        Text(connText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(DiamondProColors.SurfaceCard)
-                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
-                            .clickable(onClick = onOpenPlaylists)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Rounded.HelpOutline, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(14.dp))
-                        Text("Need Help?", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    if (!isLifetime) {
+                        Text(planDaysLabel, color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-            }
 
-            Spacer(Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "BROWSE",
-                    color = DiamondProColors.TextMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.8.sp
-                )
                 if (!loadStatusMessage.isNullOrBlank()) {
                     Text(
                         text = loadStatusMessage,
@@ -536,38 +537,406 @@ fun HomeBrowseScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                // Stacked Hero Cards for Portrait Phone
+                BrowseHeroArtworkCard(
+                    title = "Live TV",
+                    subtitle = if (channelsCount > 0) "${formatCompactCount(channelsCount)} chaînes" else "Chaînes en direct",
+                    drawableResId = R.drawable.card_live_tv,
+                    onClick = onOpenLiveTv,
+                    modifier = Modifier.fillMaxWidth().height(138.dp)
+                )
+                BrowseHeroArtworkCard(
+                    title = "Films (VOD)",
+                    subtitle = if (moviesCount > 0) "${formatCompactCount(moviesCount)} films" else "Nouveautés & Hits",
+                    drawableResId = R.drawable.card_movies,
+                    onClick = onOpenMovies,
+                    modifier = Modifier.fillMaxWidth().height(138.dp)
+                )
+                BrowseHeroArtworkCard(
+                    title = "Séries",
+                    subtitle = if (seriesCount > 0) "${formatCompactCount(seriesCount)} séries" else "Saisons & Épisodes",
+                    drawableResId = R.drawable.card_series,
+                    onClick = onOpenSeries,
+                    modifier = Modifier.fillMaxWidth().height(138.dp)
+                )
+
+                ContinueWatchingSection()
             }
 
-            Spacer(Modifier.height(10.dp))
-
-            // 3 Cinematic Tall Browse Cards with compact counts ("44.3k+ channels", "184.2k+ titles", "49.7k+ shows")
+            // Bottom Navigation Bar for Portrait Mobile
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    .background(DiamondProColors.BgDeepPanel)
+                    .border(BorderStroke(1.dp, DiamondProColors.BorderSubtle))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                BrowseHeroArtworkCard(
-                    title = "Live TV",
-                    subtitle = if (channelsCount > 0) "${formatCompactCount(channelsCount)} channels" else "Live channels",
-                    drawableResId = R.drawable.card_live_tv,
-                    onClick = onOpenLiveTv,
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
-                BrowseHeroArtworkCard(
-                    title = "Movies",
-                    subtitle = if (moviesCount > 0) "${formatCompactCount(moviesCount)} titles" else "Latest & hits",
-                    drawableResId = R.drawable.card_movies,
-                    onClick = onOpenMovies,
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
-                BrowseHeroArtworkCard(
-                    title = "Series",
-                    subtitle = if (seriesCount > 0) "${formatCompactCount(seriesCount)} shows" else "Binge-worthy",
-                    drawableResId = R.drawable.card_series,
-                    onClick = onOpenSeries,
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
+                if (!isLifetime) {
+                    RailNavItem(icon = Icons.Rounded.Tv, label = "Activer", onClick = onOpenDeviceUpgrade, modifier = Modifier.width(70.dp))
+                }
+                RailNavItem(icon = Icons.Rounded.GridView, label = "Multi", onClick = onOpenMultiScreen, modifier = Modifier.width(66.dp))
+                RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = "Téléch.", badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(66.dp))
+                RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists, modifier = Modifier.width(66.dp))
+                RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay, modifier = Modifier.width(66.dp))
+                RailNavItem(icon = Icons.Rounded.Settings, label = "Réglages", onClick = onOpenSettings, modifier = Modifier.width(68.dp))
+            }
+        }
+    } else {
+        // TABLET / iPAD / ANDROID TV / FIRE TV LAYOUT
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DiamondProColors.BgMidnight)
+        ) {
+            // Slim Left Navigation Rail
+            Column(
+                modifier = Modifier
+                    .width(108.dp)
+                    .fillMaxHeight()
+                    .background(DiamondProColors.BgDeepPanel)
+                    .border(BorderStroke(1.dp, DiamondProColors.BorderSubtle.copy(alpha = 0.5f)))
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DiamondProLogo(compact = true, showProBadge = false)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(DiamondProColors.SurfaceCard)
+                        .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(18.dp))
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (!isLifetime) {
+                        RailNavItem(icon = Icons.Rounded.Tv, label = "Activer", onClick = onOpenDeviceUpgrade)
+                        HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    }
+                    RailNavItem(icon = Icons.Rounded.Refresh, label = "Actualiser", onClick = onReload)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    RailNavItem(icon = Icons.Rounded.GridView, label = "Multi-Écran", onClick = onOpenMultiScreen)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    RailNavItem(
+                        icon = Icons.Rounded.DownloadForOffline,
+                        label = "Téléch.",
+                        badgeCount = downloadsCount,
+                        onClick = onOpenDownloads
+                    )
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    RailNavItem(icon = Icons.Rounded.Settings, label = "Paramètres", onClick = onOpenSettings)
+                }
+            }
+
+            // Main Right Content Area
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                // Top Status & Actions Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Playlist Profile Info
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clickable(onClick = onOpenPlaylists)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(DiamondProColors.SurfaceCard)
+                                .border(1.dp, DiamondProColors.BorderLight, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+
+                        Column {
+                            Text(
+                                text = activePlaylist?.name ?: "Aucune playlist",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (activePlaylist != null) DiamondProColors.Emerald else DiamondProColors.Crimson)
+                                )
+                                Text(
+                                    text = if (activePlaylist != null) {
+                                        "Active · ${formatCompactCount(channelsCount)} ch · ${formatCompactCount(moviesCount)} films · ${formatCompactCount(seriesCount)} séries"
+                                    } else {
+                                        "Ajoutez une playlist M3U / Xtream"
+                                    },
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!isLifetime) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(DiamondProColors.CrimsonTint)
+                                            .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(99.dp))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "App $planDaysLabel",
+                                            color = Color(0xFFFCA5A5),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Right Quick Action Pills
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(DiamondProColors.GoldTint)
+                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(99.dp))
+                                .diamondFocusable(RoundedCornerShape(99.dp))
+                                .clickable(onClick = onReload)
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(15.dp))
+                            Text("Actualiser", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        if (activePlaylist == null) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(DiamondProColors.CrimsonTint)
+                                    .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(99.dp))
+                                    .clickable(onClick = onOpenPlaylists)
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(14.dp))
+                                Text("Attention", color = Color(0xFFFCA5A5), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        if (!isLifetime) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(DiamondProColors.CrimsonDark)
+                                    .diamondFocusable(RoundedCornerShape(99.dp))
+                                    .clickable(onClick = onOpenDeviceUpgrade)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text("Upgrade Plan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(DiamondProColors.SurfaceCard)
+                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
+                                .diamondFocusable(RoundedCornerShape(99.dp))
+                                .clickable(onClick = onOpenDownloads)
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(14.dp))
+                            Text("Téléch. ($downloadsCount)", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "EXPLORER",
+                        color = DiamondProColors.TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.8.sp
+                    )
+                    if (!loadStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = loadStatusMessage,
+                            color = if (loadStatusMessage.startsWith("Erreur")) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // 3 Cinematic Tall Browse Cards with compact counts
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    BrowseHeroArtworkCard(
+                        title = "Live TV",
+                        subtitle = if (channelsCount > 0) "${formatCompactCount(channelsCount)} chaînes" else "Chaînes en direct",
+                        drawableResId = R.drawable.card_live_tv,
+                        onClick = onOpenLiveTv,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    BrowseHeroArtworkCard(
+                        title = "Films (VOD)",
+                        subtitle = if (moviesCount > 0) "${formatCompactCount(moviesCount)} films" else "Nouveautés & Hits",
+                        drawableResId = R.drawable.card_movies,
+                        onClick = onOpenMovies,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    BrowseHeroArtworkCard(
+                        title = "Séries",
+                        subtitle = if (seriesCount > 0) "${formatCompactCount(seriesCount)} séries" else "Saisons & Épisodes",
+                        drawableResId = R.drawable.card_series,
+                        onClick = onOpenSeries,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+
+                ContinueWatchingSection()
+            }
+        }
+    }
+
+    // Exit Application Modal Dialog matching Reference Screenshot #2
+    if (showExitDialog) {
+        Dialog(onDismissRequest = { showExitDialog = false }) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 380.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(DiamondProColors.SurfaceCard)
+                    .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(18.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1A1210))
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.GoldTint)
+                            .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            tint = DiamondProColors.GoldPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = "Exit Application",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                HorizontalDivider(color = DiamondProColors.BorderSubtle)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    Text(
+                        text = "Are you sure you want to quit?",
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 14.sp
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.BgMidnight)
+                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
+                                .diamondFocusable(RoundedCornerShape(10.dp))
+                                .clickable { showExitDialog = false }
+                                .padding(horizontal = 20.dp, vertical = 10.dp)
+                        ) {
+                            Text("Cancel", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.Crimson)
+                                .border(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .diamondFocusable(RoundedCornerShape(10.dp), focusedBorderColor = Color.White)
+                                .clickable {
+                                    showExitDialog = false
+                                    (context as? Activity)?.finish()
+                                }
+                                .padding(horizontal = 20.dp, vertical = 10.dp)
+                        ) {
+                            Text("Confirm", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
             }
         }
     }
@@ -578,11 +947,12 @@ private fun RailNavItem(
     icon: ImageVector,
     label: String,
     badgeCount: Int = 0,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(if (focused) DiamondProColors.GoldTint else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
@@ -730,20 +1100,20 @@ fun PlaylistsQrSplitScreen(
     onReloadPlaylists: () -> Unit,
     onClose: () -> Unit
 ) {
+    BackHandler { onClose() }
     val context = LocalContext.current
+    val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     val portalUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=portal"
     var showAddDialog by remember { mutableStateOf(false) }
 
-    Row(modifier = Modifier.fillMaxSize()) {
-        // Left Warm Gold QR Panel (43%)
+    @Composable
+    fun GoldQrPane(modifier: Modifier) {
         Column(
-            modifier = Modifier
-                .weight(0.43f)
-                .fillMaxHeight()
+            modifier = modifier
                 .background(DiamondProColors.GoldPanelBrush)
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = if (isCompact) 18.dp else 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.SpaceBetween)
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -806,15 +1176,15 @@ fun PlaylistsQrSplitScreen(
                 )
             }
         }
+    }
 
-        // Right Dark Panel (57%)
+    @Composable
+    fun DarkGetStartedPane(modifier: Modifier) {
         Column(
-            modifier = Modifier
-                .weight(0.57f)
-                .fillMaxHeight()
+            modifier = modifier
                 .background(DiamondProColors.BgMidnight)
-                .padding(horizontal = 28.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = if (isCompact) 16.dp else 28.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.SpaceBetween)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -940,6 +1310,23 @@ fun PlaylistsQrSplitScreen(
         }
     }
 
+    if (isCompact) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DiamondProColors.BgMidnight)
+                .verticalScroll(rememberScrollState())
+        ) {
+            DarkGetStartedPane(Modifier.fillMaxWidth())
+            GoldQrPane(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(modifier = Modifier.fillMaxSize()) {
+            GoldQrPane(Modifier.weight(0.43f).fillMaxHeight())
+            DarkGetStartedPane(Modifier.weight(0.57f).fillMaxHeight())
+        }
+    }
+
     if (showAddDialog) {
         AddPlaylistDialog(
             onDismiss = { showAddDialog = false },
@@ -960,6 +1347,7 @@ private fun AddPlaylistDialog(
     var type by remember { mutableStateOf("m3u") }
     var name by remember { mutableStateOf("") }
     var m3uUrl by remember { mutableStateOf("") }
+    var epgUrl by remember { mutableStateOf("") }
     var serverUrl by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -1026,6 +1414,13 @@ private fun AddPlaylistDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = epgUrl,
+                    onValueChange = { epgUrl = it },
+                    label = { Text("URL EPG XMLTV (optionnelle)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             } else {
                 OutlinedTextField(
                     value = serverUrl,
@@ -1059,6 +1454,7 @@ private fun AddPlaylistDialog(
                     onClick = {
                         val safeName = name.trim().ifBlank { if (type == "m3u") "Ma Playlist M3U" else "Xtream Server" }
                         val normalizedM3u = withHttpScheme(m3uUrl)
+                        val normalizedEpg = withHttpScheme(epgUrl)
                         val normalizedServer = withHttpScheme(serverUrl)
                         val valid = if (type == "m3u") {
                             normalizedM3u.isNotBlank() && normalizedM3u.contains(".")
@@ -1072,6 +1468,7 @@ private fun AddPlaylistDialog(
                                     name = safeName,
                                     type = type,
                                     m3uUrl = normalizedM3u,
+                                    epgUrl = normalizedEpg,
                                     serverUrl = normalizedServer,
                                     username = username.trim(),
                                     password = password.trim(),
@@ -1104,40 +1501,17 @@ fun UpgradeActivateScreen(
     onCheckAgain: () -> Unit,
     onClose: () -> Unit
 ) {
+    BackHandler { onClose() }
     val context = LocalContext.current
+    val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     var selectedPlan by remember { mutableStateOf("lifetime") }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DiamondProColors.BgMidnight)
-            .padding(horizontal = 28.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        // Header Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    @Composable
+    fun LeftHeroPane(modifier: Modifier) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            DiamondProLogo(compact = true, showProBadge = true)
-            CloseCircleButton(onClick = onClose)
-        }
-
-        // 2-Column Main Upgrade Body
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Left Hero & Device Info
-            Column(
-                modifier = Modifier.weight(0.46f),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(99.dp))
@@ -1200,17 +1574,18 @@ fun UpgradeActivateScreen(
                     Text("Already activated? Check again", color = DiamondProColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
+    }
 
-            // Right Activate Plan Card
-            Column(
-                modifier = Modifier
-                    .weight(0.54f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(DiamondProColors.SurfaceCard)
-                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(20.dp))
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+    @Composable
+    fun RightActivateCard(modifier: Modifier) {
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(DiamondProColors.SurfaceCard)
+                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(20.dp))
+                .padding(if (isCompact) 16.dp else 22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Activate Diamond+", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Per-device access. Not a subscription.", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
@@ -1266,8 +1641,47 @@ fun UpgradeActivateScreen(
                 }
             }
         }
+    }
 
-        // Legal Disclaimer Footer
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DiamondProColors.BgMidnight)
+            .padding(horizontal = if (isCompact) 16.dp else 28.dp, vertical = 16.dp)
+            .then(if (isCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.SpaceBetween)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DiamondProLogo(compact = true, showProBadge = true)
+            CloseCircleButton(onClick = onClose)
+        }
+
+        if (isCompact) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                LeftHeroPane(Modifier.fillMaxWidth())
+                RightActivateCard(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LeftHeroPane(Modifier.weight(0.46f))
+                RightActivateCard(Modifier.weight(0.54f))
+            }
+        }
+
         Text(
             text = "Diamond+ does not sell playlists. Activation only unlocks the player app on this device.",
             color = DiamondProColors.TextMuted,

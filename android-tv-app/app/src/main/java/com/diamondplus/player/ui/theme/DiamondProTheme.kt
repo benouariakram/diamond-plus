@@ -1,9 +1,11 @@
 package com.diamondplus.player.ui.theme
 
+import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
@@ -21,21 +23,73 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+
+enum class DeviceLayoutClass {
+    COMPACT_PORTRAIT, // Phones in portrait (< 600dp)
+    TABLET_MEDIUM,    // Tablets / iPad / landscape phones (600dp..899dp)
+    TV_EXPANDED       // Android TV, Fire TV, Firestick, large tablets landscape (>= 900dp)
+}
+
+@Composable
+fun rememberDeviceLayoutClass(): DeviceLayoutClass {
+    val config = LocalConfiguration.current
+    val context = LocalContext.current
+    val isTv = remember(context) { isTvDevice(context) }
+    if (isTv) return DeviceLayoutClass.TV_EXPANDED
+    return when {
+        config.screenWidthDp < 600 -> DeviceLayoutClass.COMPACT_PORTRAIT
+        config.screenWidthDp < 900 -> DeviceLayoutClass.TABLET_MEDIUM
+        else -> DeviceLayoutClass.TV_EXPANDED
+    }
+}
+
+fun isTvDevice(context: Context): Boolean {
+    val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    return uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+}
+
+fun Modifier.diamondFocusable(
+    shape: Shape = RoundedCornerShape(12.dp),
+    focusedScale: Float = 1.03f,
+    focusedBorderColor: Color = DiamondProColors.GoldPrimary
+): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    this
+        .scale(if (focused) focusedScale else 1f)
+        .onFocusChanged { focused = it.isFocused }
+        .focusable()
+        .then(
+            if (focused) {
+                Modifier.border(2.dp, focusedBorderColor, shape)
+            } else {
+                Modifier
+            }
+        )
+}
 
 object DiamondProColors {
     val BgMidnight = Color(0xFF070912)
@@ -145,7 +199,7 @@ fun CloseCircleButton(
             .clip(CircleShape)
             .background(DiamondProColors.SurfaceElevated)
             .border(1.dp, DiamondProColors.BorderLight, CircleShape)
-            .focusable()
+            .diamondFocusable(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -208,7 +262,7 @@ fun copyToClipboard(context: Context, label: String, text: String) {
     Toast.makeText(context, "$label copié", Toast.LENGTH_SHORT).show()
 }
 
-fun openWebPortal(context: Context, url: String = "https://diamondplus.ai.studio") {
+fun openWebPortal(context: Context, url: String = "https://ais-pre-xi6shmbeg6daphk7weybre-644785504436.europe-west3.run.app") {
     runCatching {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

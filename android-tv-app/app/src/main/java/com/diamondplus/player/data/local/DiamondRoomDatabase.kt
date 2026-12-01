@@ -98,12 +98,18 @@ interface DiamondMediaDao {
     @Query("SELECT * FROM categories WHERE type = :type")
     suspend fun getCategories(type: String): List<CategoryEntity>
 
+    @Query("SELECT * FROM categories")
+    suspend fun getAllCategories(): List<CategoryEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCategories(categories: List<CategoryEntity>)
 
     // Live Channels
     @Query("SELECT COUNT(*) FROM channels")
     fun observeChannelsCount(): Flow<Int>
+
+    @Query("SELECT * FROM channels")
+    suspend fun getAllChannels(): List<ChannelEntity>
 
     @Query(
         """
@@ -133,6 +139,9 @@ interface DiamondMediaDao {
     // VOD (Movies & Series)
     @Query("SELECT COUNT(*) FROM vod_items WHERE mediaType = :mediaType")
     fun observeVodCount(mediaType: String): Flow<Int>
+
+    @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType")
+    suspend fun getAllVodByType(mediaType: String): List<VodEntity>
 
     @Query(
         """
