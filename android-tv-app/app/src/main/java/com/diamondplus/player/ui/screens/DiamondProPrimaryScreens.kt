@@ -1,6 +1,7 @@
 package com.diamondplus.player.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,11 +36,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import com.diamondplus.player.R
 import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.data.local.SavedPlaylistConfig
+import com.diamondplus.player.data.local.WatchProgressEntity
 import com.diamondplus.player.data.remote.DiamondCloudSyncService
 import com.diamondplus.player.ui.theme.*
+import java.util.Locale
+
+private fun formatCompactCount(count: Int): String {
+    return when {
+        count >= 1000 -> String.format(Locale.US, "%.1fk+", count / 1000.0)
+        else -> count.toString()
+    }
+}
 
 // ============================================================================
 // SCREEN 1: SPLIT-SCREEN SETUP LOADER ("Setting things up")
@@ -280,18 +292,24 @@ fun DeviceAccessCard(
 fun HomeBrowseScreen(
     activePlaylist: SavedPlaylistConfig?,
     planDaysLabel: String,
+    isLifetime: Boolean,
     channelsCount: Int,
     moviesCount: Int,
     seriesCount: Int,
+    downloadsCount: Int,
+    continueWatching: List<WatchProgressEntity>,
     loadStatusMessage: String?,
     onOpenDeviceUpgrade: () -> Unit,
     onReload: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPlaylists: () -> Unit,
+    onOpenMultiScreen: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenReplay: () -> Unit,
     onOpenLiveTv: () -> Unit,
     onOpenMovies: () -> Unit,
-    onOpenSeries: () -> Unit
+    onOpenSeries: () -> Unit,
+    onResumeWatch: (WatchProgressEntity) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -301,13 +319,13 @@ fun HomeBrowseScreen(
         // Slim Left Navigation Rail
         Column(
             modifier = Modifier
-                .width(106.dp)
+                .width(108.dp)
                 .fillMaxHeight()
                 .background(DiamondProColors.BgDeepPanel)
                 .border(BorderStroke(1.dp, DiamondProColors.BorderSubtle.copy(alpha = 0.5f)))
-                .padding(horizontal = 10.dp, vertical = 14.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             DiamondProLogo(compact = true, showProBadge = false)
 
@@ -321,15 +339,26 @@ fun HomeBrowseScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                RailNavItem(icon = Icons.Rounded.Tv, label = "Device", onClick = onOpenDeviceUpgrade)
+                if (!isLifetime) {
+                    RailNavItem(icon = Icons.Rounded.Tv, label = "Activer", onClick = onOpenDeviceUpgrade)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                }
+                RailNavItem(icon = Icons.Rounded.Refresh, label = "Actualiser", onClick = onReload)
                 HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                RailNavItem(icon = Icons.Rounded.Refresh, label = "Reload", onClick = onReload)
+                RailNavItem(icon = Icons.Rounded.GridView, label = "Multi-Écran", onClick = onOpenMultiScreen)
                 HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                RailNavItem(icon = Icons.Rounded.Settings, label = "Settings", onClick = onOpenSettings)
+                RailNavItem(
+                    icon = Icons.Rounded.DownloadForOffline,
+                    label = "Téléch.",
+                    badgeCount = downloadsCount,
+                    onClick = onOpenDownloads
+                )
                 HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                 RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists)
                 HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                 RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay)
+                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                RailNavItem(icon = Icons.Rounded.Settings, label = "Paramètres", onClick = onOpenSettings)
             }
         }
 
@@ -365,7 +394,7 @@ fun HomeBrowseScreen(
 
                     Column {
                         Text(
-                            text = activePlaylist?.name ?: "Playlist unavailable",
+                            text = activePlaylist?.name ?: "Aucune playlist",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -383,17 +412,30 @@ fun HomeBrowseScreen(
                                     .background(if (activePlaylist != null) DiamondProColors.Emerald else DiamondProColors.Crimson)
                             )
                             Text(
-                                text = if (activePlaylist != null) "Active · $channelsCount ch" else "Playlist Needs attention",
+                                text = if (activePlaylist != null) {
+                                    "Active · ${formatCompactCount(channelsCount)} ch · ${formatCompactCount(moviesCount)} films · ${formatCompactCount(seriesCount)} séries"
+                                } else {
+                                    "Ajoutez une playlist M3U / Xtream"
+                                },
                                 color = DiamondProColors.TextSecondary,
                                 fontSize = 11.sp
                             )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(DiamondProColors.CrimsonTint)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text("App $planDaysLabel", color = Color(0xFFFCA5A5), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            // Strictly hide trial/upgrade badge when user has Lifetime License
+                            if (!isLifetime) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(DiamondProColors.CrimsonTint)
+                                        .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(99.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "App $planDaysLabel",
+                                        color = Color(0xFFFCA5A5),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }
@@ -404,6 +446,22 @@ fun HomeBrowseScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Visible 1-click Reload button directly on Home
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(DiamondProColors.GoldTint)
+                            .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(99.dp))
+                            .focusable()
+                            .clickable(onClick = onReload)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(15.dp))
+                        Text("Actualiser", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+
                     if (activePlaylist == null) {
                         Row(
                             modifier = Modifier
@@ -420,25 +478,18 @@ fun HomeBrowseScreen(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(DiamondProColors.CrimsonDark)
-                            .focusable()
-                            .clickable(onClick = onOpenDeviceUpgrade)
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Text("Upgrade Plan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(DiamondProColors.SurfaceCard)
-                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
-                            .padding(horizontal = 11.dp, vertical = 7.dp)
-                    ) {
-                        Text(if (activePlaylist != null) "1/1" else "0/1", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    // Strictly hide Upgrade Plan button when client has ACTIVE_LIFETIME
+                    if (!isLifetime) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(DiamondProColors.CrimsonDark)
+                                .focusable()
+                                .clickable(onClick = onOpenDeviceUpgrade)
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text("Upgrade Plan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
 
                     Row(
@@ -446,13 +497,13 @@ fun HomeBrowseScreen(
                             .clip(RoundedCornerShape(99.dp))
                             .background(DiamondProColors.SurfaceCard)
                             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
-                            .clickable(onClick = onOpenPlaylists)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .clickable(onClick = onOpenDownloads)
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(Icons.Rounded.HelpOutline, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(14.dp))
-                        Text("Need Help?", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(14.dp))
+                        Text("Téléch. ($downloadsCount)", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -465,7 +516,7 @@ fun HomeBrowseScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "BROWSE",
+                    text = "EXPLORER",
                     color = DiamondProColors.TextMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -485,7 +536,7 @@ fun HomeBrowseScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // 3 Cinematic Tall Browse Cards
+            // 3 Cinematic Tall Browse Cards with compact counts
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -494,25 +545,115 @@ fun HomeBrowseScreen(
             ) {
                 BrowseHeroArtworkCard(
                     title = "Live TV",
-                    subtitle = if (channelsCount > 0) "$channelsCount live channels" else "Live channels",
+                    subtitle = if (channelsCount > 0) "${formatCompactCount(channelsCount)} chaînes" else "Chaînes en direct",
                     drawableResId = R.drawable.card_live_tv,
                     onClick = onOpenLiveTv,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 BrowseHeroArtworkCard(
-                    title = "Movies",
-                    subtitle = if (moviesCount > 0) "$moviesCount movies" else "Latest & hits",
+                    title = "Films (VOD)",
+                    subtitle = if (moviesCount > 0) "${formatCompactCount(moviesCount)} films" else "Nouveautés & Hits",
                     drawableResId = R.drawable.card_movies,
                     onClick = onOpenMovies,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 BrowseHeroArtworkCard(
-                    title = "Series",
-                    subtitle = if (seriesCount > 0) "$seriesCount series" else "Binge-worthy",
+                    title = "Séries",
+                    subtitle = if (seriesCount > 0) "${formatCompactCount(seriesCount)} séries" else "Saisons & Épisodes",
                     drawableResId = R.drawable.card_series,
                     onClick = onOpenSeries,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
+            }
+
+            // Continue Watching Strip (auto-appears when user has saved VOD/Episode positions)
+            if (continueWatching.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "REPRENDRE LA LECTURE",
+                    color = DiamondProColors.GoldPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(72.dp)
+                ) {
+                    items(continueWatching, key = { it.mediaId }) { item ->
+                        val fraction = if (item.durationMs > 0L) {
+                            (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0.04f, 1f)
+                        } else 0.1f
+                        Row(
+                            modifier = Modifier
+                                .width(235.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(DiamondProColors.SurfaceCard)
+                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                .focusable()
+                                .clickable { onResumeWatch(item) }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(42.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(DiamondProColors.BgMidnight),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (item.posterUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = item.posterUrl,
+                                        contentDescription = item.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.GoldPrimary)
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = item.subtitle.ifBlank { "Reprendre à ${(item.positionMs / 60000L)} min" },
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(DiamondProColors.BgMidnight)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(fraction)
+                                            .background(DiamondProColors.GoldPrimary)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -522,6 +663,7 @@ fun HomeBrowseScreen(
 private fun RailNavItem(
     icon: ImageVector,
     label: String,
+    badgeCount: Int = 0,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -532,20 +674,39 @@ private fun RailNavItem(
             .onFocusChanged { focused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(vertical = 11.dp, horizontal = 6.dp),
+            .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (focused) DiamondProColors.GoldPrimary else Color.White,
-            modifier = Modifier.size(19.dp)
-        )
+        Box(contentAlignment = Alignment.TopEnd) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (focused) DiamondProColors.GoldPrimary else Color.White,
+                modifier = Modifier.size(19.dp)
+            )
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = 8.dp, y = (-4).dp)
+                        .clip(CircleShape)
+                        .background(DiamondProColors.GoldPrimary)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (badgeCount > 99) "99+" else "$badgeCount",
+                        color = Color(0xFF14110B),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
         Text(
             text = label,
             color = if (focused) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1
         )
@@ -655,6 +816,7 @@ fun PlaylistsQrSplitScreen(
     onReloadPlaylists: () -> Unit,
     onClose: () -> Unit
 ) {
+    BackHandler { onClose() }
     val context = LocalContext.current
     val portalUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=portal"
     var showAddDialog by remember { mutableStateOf(false) }
@@ -885,6 +1047,7 @@ private fun AddPlaylistDialog(
     var type by remember { mutableStateOf("m3u") }
     var name by remember { mutableStateOf("") }
     var m3uUrl by remember { mutableStateOf("") }
+    var epgUrl by remember { mutableStateOf("") }
     var serverUrl by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -951,6 +1114,13 @@ private fun AddPlaylistDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = epgUrl,
+                    onValueChange = { epgUrl = it },
+                    label = { Text("URL EPG XMLTV (optionnelle)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             } else {
                 OutlinedTextField(
                     value = serverUrl,
@@ -984,6 +1154,7 @@ private fun AddPlaylistDialog(
                     onClick = {
                         val safeName = name.trim().ifBlank { if (type == "m3u") "Ma Playlist M3U" else "Xtream Server" }
                         val normalizedM3u = withHttpScheme(m3uUrl)
+                        val normalizedEpg = withHttpScheme(epgUrl)
                         val normalizedServer = withHttpScheme(serverUrl)
                         val valid = if (type == "m3u") {
                             normalizedM3u.isNotBlank() && normalizedM3u.contains(".")
@@ -997,6 +1168,7 @@ private fun AddPlaylistDialog(
                                     name = safeName,
                                     type = type,
                                     m3uUrl = normalizedM3u,
+                                    epgUrl = normalizedEpg,
                                     serverUrl = normalizedServer,
                                     username = username.trim(),
                                     password = password.trim(),
@@ -1029,6 +1201,7 @@ fun UpgradeActivateScreen(
     onCheckAgain: () -> Unit,
     onClose: () -> Unit
 ) {
+    BackHandler { onClose() }
     val context = LocalContext.current
     var selectedPlan by remember { mutableStateOf("lifetime") }
 

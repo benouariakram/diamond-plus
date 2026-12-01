@@ -7,11 +7,11 @@ import kotlinx.coroutines.flow.Flow
 data class CategoryEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val type: String,
+    val type: String, // "live", "vod", "series"
     val isAdultLocked: Boolean = false
 )
 
-@Entity(tableName = "channels", indices = [Index("categoryId"), Index("isFavorite")])
+@Entity(tableName = "channels", indices = [Index("categoryId"), Index("isFavorite"), Index("epgChannelId")])
 data class ChannelEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -24,56 +24,236 @@ data class ChannelEntity(
     val isFavorite: Boolean = false
 )
 
-@Entity(tableName = "vod_items", indices = [Index("categoryId"), Index("mediaType")])
+@Entity(tableName = "vod_items", indices = [Index("categoryId"), Index("mediaType"), Index("isFavorite")])
 data class VodEntity(
     @PrimaryKey val id: String,
     val title: String,
-    val mediaType: String,
+    val mediaType: String, // "movie" or "series"
     val categoryId: String,
     val posterUrl: String,
-    val synopsis: String,
-    val rating: String,
-    val cast: String,
+    val backdropUrl: String = "",
+    val synopsis: String = "",
+    val rating: String = "",
+    val releaseYear: String = "",
+    val duration: String = "",
+    val genre: String = "",
+    val director: String = "",
+    val cast: String = "",
+    val trailerUrl: String = "",
     val streamUrl: String,
+    val streamId: String = "",
+    val containerExtension: String = "mp4",
     val isFavorite: Boolean = false
+)
+
+@Entity(
+    tableName = "epg_programs",
+    indices = [Index(value = ["channelId", "startUtcMillis", "endUtcMillis"])]
+)
+data class EpgProgramEntity(
+    @PrimaryKey val id: String,
+    val channelId: String,
+    val title: String,
+    val description: String = "",
+    val startUtcMillis: Long,
+    val endUtcMillis: Long
+)
+
+@Entity(tableName = "watch_progress", indices = [Index("updatedAt")])
+data class WatchProgressEntity(
+    @PrimaryKey val mediaId: String,
+    val title: String,
+    val subtitle: String,
+    val mediaType: String, // "movie", "series", "live"
+    val posterUrl: String = "",
+    val streamUrl: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long
+)
+
+@Entity(tableName = "downloads", indices = [Index("status"), Index("createdAt")])
+data class DownloadItemEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val subtitle: String,
+    val mediaType: String, // "movie" or "episode"
+    val posterUrl: String = "",
+    val streamUrl: String,
+    val localFilePath: String,
+    val status: String, // "QUEUED", "DOWNLOADING", "PAUSED", "COMPLETED", "FAILED"
+    val progressPercent: Int = 0,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val speedBytesPerSec: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Dao
 interface DiamondMediaDao {
-    @Query("SELECT * FROM categories WHERE type = :type ORDER BY name ASC")
+    // Categories
+    @Query("SELECT * FROM categories WHERE type = :type")
     fun observeCategories(type: String): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM channels WHERE (:categoryId = 'ALL' OR categoryId = :categoryId) AND name LIKE '%' || :query || '%' ORDER BY name ASC")
+    @Query("SELECT * FROM categories WHERE type = :type")
+    suspend fun getCategories(type: String): List<CategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCategories(categories: List<CategoryEntity>)
+
+    // Live Channels
+    @Query("SELECT COUNT(*) FROM channels")
+    fun observeChannelsCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT * FROM channels
+        WHERE (
+            :categoryId = 'ALL'
+            OR (:categoryId = 'FAV' AND isFavorite = 1)
+            OR categoryId = :categoryId
+        )
+        AND (:query = '' OR name LIKE '%' || :query || '%')
+        """
+    )
     fun observeChannels(categoryId: String, query: String): Flow<List<ChannelEntity>>
 
     @Query("SELECT * FROM channels WHERE isFavorite = 1 ORDER BY name ASC")
     fun observeFavoriteChannels(): Flow<List<ChannelEntity>>
 
+    @Query("SELECT * FROM channels LIMIT :limit")
+    suspend fun getSampleChannels(limit: Int): List<ChannelEntity>
+
     @Query("UPDATE channels SET isFavorite = :favorite WHERE id = :channelId")
     suspend fun setChannelFavorite(channelId: String, favorite: Boolean)
-
-    @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType AND (:categoryId = 'ALL' OR categoryId = :categoryId) AND title LIKE '%' || :query || '%' ORDER BY title ASC")
-    fun observeVodItems(mediaType: String, categoryId: String, query: String): Flow<List<VodEntity>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCategories(categories: List<CategoryEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertChannels(channels: List<ChannelEntity>)
 
+    // VOD (Movies & Series)
+    @Query("SELECT COUNT(*) FROM vod_items WHERE mediaType = :mediaType")
+    fun observeVodCount(mediaType: String): Flow<Int>
+
+    @Query(
+        """
+        SELECT * FROM vod_items
+        WHERE mediaType = :mediaType
+        AND (
+            :categoryId = 'ALL'
+            OR (:categoryId = 'FAV' AND isFavorite = 1)
+            OR categoryId = :categoryId
+        )
+        AND (:query = '' OR title LIKE '%' || :query || '%')
+        """
+    )
+    fun observeVodItems(mediaType: String, categoryId: String, query: String): Flow<List<VodEntity>>
+
+    @Query("UPDATE vod_items SET isFavorite = :favorite WHERE id = :vodId")
+    suspend fun setVodFavorite(vodId: String, favorite: Boolean)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVodItems(items: List<VodEntity>)
 
+    @Update
+    suspend fun updateVodItem(item: VodEntity)
+
+    // EPG Programs
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEpgPrograms(programs: List<EpgProgramEntity>)
+
+    @Query(
+        """
+        SELECT * FROM epg_programs
+        WHERE channelId = :channelId AND endUtcMillis > :nowUtcMillis
+        ORDER BY startUtcMillis ASC
+        LIMIT 4
+        """
+    )
+    suspend fun getUpcomingEpgForChannel(channelId: String, nowUtcMillis: Long): List<EpgProgramEntity>
+
+    @Query("SELECT COUNT(*) FROM epg_programs")
+    suspend fun getEpgCount(): Int
+
+    @Query("DELETE FROM epg_programs")
+    suspend fun clearEpg()
+
+    // Watch Progress (Continue Watching)
+    @Query("SELECT * FROM watch_progress ORDER BY updatedAt DESC LIMIT 20")
+    fun observeContinueWatching(): Flow<List<WatchProgressEntity>>
+
+    @Query("SELECT * FROM watch_progress WHERE mediaId = :mediaId LIMIT 1")
+    suspend fun getWatchProgress(mediaId: String): WatchProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWatchProgress(progress: WatchProgressEntity)
+
+    @Query("DELETE FROM watch_progress")
+    suspend fun clearWatchProgress()
+
+    // Offline Downloads
+    @Query("SELECT * FROM downloads ORDER BY createdAt DESC")
+    fun observeDownloads(): Flow<List<DownloadItemEntity>>
+
+    @Query("SELECT * FROM downloads WHERE id = :id LIMIT 1")
+    suspend fun getDownloadById(id: String): DownloadItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDownload(item: DownloadItemEntity)
+
+    @Query(
+        """
+        UPDATE downloads
+        SET status = :status,
+            progressPercent = :progressPercent,
+            downloadedBytes = :downloadedBytes,
+            totalBytes = :totalBytes,
+            speedBytesPerSec = :speedBytesPerSec
+        WHERE id = :id
+        """
+    )
+    suspend fun updateDownloadProgress(
+        id: String,
+        status: String,
+        progressPercent: Int,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSec: Long
+    )
+
+    @Query("UPDATE downloads SET status = :status, speedBytesPerSec = 0 WHERE id = :id")
+    suspend fun updateDownloadStatus(id: String, status: String)
+
+    @Query("DELETE FROM downloads WHERE id = :id")
+    suspend fun deleteDownload(id: String)
+
+    // Catalog Clear Helpers
     @Query("DELETE FROM channels")
     suspend fun clearChannels()
 
+    @Query("DELETE FROM vod_items")
+    suspend fun clearVodItems()
+
     @Query("DELETE FROM categories")
     suspend fun clearCategories()
+
+    @Transaction
+    suspend fun clearCatalogTables() {
+        clearChannels()
+        clearVodItems()
+        clearCategories()
+    }
 }
 
 @Database(
-    entities = [CategoryEntity::class, ChannelEntity::class, VodEntity::class],
-    version = 1,
+    entities = [
+        CategoryEntity::class,
+        ChannelEntity::class,
+        VodEntity::class,
+        EpgProgramEntity::class,
+        WatchProgressEntity::class,
+        DownloadItemEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 abstract class DiamondRoomDatabase : RoomDatabase() {

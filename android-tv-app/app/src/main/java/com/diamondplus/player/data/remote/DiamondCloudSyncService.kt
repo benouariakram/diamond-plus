@@ -126,6 +126,7 @@ class DiamondCloudSyncService @Inject constructor(
                 val name = obj.get("name")?.asString?.ifBlank { "Playlist Web" } ?: "Playlist Web"
                 val type = obj.get("type")?.asString ?: "m3u"
                 val m3uUrl = obj.get("m3uUrl")?.asString.orEmpty()
+                val epgUrl = obj.get("epgUrl")?.asString.orEmpty()
                 val serverUrl = obj.get("serverUrl")?.asString.orEmpty()
                 val username = obj.get("username")?.asString.orEmpty()
                 val password = obj.get("password")?.asString.orEmpty()
@@ -135,6 +136,7 @@ class DiamondCloudSyncService @Inject constructor(
                     name = name,
                     type = type,
                     m3uUrl = m3uUrl,
+                    epgUrl = epgUrl,
                     serverUrl = serverUrl,
                     username = username,
                     password = password,
