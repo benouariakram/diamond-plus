@@ -1,0 +1,1562 @@
+package com.diamondplus.player.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.diamondplus.player.data.local.CategoryEntity
+import com.diamondplus.player.data.local.DownloadStatus
+import com.diamondplus.player.data.local.OfflineDownloadItem
+import com.diamondplus.player.data.local.VodEntity
+import com.diamondplus.player.data.remote.SeriesEpisodeItem
+import com.diamondplus.player.data.remote.SeriesRichDetail
+import com.diamondplus.player.data.remote.VodRichDetail
+import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.DiamondProLogo
+import java.io.File
+
+private enum class VodSortMode(val label: String) {
+    DEFAULT("Default"),
+    RATING("★ Rating"),
+    AZ("A–Z")
+}
+
+// ============================================================================
+// MOVIES & SERIES PRO CATALOG (Matches Screenshots 8 & 9 + Full Detail Screen)
+// ============================================================================
+@Composable
+fun VodCatalogProScreen(
+    title: String, // "Movies" or "Series"
+    categories: List<CategoryEntity>,
+    items: List<VodEntity>,
+    hiddenCategories: Set<String>,
+    favoriteVodIds: Set<String>,
+    watchProgressMs: Map<String, Long>,
+    downloads: List<OfflineDownloadItem>,
+    onBack: () -> Unit,
+    onSwitchToLiveTv: () -> Unit,
+    onSwitchToOtherVod: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onReload: () -> Unit,
+    onOpenPlaylists: () -> Unit,
+    onToggleFavoriteVod: (String) -> Unit,
+    onToggleHideCategory: (String) -> Unit,
+    onResetHiddenCategories: () -> Unit,
+    onLoadVodDetail: suspend (VodEntity) -> VodRichDetail,
+    onLoadSeriesDetail: suspend (VodEntity) -> SeriesRichDetail,
+    onStartDownload: (id: String, title: String, subtitle: String, mediaType: String, posterUrl: String, streamUrl: String) -> Boolean,
+    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long) -> Unit
+) {
+    val isSeriesScreen = title.equals("Series", ignoreCase = true)
+    var search by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(VodSortMode.DEFAULT) }
+    var isEditMode by remember { mutableStateOf(false) }
+    var selectedCatId by remember(categories) {
+        mutableStateOf(
+            categories.firstOrNull { it.id !in hiddenCategories }?.id ?: "ALL"
+        )
+    }
+
+    var selectedItemForDetail by remember { mutableStateOf<VodEntity?>(null) }
+
+    // Count items per category in a single O(N) pass so switching categories on 185,000+ movies is instant!
+    val categoryCounts = remember(items) {
+        val map = HashMap<String, Int>(256)
+        items.forEach { item ->
+            map[item.categoryId] = (map[item.categoryId] ?: 0) + 1
+        }
+        map
+    }
+
+    val visibleCategories = remember(categories, hiddenCategories, categoryCounts) {
+        categories.filter { it.id !in hiddenCategories && (categoryCounts[it.id] ?: 0) > 0 }
+    }
+
+    // Ensure selectedCatId stays valid
+    LaunchedEffect(visibleCategories) {
+        if (selectedCatId != "FAVORITES" && selectedCatId != "ALL" && visibleCategories.none { it.id == selectedCatId }) {
+            selectedCatId = visibleCategories.firstOrNull()?.id ?: "ALL"
+        }
+    }
+
+    val filtered = remember(items, selectedCatId, search, sortMode, favoriteVodIds) {
+        val base = when {
+            search.isNotBlank() -> items.filter { it.title.contains(search, ignoreCase = true) }
+            selectedCatId == "FAVORITES" -> items.filter { it.id in favoriteVodIds }
+            selectedCatId == "ALL" -> items
+            else -> items.filter { it.categoryId == selectedCatId }
+        }
+        when (sortMode) {
+            VodSortMode.DEFAULT -> base
+            VodSortMode.RATING -> base.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+            VodSortMode.AZ -> base.sortedBy { it.title.lowercase() }
+        }
+    }
+
+    val selectedCatLabel = remember(selectedCatId, visibleCategories, search) {
+        when {
+            search.isNotBlank() -> "Résultats pour « $search » (${filtered.size})"
+            selectedCatId == "FAVORITES" -> "Favorites"
+            selectedCatId == "ALL" -> "All $title"
+            else -> visibleCategories.find { it.id == selectedCatId }?.name ?: title
+        }
+    }
+
+    // Full-Screen Whalefall-Style Detail Overlay when an item is clicked!
+    val detailTarget = selectedItemForDetail
+    if (detailTarget != null) {
+        VodFullDetailScreen(
+            vod = detailTarget,
+            isSeries = isSeriesScreen || detailTarget.mediaType.equals("series", true),
+            isFavorite = detailTarget.id in favoriteVodIds,
+            watchProgressMs = watchProgressMs,
+            downloads = downloads,
+            onBack = { selectedItemForDetail = null },
+            onToggleFavorite = { onToggleFavoriteVod(detailTarget.id) },
+            onOpenDownloads = onOpenDownloads,
+            onLoadVodDetail = { onLoadVodDetail(detailTarget) },
+            onLoadSeriesDetail = { onLoadSeriesDetail(detailTarget) },
+            onStartDownload = onStartDownload,
+            onPlayStream = onPlayStream
+        )
+        return
+    }
+
+    // Category Visibility Editor Overlay (Edit button)
+    if (isEditMode) {
+        CategoryVisibilityEditorScreen(
+            headerTitle = "$title Categories",
+            categories = categories,
+            hiddenCategories = hiddenCategories,
+            onToggleHideCategory = onToggleHideCategory,
+            onResetAll = onResetHiddenCategories,
+            onBack = { isEditMode = false }
+        )
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DiamondProColors.BgMidnight)
+    ) {
+        // Top Navigation Bar matching Screenshots 8 & 9
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DiamondProColors.BgDeepPanel)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .focusable()
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            ) {
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
+                Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            }
+
+            DiamondProLogo(compact = true, showProBadge = true)
+
+            // Quick Switchers (Live TV + Series/Movies)
+            TopQuickNavPill(icon = Icons.Rounded.Tv, label = "Live TV", onClick = onSwitchToLiveTv)
+            TopQuickNavPill(
+                icon = if (isSeriesScreen) Icons.Rounded.Movie else Icons.Rounded.VideoLibrary,
+                label = if (isSeriesScreen) "Movies" else "Series",
+                onClick = onSwitchToOtherVod
+            )
+            TopQuickNavPill(
+                icon = Icons.Rounded.Download,
+                label = "Downloads",
+                onClick = onOpenDownloads
+            )
+
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        "Search ${title.lowercase()}...",
+                        color = DiamondProColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(16.dp))
+                },
+                trailingIcon = {
+                    if (search.isNotBlank()) {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = DiamondProColors.TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f).height(46.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DiamondProColors.SurfaceCard)
+                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                    .focusable()
+                    .clickable(onClick = onReload),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(19.dp))
+            }
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DiamondProColors.BorderSubtle))
+
+        // Main Split: Left Categories Sidebar (25%) + Right Poster Grid (75%)
+        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            // Left Categories Rail
+            Column(
+                modifier = Modifier
+                    .weight(0.26f)
+                    .fillMaxHeight()
+                    .background(DiamondProColors.BgMidnight)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Group / Edit segmented buttons matching Screenshot 8 & 9
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.GoldTint)
+                            .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
+                            .clickable { selectedCatId = "ALL" }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Layers, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Group", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.SurfaceCard)
+                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                            .clickable { isEditMode = true }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Edit", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                // Favorites Pinned Row
+                val favCount = remember(items, favoriteVodIds) { items.count { it.id in favoriteVodIds } }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selectedCatId == "FAVORITES") DiamondProColors.GoldTint else Color.Transparent)
+                        .border(
+                            1.dp,
+                            if (selectedCatId == "FAVORITES") DiamondProColors.GoldBorder else Color.Transparent,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .focusable()
+                        .clickable { selectedCatId = "FAVORITES" }
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(15.dp))
+                        Text("Favorites", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (favCount > 0) {
+                        Text(favCount.toString(), color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Categories List with exact item counts
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    item(key = "ALL_CAT") {
+                        val isAll = selectedCatId == "ALL"
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isAll) DiamondProColors.GoldTint else Color.Transparent)
+                                .border(
+                                    1.dp,
+                                    if (isAll) DiamondProColors.GoldBorder else Color.Transparent,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .focusable()
+                                .clickable { selectedCatId = "ALL" }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "ALL ${title.uppercase()}",
+                                color = if (isAll) DiamondProColors.GoldPrimary else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = if (isAll) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = items.size.toString(),
+                                color = if (isAll) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    items(visibleCategories, key = { it.id }) { cat ->
+                        val selected = cat.id == selectedCatId
+                        val count = categoryCounts[cat.id] ?: 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) DiamondProColors.GoldTint else Color.Transparent)
+                                .border(
+                                    1.dp,
+                                    if (selected) DiamondProColors.GoldBorder else Color.Transparent,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .focusable()
+                                .clickable { selectedCatId = cat.id }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = cat.name,
+                                color = if (selected) DiamondProColors.GoldPrimary else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            )
+                            Text(
+                                text = count.toString(),
+                                color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(DiamondProColors.BorderSubtle))
+
+            // Right Poster Wall Area
+            Column(
+                modifier = Modifier
+                    .weight(0.74f)
+                    .fillMaxHeight()
+                    .background(DiamondProColors.BgMidnight)
+            ) {
+                // Subheader: Active Category Name + Sort Pills (Default | ★ Rating | A-Z)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = selectedCatLabel,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VodSortMode.entries.forEach { mode ->
+                            val active = sortMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
+                                    .border(
+                                        1.dp,
+                                        if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
+                                        RoundedCornerShape(99.dp)
+                                    )
+                                    .focusable()
+                                    .clickable { sortMode = mode }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    color = if (active) Color(0xFF14110B) else DiamondProColors.TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = DiamondProColors.TextMuted, modifier = Modifier.size(44.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text("No $title available", color = DiamondProColors.TextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = onOpenPlaylists,
+                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
+                        ) {
+                            Text("Manage Playlists", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(118.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(filtered, key = { it.id }) { item ->
+                            val isFav = item.id in favoriteVodIds
+                            val isSavedOffline = downloads.any {
+                                it.id == item.id && it.status == DownloadStatus.COMPLETED
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .aspectRatio(0.68f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(DiamondProColors.SurfaceCard)
+                                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                    .focusable()
+                                    .clickable { selectedItemForDetail = item }
+                            ) {
+                                AsyncImage(
+                                    model = item.posterUrl,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                // Bottom gradient + Title
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, Color(0xE605070E))
+                                            )
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        lineHeight = 13.sp
+                                    )
+                                }
+
+                                // Top-left Rating Badge
+                                if (item.rating.isNotBlank() && item.rating != "0") {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(6.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xCC0A0D16))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "★ ${item.rating.take(4)}",
+                                            color = DiamondProColors.GoldPrimary,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+
+                                // Top-right Favorite / Downloaded badge
+                                if (isFav || isSavedOffline) {
+                                    Row(
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (isSavedOffline) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xCC0A1F18)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(12.dp))
+                                            }
+                                        }
+                                        if (isFav) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xCC240A12)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(12.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// FULL-SCREEN CINEMATIC MOVIE & SERIES DETAIL SCREEN (Matches Screenshot 3!)
+// ============================================================================
+@Composable
+fun VodFullDetailScreen(
+    vod: VodEntity,
+    isSeries: Boolean,
+    isFavorite: Boolean,
+    watchProgressMs: Map<String, Long>,
+    downloads: List<OfflineDownloadItem>,
+    onBack: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onLoadVodDetail: suspend () -> VodRichDetail,
+    onLoadSeriesDetail: suspend () -> SeriesRichDetail,
+    onStartDownload: (id: String, title: String, subtitle: String, mediaType: String, posterUrl: String, streamUrl: String) -> Boolean,
+    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long) -> Unit
+) {
+    val context = LocalContext.current
+    var loading by remember(vod.id) { mutableStateOf(true) }
+    var vodDetail by remember(vod.id) { mutableStateOf<VodRichDetail?>(null) }
+    var seriesDetail by remember(vod.id) { mutableStateOf<SeriesRichDetail?>(null) }
+    var expandSynopsis by remember(vod.id) { mutableStateOf(false) }
+    var selectedSeason by remember(vod.id) { mutableStateOf("1") }
+
+    LaunchedEffect(vod.id) {
+        loading = true
+        if (isSeries) {
+            val res = onLoadSeriesDetail()
+            seriesDetail = res
+            val firstSeason = res.episodes.map { it.seasonNumber }.distinct().sortedBy { it.toIntOrNull() ?: 999 }.firstOrNull()
+            if (firstSeason != null) selectedSeason = firstSeason
+        } else {
+            vodDetail = onLoadVodDetail()
+        }
+        loading = false
+    }
+
+    val title = seriesDetail?.title ?: vodDetail?.title ?: vod.title
+    val synopsis = seriesDetail?.synopsis ?: vodDetail?.synopsis ?: vod.synopsis
+    val posterUrl = seriesDetail?.posterUrl ?: vodDetail?.posterUrl ?: vod.posterUrl
+    val backdropUrl = (seriesDetail?.backdropUrl ?: vodDetail?.backdropUrl ?: vod.backdropUrl).ifBlank { posterUrl }
+    val rating = seriesDetail?.rating ?: vodDetail?.rating ?: vod.rating
+    val year = seriesDetail?.releaseYear ?: vodDetail?.releaseYear ?: vod.releaseYear
+    val duration = vodDetail?.duration ?: vod.duration
+    val genre = seriesDetail?.genre ?: vodDetail?.genre ?: vod.genre
+    val director = seriesDetail?.director ?: vodDetail?.director ?: vod.director
+    val cast = seriesDetail?.cast ?: vodDetail?.cast ?: vod.cast
+    val country = vodDetail?.country.orEmpty()
+    val qualityInfo = vodDetail?.qualityInfo.orEmpty()
+    val trailerId = seriesDetail?.trailerYoutubeId ?: vodDetail?.trailerYoutubeId ?: vod.trailerYoutubeId
+    val movieStreamUrl = vodDetail?.streamUrl ?: vod.streamUrl
+
+    val currentDownload = downloads.find { it.id == vod.id }
+    val savedResumeMs = watchProgressMs[vod.id] ?: 0L
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF05070E))
+    ) {
+        // Full-Bleed Cinematic Backdrop Artwork
+        AsyncImage(
+            model = backdropUrl,
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Rich Cinematic Scrim Overlay (Left-to-right + Bottom vignette matching Screenshot 3)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color(0xF504060C),
+                            0.45f to Color(0xCC04060C),
+                            0.78f to Color(0x6604060C),
+                            1.0f to Color(0xB304060C)
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color(0x6604060C),
+                            0.60f to Color.Transparent,
+                            1.0f to Color(0xF804060C)
+                        )
+                    )
+                )
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            // Left Vertical Action Rail matching Screenshot 3 (Back at top; Heart / Play / Download centered)
+            Column(
+                modifier = Modifier
+                    .width(74.dp)
+                    .fillMaxHeight()
+                    .background(Color(0x9904060C))
+                    .padding(vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Back Circle Button
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xAA161A26))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .focusable()
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+
+                // Centered Action Buttons: Favorite | Play (Gold) | Download
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Heart Favorite
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(if (isFavorite) Color(0x55FB7185) else Color(0xAA161A26))
+                            .border(
+                                1.dp,
+                                if (isFavorite) Color(0xFFFB7185) else Color.White.copy(alpha = 0.18f),
+                                CircleShape
+                            )
+                            .focusable()
+                            .clickable(onClick = onToggleFavorite),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Favorite",
+                            tint = if (isFavorite) Color(0xFFFB7185) else Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // Gold Play Button
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(DiamondProColors.GoldPrimary)
+                            .focusable()
+                            .clickable {
+                                if (isSeries) {
+                                    val firstEp = seriesDetail?.episodes?.firstOrNull()
+                                    if (firstEp != null) {
+                                        val offlineUri = downloads.find {
+                                            it.id == "ep_${firstEp.id}" && it.status == DownloadStatus.COMPLETED
+                                        }?.let { File(it.localFilePath).toURI().toString() }
+                                        onPlayStream(
+                                            "$title · S${firstEp.seasonNumber}E${firstEp.episodeNum}",
+                                            firstEp.title,
+                                            offlineUri ?: firstEp.streamUrl,
+                                            "ep_${firstEp.id}",
+                                            watchProgressMs["ep_${firstEp.id}"] ?: 0L
+                                        )
+                                    } else {
+                                        Toast.makeText(context, "Chargement des épisodes...", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    val offlineUri = currentDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
+                                        ?.let { File(it.localFilePath).toURI().toString() }
+                                    onPlayStream(
+                                        title,
+                                        genre.ifBlank { "Film VOD" },
+                                        offlineUri ?: movieStreamUrl,
+                                        vod.id,
+                                        savedResumeMs
+                                    )
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color(0xFF14110B), modifier = Modifier.size(28.dp))
+                    }
+
+                    // Download Button (Movie or First Episode of Series)
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when (currentDownload?.status) {
+                                    DownloadStatus.COMPLETED -> DiamondProColors.EmeraldTint
+                                    DownloadStatus.DOWNLOADING -> DiamondProColors.GoldTint
+                                    else -> Color(0xAA161A26)
+                                }
+                            )
+                            .border(
+                                1.dp,
+                                when (currentDownload?.status) {
+                                    DownloadStatus.COMPLETED -> DiamondProColors.Emerald
+                                    DownloadStatus.DOWNLOADING -> DiamondProColors.GoldPrimary
+                                    else -> Color.White.copy(alpha = 0.18f)
+                                },
+                                CircleShape
+                            )
+                            .focusable()
+                            .clickable {
+                                if (currentDownload?.status == DownloadStatus.COMPLETED) {
+                                    onOpenDownloads()
+                                } else if (isSeries) {
+                                    val firstEp = seriesDetail?.episodes?.firstOrNull()
+                                    if (firstEp != null) {
+                                        val started = onStartDownload(
+                                            "ep_${firstEp.id}",
+                                            "$title - S${firstEp.seasonNumber}E${firstEp.episodeNum}",
+                                            firstEp.title,
+                                            "series",
+                                            posterUrl,
+                                            firstEp.streamUrl
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            if (started) "Téléchargement lancé (voir Downloads)" else "Déjà en cours ou téléchargé",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                } else {
+                                    val started = onStartDownload(
+                                        vod.id,
+                                        title,
+                                        genre.ifBlank { "Movie" },
+                                        "movie",
+                                        posterUrl,
+                                        movieStreamUrl
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        if (started) "Téléchargement lancé : $title" else "Déjà téléchargé ou en cours",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when (currentDownload?.status) {
+                            DownloadStatus.COMPLETED -> Icon(Icons.Rounded.DownloadDone, contentDescription = "Saved", tint = DiamondProColors.Emerald, modifier = Modifier.size(20.dp))
+                            DownloadStatus.DOWNLOADING -> Text("${currentDownload.progressPercent}%", color = DiamondProColors.GoldPrimary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            else -> Icon(Icons.Rounded.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(40.dp))
+            }
+
+            // Main Scrollable Content Area (Hero Info + Poster/Trailer + Series Seasons/Episodes)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Left Rich Metadata Block
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            lineHeight = 35.sp
+                        )
+
+                        // Metadata Pills Row: ★ 6.5 | 2026 | ⏱ 01:46:16 | Thriller | 4K HEVC
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (rating.isNotBlank() && rating != "0") {
+                                DetailMetaPill(
+                                    text = "★ ${rating.take(4)}",
+                                    bg = DiamondProColors.GoldTint,
+                                    fg = DiamondProColors.GoldPrimary
+                                )
+                            }
+                            if (year.isNotBlank()) {
+                                DetailMetaPill(text = year)
+                            }
+                            if (duration.isNotBlank()) {
+                                DetailMetaPill(text = "⏱ $duration")
+                            }
+                            if (genre.isNotBlank()) {
+                                DetailMetaPill(text = genre.split(",").firstOrNull()?.trim().orEmpty())
+                            }
+                            if (qualityInfo.isNotBlank()) {
+                                DetailMetaPill(
+                                    text = qualityInfo,
+                                    bg = Color(0x3338BDF8),
+                                    fg = Color(0xFF7DD3FC)
+                                )
+                            }
+                        }
+
+                        if (loading) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = DiamondProColors.GoldPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text("Chargement des informations complètes...", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                            }
+                        }
+
+                        // Synopsis + Read more toggle
+                        if (synopsis.isNotBlank()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = synopsis,
+                                    color = Color(0xFFE2E8F0),
+                                    fontSize = 13.sp,
+                                    lineHeight = 20.sp,
+                                    maxLines = if (expandSynopsis) 20 else 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (synopsis.length > 150) {
+                                    Text(
+                                        text = if (expandSynopsis) "Show less" else "Read more",
+                                        color = DiamondProColors.GoldPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable { expandSynopsis = !expandSynopsis }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Extra Info Grid (Director, Cast, Genre, Country)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (director.isNotBlank()) {
+                                DetailKeyValueLine("Réalisateur", director)
+                            }
+                            if (cast.isNotBlank()) {
+                                DetailKeyValueLine("Casting", cast)
+                            }
+                            if (genre.contains(",")) {
+                                DetailKeyValueLine("Genres", genre)
+                            }
+                            if (country.isNotBlank()) {
+                                DetailKeyValueLine("Pays", country)
+                            }
+                        }
+
+                        // Quick CTA Buttons (Play / Resume + Download)
+                        if (!isSeries) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val offlineUri = currentDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
+                                            ?.let { File(it.localFilePath).toURI().toString() }
+                                        onPlayStream(
+                                            title,
+                                            genre.ifBlank { "Film VOD" },
+                                            offlineUri ?: movieStreamUrl,
+                                            vod.id,
+                                            savedResumeMs
+                                        )
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (savedResumeMs > 15_000L) "Reprendre la lecture" else "Regarder maintenant",
+                                        color = Color(0xFF14110B),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        if (currentDownload?.status == DownloadStatus.COMPLETED) {
+                                            onOpenDownloads()
+                                        } else {
+                                            val started = onStartDownload(
+                                                vod.id,
+                                                title,
+                                                genre.ifBlank { "Movie" },
+                                                "movie",
+                                                posterUrl,
+                                                movieStreamUrl
+                                            )
+                                            Toast.makeText(
+                                                context,
+                                                if (started) "Téléchargement démarré — voir Downloads" else "Déjà dans Downloads",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = when (currentDownload?.status) {
+                                            DownloadStatus.COMPLETED -> "Voir hors-ligne"
+                                            DownloadStatus.DOWNLOADING -> "Téléchargement ${currentDownload.progressPercent}%"
+                                            else -> "Télécharger (Offline)"
+                                        },
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Right Poster Card + Watch Trailer Button (matching Screenshot 3!)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.width(170.dp)
+                    ) {
+                        AsyncImage(
+                            model = posterUrl,
+                            contentDescription = title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(164.dp)
+                                .height(238.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                                .background(DiamondProColors.SurfaceCard)
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xCC161B26))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                                .focusable()
+                                .clickable {
+                                    val ytUrl = if (trailerId.isNotBlank()) {
+                                        if (trailerId.startsWith("http")) trailerId else "https://www.youtube.com/watch?v=$trailerId"
+                                    } else {
+                                        "https://www.youtube.com/results?search_query=${Uri.encode("$title official trailer")}"
+                                    }
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(ytUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFFDC2626))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
+                            }
+                            Text("Watch Trailer", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // SERIES SEASONS & EPISODES WITH PLAY + DOWNLOAD PER EPISODE
+                if (isSeries) {
+                    val allEpisodes = seriesDetail?.episodes.orEmpty()
+                    val seasons = remember(allEpisodes) {
+                        allEpisodes.map { it.seasonNumber }.distinct().sortedBy { it.toIntOrNull() ?: 999 }
+                    }
+                    val seasonEpisodes = remember(allEpisodes, selectedSeason) {
+                        allEpisodes.filter { it.seasonNumber == selectedSeason }
+                            .sortedBy { it.episodeNum.toIntOrNull() ?: 999 }
+                    }
+
+                    if (seasons.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(seasons) { s ->
+                                    val active = s == selectedSeason
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (active) DiamondProColors.GoldPrimary else Color(0xCC121723))
+                                            .border(
+                                                1.dp,
+                                                if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .focusable()
+                                            .clickable { selectedSeason = s }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Saison $s",
+                                            color = if (active) Color(0xFF14110B) else Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+
+                            seasonEpisodes.forEach { ep ->
+                                val epDownloadId = "ep_${ep.id}"
+                                val epDownload = downloads.find { it.id == epDownloadId }
+                                val epResume = watchProgressMs[epDownloadId] ?: 0L
+                                EpisodeCardRow(
+                                    seriesTitle = title,
+                                    episode = ep,
+                                    posterFallback = posterUrl,
+                                    downloadState = epDownload,
+                                    hasResume = epResume > 15_000L,
+                                    onPlay = {
+                                        val offlineUri = epDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
+                                            ?.let { File(it.localFilePath).toURI().toString() }
+                                        onPlayStream(
+                                            "$title · S${ep.seasonNumber}E${ep.episodeNum}",
+                                            ep.title,
+                                            offlineUri ?: ep.streamUrl,
+                                            epDownloadId,
+                                            epResume
+                                        )
+                                    },
+                                    onDownload = {
+                                        if (epDownload?.status == DownloadStatus.COMPLETED) {
+                                            onOpenDownloads()
+                                        } else {
+                                            val started = onStartDownload(
+                                                epDownloadId,
+                                                "$title - S${ep.seasonNumber}E${ep.episodeNum}",
+                                                ep.title,
+                                                "series",
+                                                ep.thumbnailUrl.ifBlank { posterUrl },
+                                                ep.streamUrl
+                                            )
+                                            Toast.makeText(
+                                                context,
+                                                if (started) "Téléchargement S${ep.seasonNumber}E${ep.episodeNum} démarré" else "Déjà en cours ou téléchargé",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    } else if (!loading) {
+                        Text(
+                            text = "Aucun épisode trouvé sur le serveur pour cette série.",
+                            color = DiamondProColors.TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeCardRow(
+    seriesTitle: String,
+    episode: SeriesEpisodeItem,
+    posterFallback: String,
+    downloadState: OfflineDownloadItem?,
+    hasResume: Boolean,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xCC0E121D))
+            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+            .focusable()
+            .clickable(onClick = onPlay)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AsyncImage(
+            model = episode.thumbnailUrl.ifBlank { posterFallback },
+            contentDescription = episode.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .width(106.dp)
+                .height(64.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(DiamondProColors.SurfaceElevated)
+        )
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "E${episode.episodeNum} · ${episode.title}",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (episode.duration.isNotBlank()) {
+                    Text(episode.duration, color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (episode.plot.isNotBlank()) {
+                Text(
+                    text = episode.plot,
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Text(
+                    text = "$seriesTitle · Saison ${episode.seasonNumber}",
+                    color = DiamondProColors.TextMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when (downloadState?.status) {
+                            DownloadStatus.COMPLETED -> DiamondProColors.EmeraldTint
+                            DownloadStatus.DOWNLOADING -> DiamondProColors.GoldTint
+                            else -> DiamondProColors.SurfaceCard
+                        }
+                    )
+                    .border(1.dp, DiamondProColors.BorderLight, CircleShape)
+                    .clickable(onClick = onDownload),
+                contentAlignment = Alignment.Center
+            ) {
+                when (downloadState?.status) {
+                    DownloadStatus.COMPLETED -> Icon(Icons.Rounded.DownloadDone, contentDescription = "Saved", tint = DiamondProColors.Emerald, modifier = Modifier.size(18.dp))
+                    DownloadStatus.DOWNLOADING -> Text("${downloadState.progressPercent}%", color = DiamondProColors.GoldPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    else -> Icon(Icons.Rounded.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+
+            Button(
+                onClick = onPlay,
+                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (hasResume) "Reprendre" else "Lire", color = Color(0xFF14110B), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailMetaPill(
+    text: String,
+    bg: Color = Color(0xBB161C2B),
+    fg: Color = Color(0xFFE2E8F0)
+) {
+    if (text.isBlank()) return
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(text = text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun DetailKeyValueLine(label: String, value: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("$label :", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = DiamondProColors.TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun TopQuickNavPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(DiamondProColors.SurfaceCard)
+            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+// ============================================================================
+// SHARED CATEGORY VISIBILITY MANAGER (Matches Screenshot 2!)
+// ============================================================================
+@Composable
+fun CategoryVisibilityEditorScreen(
+    headerTitle: String,
+    categories: List<CategoryEntity>,
+    hiddenCategories: Set<String>,
+    showRecentlyWatching: Boolean? = null,
+    showFavoritesPinned: Boolean? = null,
+    onToggleShowRecent: ((Boolean) -> Unit)? = null,
+    onToggleShowFavorites: ((Boolean) -> Unit)? = null,
+    onToggleHideCategory: (String) -> Unit,
+    onToggleHideGroupPrefix: ((String, List<String>) -> Unit)? = null,
+    onResetAll: () -> Unit,
+    onBack: () -> Unit
+) {
+    val countryGroups = remember(categories) {
+        val grouped = LinkedHashMap<String, MutableList<CategoryEntity>>()
+        categories.forEach { cat ->
+            val prefix = extractCountryPrefix(cat.name)
+            grouped.getOrPut(prefix) { mutableListOf() }.add(cat)
+        }
+        grouped
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DiamondProColors.BgMidnight)
+    ) {
+        // Header matching Screenshot 2
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DiamondProColors.BgDeepPanel)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.clickable(onClick = onBack)
+            ) {
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
+                Text(headerTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DiamondProColors.SurfaceCard)
+                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onResetAll)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(15.dp))
+                Text("Reset", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        HorizontalDivider(color = DiamondProColors.BorderSubtle)
+
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (showRecentlyWatching != null && onToggleShowRecent != null && showFavoritesPinned != null && onToggleShowFavorites != null) {
+                item {
+                    Text("PINNED", color = DiamondProColors.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                }
+                item {
+                    CategoryToggleRow(
+                        label = "Recently Watching",
+                        checked = showRecentlyWatching,
+                        badge = "PINNED",
+                        onToggle = { onToggleShowRecent(!showRecentlyWatching) }
+                    )
+                }
+                item {
+                    CategoryToggleRow(
+                        label = "Favorites",
+                        checked = showFavoritesPinned,
+                        badge = "PINNED",
+                        onToggle = { onToggleShowFavorites(!showFavoritesPinned) }
+                    )
+                }
+            }
+
+            if (countryGroups.size > 1 && onToggleHideGroupPrefix != null) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("GROUPS", color = DiamondProColors.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text("tap to show / hide", color = DiamondProColors.TextMuted, fontSize = 10.sp)
+                    }
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(countryGroups.entries.toList(), key = { it.key }) { (prefix, cats) ->
+                            val allHidden = cats.all { it.id in hiddenCategories }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(if (allHidden) DiamondProColors.SurfaceCard else DiamondProColors.GoldTint)
+                                    .border(
+                                        1.dp,
+                                        if (allHidden) DiamondProColors.BorderSubtle else DiamondProColors.GoldBorder,
+                                        RoundedCornerShape(99.dp)
+                                    )
+                                    .clickable {
+                                        onToggleHideGroupPrefix(prefix, cats.map { it.id })
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (allHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = null,
+                                    tint = if (allHidden) DiamondProColors.TextMuted else DiamondProColors.GoldPrimary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = prefix,
+                                    color = if (allHidden) DiamondProColors.TextMuted else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = cats.size.toString(),
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = "CATEGORIES (${categories.size})",
+                    color = DiamondProColors.TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+
+            items(categories, key = { it.id }) { cat ->
+                val isVisible = cat.id !in hiddenCategories
+                CategoryToggleRow(
+                    label = cat.name,
+                    checked = isVisible,
+                    badge = null,
+                    onToggle = { onToggleHideCategory(cat.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryToggleRow(
+    label: String,
+    checked: Boolean,
+    badge: String?,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(DiamondProColors.SurfaceCard)
+            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = DiamondProColors.TextMuted, modifier = Modifier.size(16.dp))
+            Text(
+                text = label,
+                color = if (checked) Color.White else DiamondProColors.TextMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (badge != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(DiamondProColors.BgMidnight)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(badge, color = DiamondProColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = DiamondProColors.GoldPrimary
+                )
+            )
+        }
+    }
+}
+
+fun extractCountryPrefix(categoryName: String): String {
+    val clean = categoryName.trim()
+    val match = Regex("""^([A-Za-z]{2,3})\s*[\|\-:\[\(]""").find(clean)
+    if (match != null) return match.groupValues[1].uppercase()
+    val spacePrefix = Regex("""^([A-Za-z]{2})\s+""").find(clean)
+    if (spacePrefix != null) return spacePrefix.groupValues[1].uppercase()
+    return "Other"
+}

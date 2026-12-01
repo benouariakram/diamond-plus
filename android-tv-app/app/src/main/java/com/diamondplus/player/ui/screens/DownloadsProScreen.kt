@@ -1,0 +1,387 @@
+package com.diamondplus.player.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.diamondplus.player.data.local.DownloadStatus
+import com.diamondplus.player.data.local.OfflineDownloadItem
+import com.diamondplus.player.ui.theme.DiamondProColors
+import java.io.File
+import java.util.Locale
+
+private enum class DownloadFilter(val label: String) {
+    ALL("All"),
+    ACTIVE("Active"),
+    SAVED("Saved"),
+    MOVIES("Movies"),
+    SERIES("Series"),
+    ATTENTION("Needs attention")
+}
+
+private fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) {
+        String.format(Locale.US, "%.2f GB", mb / 1024.0)
+    } else {
+        String.format(Locale.US, "%.1f MB", mb)
+    }
+}
+
+@Composable
+fun DownloadsProScreen(
+    downloads: List<OfflineDownloadItem>,
+    onBack: () -> Unit,
+    onPlayOffline: (title: String, subtitle: String, localFileUri: String, itemId: String) -> Unit,
+    onRetry: (String) -> Unit,
+    onCancel: (String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    var activeFilter by remember { mutableStateOf(DownloadFilter.ALL) }
+
+    val counts = remember(downloads) {
+        mapOf(
+            DownloadFilter.ALL to downloads.size,
+            DownloadFilter.ACTIVE to downloads.count { it.status == DownloadStatus.DOWNLOADING },
+            DownloadFilter.SAVED to downloads.count { it.status == DownloadStatus.COMPLETED },
+            DownloadFilter.MOVIES to downloads.count { it.mediaType.equals("movie", true) },
+            DownloadFilter.SERIES to downloads.count { it.mediaType.equals("series", true) },
+            DownloadFilter.ATTENTION to downloads.count {
+                it.status == DownloadStatus.FAILED || it.status == DownloadStatus.PAUSED
+            }
+        )
+    }
+
+    val filtered = remember(downloads, activeFilter) {
+        when (activeFilter) {
+            DownloadFilter.ALL -> downloads
+            DownloadFilter.ACTIVE -> downloads.filter { it.status == DownloadStatus.DOWNLOADING }
+            DownloadFilter.SAVED -> downloads.filter { it.status == DownloadStatus.COMPLETED }
+            DownloadFilter.MOVIES -> downloads.filter { it.mediaType.equals("movie", true) }
+            DownloadFilter.SERIES -> downloads.filter { it.mediaType.equals("series", true) }
+            DownloadFilter.ATTENTION -> downloads.filter {
+                it.status == DownloadStatus.FAILED || it.status == DownloadStatus.PAUSED
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DiamondProColors.BgMidnight)
+    ) {
+        // Header matching Reference Screenshot 6
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DiamondProColors.BgDeepPanel)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(DiamondProColors.SurfaceCard)
+                    .border(1.dp, DiamondProColors.BorderSubtle, CircleShape)
+                    .focusable()
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint = DiamondProColors.GoldPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Downloads",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Text(
+                    text = "Offline library · Films & Séries hors-ligne",
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        // Filter Chips Strip
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            item {
+                Icon(
+                    imageVector = Icons.Rounded.FilterList,
+                    contentDescription = null,
+                    tint = DiamondProColors.TextSecondary,
+                    modifier = Modifier.size(16.dp).padding(end = 2.dp)
+                )
+            }
+            items(DownloadFilter.entries) { filter ->
+                val selected = filter == activeFilter
+                val count = counts[filter] ?: 0
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) Color.White else DiamondProColors.SurfaceCard)
+                        .border(
+                            1.dp,
+                            if (selected) Color.White else DiamondProColors.BorderSubtle,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .focusable()
+                        .clickable { activeFilter = filter }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = filter.label,
+                        color = if (selected) Color(0xFF0A0D16) else DiamondProColors.TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (selected) Color(0x220A0D16) else DiamondProColors.BgMidnight)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = count.toString(),
+                            color = if (selected) Color(0xFF0A0D16) else DiamondProColors.TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = DiamondProColors.BorderSubtle)
+
+        if (filtered.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Inbox,
+                    contentDescription = null,
+                    tint = DiamondProColors.TextMuted.copy(alpha = 0.65f),
+                    modifier = Modifier.size(48.dp)
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "No downloads yet",
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Tap the Download button on any movie or episode to save it for offline viewing.",
+                    color = DiamondProColors.TextMuted,
+                    fontSize = 12.sp
+                )
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(filtered, key = { it.id }) { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(DiamondProColors.SurfaceCard)
+                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        AsyncImage(
+                            model = item.posterUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(66.dp)
+                                .height(94.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.SurfaceElevated)
+                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(
+                                            when (item.status) {
+                                                DownloadStatus.COMPLETED -> DiamondProColors.EmeraldTint
+                                                DownloadStatus.DOWNLOADING -> DiamondProColors.GoldTint
+                                                else -> DiamondProColors.CrimsonTint
+                                            }
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = when (item.status) {
+                                            DownloadStatus.COMPLETED -> "Saved"
+                                            DownloadStatus.DOWNLOADING -> "${item.progressPercent}%"
+                                            DownloadStatus.PAUSED -> "Paused"
+                                            DownloadStatus.FAILED -> "Failed"
+                                        },
+                                        color = when (item.status) {
+                                            DownloadStatus.COMPLETED -> DiamondProColors.Emerald
+                                            DownloadStatus.DOWNLOADING -> DiamondProColors.GoldPrimary
+                                            else -> Color(0xFFFCA5A5)
+                                        },
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = item.subtitle.ifBlank { if (item.mediaType == "series") "Series Episode" else "Movie" },
+                                color = DiamondProColors.TextSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            if (item.status == DownloadStatus.DOWNLOADING) {
+                                LinearProgressIndicator(
+                                    progress = { (item.progressPercent / 100f).coerceIn(0f, 1f) },
+                                    color = DiamondProColors.GoldPrimary,
+                                    trackColor = DiamondProColors.BgMidnight,
+                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp))
+                                )
+                                Text(
+                                    text = if (item.totalBytes > 0L) {
+                                        "${formatFileSize(item.downloadedBytes)} / ${formatFileSize(item.totalBytes)}"
+                                    } else {
+                                        "Téléchargement... ${formatFileSize(item.downloadedBytes)}"
+                                    },
+                                    color = DiamondProColors.TextMuted,
+                                    fontSize = 11.sp
+                                )
+                            } else if (item.status == DownloadStatus.COMPLETED) {
+                                Text(
+                                    text = "Prêt hors-ligne · ${formatFileSize(item.downloadedBytes)}",
+                                    color = DiamondProColors.Emerald,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            } else if (item.errorMessage.isNotBlank()) {
+                                Text(
+                                    text = item.errorMessage,
+                                    color = Color(0xFFFCA5A5),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (item.status == DownloadStatus.COMPLETED) {
+                                Button(
+                                    onClick = {
+                                        val fileUri = File(item.localFilePath).toURI().toString()
+                                        onPlayOffline(item.title, "Lecture hors-ligne", fileUri, item.id)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Lire", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            } else if (item.status == DownloadStatus.DOWNLOADING) {
+                                OutlinedButton(
+                                    onClick = { onCancel(item.id) },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Pause", color = Color.White, fontSize = 12.sp)
+                                }
+                            } else {
+                                Button(
+                                    onClick = { onRetry(item.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Réessayer", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { onDelete(item.id) },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(DiamondProColors.CrimsonTint)
+                            ) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
