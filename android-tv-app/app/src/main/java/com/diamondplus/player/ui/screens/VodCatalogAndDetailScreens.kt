@@ -956,7 +956,7 @@ fun VodFullDetailScreen(
                                 Text(
                                     text = when (currentDownload?.status) {
                                         DownloadStatus.COMPLETED -> "Hors-ligne"
-                                        DownloadStatus.DOWNLOADING -> "${currentDownload.progressPercent}%"
+                                        DownloadStatus.DOWNLOADING -> "${currentDownload?.progressPercent ?: 0}%"
                                         else -> "Télécharger"
                                     },
                                     color = Color.White,
@@ -1163,7 +1163,7 @@ fun VodFullDetailScreen(
                         ) {
                             when (currentDownload?.status) {
                                 DownloadStatus.COMPLETED -> Icon(Icons.Rounded.DownloadDone, contentDescription = "Saved", tint = DiamondProColors.Emerald, modifier = Modifier.size(18.dp))
-                                DownloadStatus.DOWNLOADING -> Text("${currentDownload.progressPercent}%", color = DiamondProColors.GoldPrimary, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                                DownloadStatus.DOWNLOADING -> Text("${currentDownload?.progressPercent ?: 0}%", color = DiamondProColors.GoldPrimary, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
                                 else -> Icon(Icons.Rounded.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -1282,7 +1282,7 @@ fun VodFullDetailScreen(
                         ) {
                             when (currentDownload?.status) {
                                 DownloadStatus.COMPLETED -> Icon(Icons.Rounded.DownloadDone, contentDescription = "Saved", tint = DiamondProColors.Emerald, modifier = Modifier.size(20.dp))
-                                DownloadStatus.DOWNLOADING -> Text("${currentDownload.progressPercent}%", color = DiamondProColors.GoldPrimary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                DownloadStatus.DOWNLOADING -> Text("${currentDownload?.progressPercent ?: 0}%", color = DiamondProColors.GoldPrimary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                                 else -> Icon(Icons.Rounded.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         }
@@ -1402,7 +1402,7 @@ private fun EpisodeCardRow(
             ) {
                 when (downloadState?.status) {
                     DownloadStatus.COMPLETED -> Icon(Icons.Rounded.DownloadDone, contentDescription = "Saved", tint = DiamondProColors.Emerald, modifier = Modifier.size(16.dp))
-                    DownloadStatus.DOWNLOADING -> Text("${downloadState.progressPercent}%", color = DiamondProColors.GoldPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    DownloadStatus.DOWNLOADING -> Text("${downloadState?.progressPercent ?: 0}%", color = DiamondProColors.GoldPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     else -> Icon(Icons.Rounded.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }

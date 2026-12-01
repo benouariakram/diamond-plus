@@ -1109,7 +1109,7 @@ fun PlaylistsQrSplitScreen(
                 .background(DiamondProColors.GoldPanelBrush)
                 .padding(horizontal = if (isCompact) 18.dp else 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.SpaceBetween)
+            verticalArrangement = if (isCompact) Arrangement.spacedBy(14.dp) else Arrangement.SpaceBetween
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1179,7 +1179,7 @@ fun PlaylistsQrSplitScreen(
             modifier = modifier
                 .background(DiamondProColors.BgMidnight)
                 .padding(horizontal = if (isCompact) 16.dp else 28.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.SpaceBetween)
+            verticalArrangement = if (isCompact) Arrangement.spacedBy(14.dp) else Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -1641,7 +1641,7 @@ fun UpgradeActivateScreen(
             .background(DiamondProColors.BgMidnight)
             .padding(horizontal = if (isCompact) 16.dp else 28.dp, vertical = 16.dp)
             .then(if (isCompact) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.SpaceBetween)
+        verticalArrangement = if (isCompact) Arrangement.spacedBy(14.dp) else Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

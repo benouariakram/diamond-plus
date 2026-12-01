@@ -680,8 +680,8 @@ private fun DiamondProRootHost(
                         onToggleShowFavorites = if (mgrTarget == "live") {
                             { enabled -> persistSettingsOnly(localSettings.copy(showFavoritesPinned = enabled)) }
                         } else null,
-                        onToggleHideCategory = ::toggleHideCategory,
-                        onToggleHideGroupPrefix = ::toggleHideGroupPrefix,
+                        onToggleHideCategory = { toggleHideCategory(it) },
+                        onToggleHideGroupPrefix = { prefix, ids -> toggleHideGroupPrefix(prefix, ids) },
                         onResetAll = {
                             val catIds = mgrCats.map { it.id }.toSet()
                             persistSettingsOnly(localSettings.copy(hiddenCategories = localSettings.hiddenCategories - catIds))
@@ -721,8 +721,7 @@ private fun DiamondProRootHost(
                             persistSettingsAndReload(localSettings.copy(preferredStreamFormat = fmt))
                         },
                         onTestServerSpeed = {
-                            val targetUrl = activePlaylist?.serverUrl?.ifBlank { activePlaylist.m3uUrl }
-                                ?: activePlaylist?.m3uUrl.orEmpty()
+                            val targetUrl = activePlaylist?.let { it.serverUrl.ifBlank { it.m3uUrl } }.orEmpty()
                             m3uParser.measureServerLatencyMs(targetUrl)
                         },
                         onUpdateTmdbKey = { key ->
@@ -835,8 +834,8 @@ private fun DiamondProRootHost(
                             activeChannel = activeChannel?.copy(isFavorite = nextFav)
                         }
                     },
-                    onToggleHideCategory = ::toggleHideCategory,
-                    onToggleHideGroupPrefix = ::toggleHideGroupPrefix,
+                    onToggleHideCategory = { toggleHideCategory(it) },
+                    onToggleHideGroupPrefix = { prefix, ids -> toggleHideGroupPrefix(prefix, ids) },
                     onToggleShowRecent = { enabled ->
                         persistSettingsOnly(localSettings.copy(showRecentlyWatching = enabled))
                     },
@@ -943,7 +942,7 @@ private fun DiamondProRootHost(
                         persistSettingsOnly(localSettings.copy(favoriteVodIds = updatedFavs))
                         scope.launch(Dispatchers.IO) { mediaDao.setVodFavorite(vodId, nextFav) }
                     },
-                    onToggleHideCategory = ::toggleHideCategory,
+                    onToggleHideCategory = { toggleHideCategory(it) },
                     onResetHiddenCategories = {
                         val movieIds = movieCategories.map { it.id }.toSet()
                         persistSettingsOnly(localSettings.copy(hiddenCategories = localSettings.hiddenCategories - movieIds))
@@ -1009,7 +1008,7 @@ private fun DiamondProRootHost(
                         persistSettingsOnly(localSettings.copy(favoriteVodIds = updatedFavs))
                         scope.launch(Dispatchers.IO) { mediaDao.setVodFavorite(vodId, nextFav) }
                     },
-                    onToggleHideCategory = ::toggleHideCategory,
+                    onToggleHideCategory = { toggleHideCategory(it) },
                     onResetHiddenCategories = {
                         val seriesIds = seriesCategories.map { it.id }.toSet()
                         persistSettingsOnly(localSettings.copy(hiddenCategories = localSettings.hiddenCategories - seriesIds))
