@@ -647,7 +647,7 @@
     },
     "/deviceSync/{syncId}": {
       "schema": { "$ref": "#/entities/DeviceSync" },
-      "description": "Non-PII capability-keyed (MAC_KEY) sync document read by the native Android/TV APK."
+      "description": "Non-PII capability-keyed (MAC_KEY) real-time sync document shared between the email-less client web portal and the native Diamond+ multi-device app."
     },
     "/resellers/{resellerId}": {
       "schema": { "$ref": "#/entities/ResellerProfile" },

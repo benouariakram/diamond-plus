@@ -604,8 +604,11 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // Collection: /deviceSync/{syncId} (Capability-keyed Android APK Cloud Sync)
+    // Collection: /deviceSync/{syncId} (Capability-keyed Client Web & App Sync)
     // Document ID requires exact 24-char MAC_6DIGITKEY pair; non-enumerable.
+    // Supports email-less client pairing (MAC + 6-digit Device Key) for playlist
+    // and player-setting synchronization while keeping license fields strictly
+    // immutable against client tampering.
     // =========================================================================
     match /deviceSync/{syncId} {
       function isSyncParentAuthorized(devId) {
@@ -618,28 +621,54 @@ service cloud.firestore {
         );
       }
 
+      function isPasswordlessSelfCreate() {
+        return incoming().ownerId == 'device_self' &&
+          incoming().licenseType == 'trial_7_days' &&
+          (!('pairedClientUid' in incoming()) || incoming().pairedClientUid == '');
+      }
+
+      function isPasswordlessPlaylistUpdate() {
+        return incoming().ownerId == existing().ownerId &&
+          incoming().licenseType == existing().licenseType &&
+          incoming().expiresAt == existing().expiresAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'playlistsJson', 'parentalPin', 'theme', 'streamFormat',
+            'playerEngine', 'language', 'updatedAt'
+          ]);
+      }
+
       allow get: if isValidSyncId(syncId);
       allow list: if false;
 
-      allow create: if isVerified() &&
-        isValidSyncId(syncId) &&
+      allow create: if isValidSyncId(syncId) &&
         isValidDeviceSync(incoming(), syncId) &&
         incoming().updatedAt == request.time && (
-          isAdmin() || (
-            isSyncParentAuthorized(incoming().deviceId) &&
-            incoming().ownerId == getAfter(/databases/$(database)/documents/devices/$(incoming().deviceId)).data.ownerId
-          )
+          (
+            isVerified() && (
+              isAdmin() || (
+                isSyncParentAuthorized(incoming().deviceId) &&
+                incoming().ownerId == getAfter(/databases/$(database)/documents/devices/$(incoming().deviceId)).data.ownerId
+              )
+            )
+          ) ||
+          isPasswordlessSelfCreate()
         );
 
-      allow update: if isVerified() &&
-        isValidSyncId(syncId) &&
+      allow update: if isValidSyncId(syncId) &&
         isValidDeviceSync(incoming(), syncId) &&
         incoming().deviceId == existing().deviceId &&
+        incoming().macAddress == existing().macAddress &&
+        incoming().deviceKey == existing().deviceKey &&
         incoming().updatedAt == request.time && (
-          isAdmin() || (
-            isSyncParentAuthorized(incoming().deviceId) &&
-            incoming().ownerId == existing().ownerId
-          )
+          (
+            isVerified() && (
+              isAdmin() || (
+                isSyncParentAuthorized(incoming().deviceId) &&
+                (incoming().ownerId == existing().ownerId || existing().ownerId == 'device_self')
+              )
+            )
+          ) ||
+          isPasswordlessPlaylistUpdate()
         );
 
       allow delete: if isVerified() && isValidSyncId(syncId) && (

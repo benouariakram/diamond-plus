@@ -13,18 +13,24 @@ import {
 import {
   activateDeviceAtomicFirestore,
   addAdminCreditsFirestore,
+  connectDeviceByMacAndKeyPasswordless,
   deletePlaylistFirestore,
   ensureResellerAndSeedDemoDevice,
   fetchActivationsFirestore,
   fetchDevicePlaylistsFirestore,
   fetchUserDevices,
   loadDemoState,
+  loadRecentClientDevices,
   publishDeviceSyncFirestore,
+  rememberRecentClientDevice,
   saveDemoState,
   savePlaylistFirestore,
   setDefaultPlaylistFirestore,
+  subscribeDeviceSyncLive,
   updateDeviceSettingsFirestore,
-  upsertOrConnectDeviceFirestore,
+  updateDeviceSyncPlaylistsPasswordless,
+  updateDeviceSyncSettingsPasswordless,
+  type RecentClientDevice,
 } from './lib/diamondService';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -74,28 +80,27 @@ function DiamondPlusWorkspace() {
   );
   const [isLoadingData, setIsLoadingData] = useState(false);
 
-  // Application Data State (Backed by Firebase Firestore when authenticated, Demo LocalStorage otherwise)
+  // Application Data State (Reseller/Admin Firestore + Passwordless Client DeviceSync Firestore)
   const [demoState, setDemoState] = useState(() => loadDemoState());
   const [firestoreDevices, setFirestoreDevices] = useState<DiamondDevice[]>([]);
-  const [firestorePlaylists, setFirestorePlaylists] = useState<DiamondPlaylist[]>([]);
   const [firestoreActivations, setFirestoreActivations] = useState<ActivationRecord[]>([]);
   const [firestoreReseller, setFirestoreReseller] = useState<ResellerProfile | null>(null);
 
-  const [connectedDeviceId, setConnectedDeviceId] = useState<string | null>(null);
-  const [pendingConnect, setPendingConnect] = useState<{
-    mac: string;
-    key: string;
-    mode: 'connect' | 'register';
-    platform: DevicePlatform;
-  } | null>(null);
+  // Passwordless / Email-less Client Portal Session (MAC + 6-digit Device Key ONLY)
+  const [clientDevice, setClientDevice] = useState<DiamondDevice | null>(null);
+  const [clientPlaylists, setClientPlaylists] = useState<DiamondPlaylist[]>([]);
+  const [recentClientDevices, setRecentClientDevices] = useState<RecentClientDevice[]>(() =>
+    loadRecentClientDevices()
+  );
   const lastAuthUidRef = React.useRef<string | null>(null);
+  const autoConnectRanRef = React.useRef(false);
 
   // Startup Firestore connectivity validation
   useEffect(() => {
     void testFirestoreConnection();
   }, []);
 
-  // Load authenticated user's Firestore workspace
+  // Load authenticated Admin/Reseller Firestore workspace
   const loadFirestoreWorkspace = useCallback(async (user: User) => {
     setIsLoadingData(true);
     try {
@@ -117,13 +122,8 @@ function DiamondPlusWorkspace() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       const nextUid = user?.uid ?? null;
-      const uidChanged = lastAuthUidRef.current !== nextUid;
       lastAuthUidRef.current = nextUid;
       setAuthUser(user);
-      if (uidChanged) {
-        setConnectedDeviceId(null);
-        setFirestorePlaylists([]);
-      }
       if (user) {
         const cached = getCachedAccessToken();
         if (cached) {
@@ -144,6 +144,29 @@ function DiamondPlusWorkspace() {
     return () => unsubscribe();
   }, [loadFirestoreWorkspace]);
 
+  // Live Firestore onSnapshot subscription for the connected MAC + Device Key session
+  useEffect(() => {
+    if (!clientDevice) return;
+    const unsubscribe = subscribeDeviceSyncLive(
+      clientDevice.macAddress,
+      clientDevice.deviceKey,
+      ({ device: liveDevice, playlists: livePlaylists }) => {
+        setClientDevice((prev) =>
+          prev
+            ? {
+                ...liveDevice,
+                platform: prev.platform || liveDevice.platform,
+                cacheClearedAt: prev.cacheClearedAt || liveDevice.cacheClearedAt,
+              }
+            : liveDevice
+        );
+        setClientPlaylists(livePlaylists);
+      },
+      clientDevice.platform
+    );
+    return () => unsubscribe();
+  }, [clientDevice?.id, clientDevice?.deviceKey]);
+
   // Persist demo state mutations locally
   useEffect(() => {
     saveDemoState(demoState);
@@ -161,10 +184,38 @@ function DiamondPlusWorkspace() {
       }
     : demoState.reseller;
 
-  const connectedDevice = useMemo(
-    () => devices.find((d) => d.id === connectedDeviceId) || null,
-    [devices, connectedDeviceId]
-  );
+  // Merge recent client devices + authenticated admin/reseller devices for quick access
+  const portalQuickDevices = useMemo<DiamondDevice[]>(() => {
+    const byMac = new Map<string, DiamondDevice>();
+    if (authUser) {
+      for (const dev of firestoreDevices) {
+        byMac.set(dev.macAddress.toUpperCase(), dev);
+      }
+    }
+    for (const recent of recentClientDevices) {
+      const mac = recent.macAddress.toUpperCase();
+      if (!byMac.has(mac)) {
+        byMac.set(mac, {
+          id: macToDocId(mac),
+          macAddress: mac,
+          deviceKey: recent.deviceKey,
+          ownerId: 'device_self',
+          licenseType: recent.licenseType,
+          expiresAt: '',
+          parentalPin: '0000',
+          theme: 'sapphire_dark',
+          streamFormat: 'm3u8',
+          playerEngine: 'exoplayer_hw',
+          language: 'fr',
+          cacheClearedAt: '',
+          platform: recent.platform,
+        });
+      }
+    }
+    return Array.from(byMac.values());
+  }, [authUser, firestoreDevices, recentClientDevices]);
+
+  const connectedDevice = clientDevice;
 
   const previewDevice = useMemo(() => {
     if (connectedDevice) return connectedDevice;
@@ -176,13 +227,11 @@ function DiamondPlusWorkspace() {
   }, [connectedDevice, devices, demoState.devices]);
 
   const activePlaylists = useMemo(() => {
-    const targetId = connectedDevice?.id ?? previewDevice?.id;
+    if (connectedDevice) return clientPlaylists;
+    const targetId = previewDevice?.id;
     if (!targetId) return [];
-    if (authUser) {
-      return connectedDevice?.id === targetId ? firestorePlaylists : [];
-    }
     return demoState.playlists[targetId] || [];
-  }, [authUser, connectedDevice, previewDevice, firestorePlaylists, demoState.playlists]);
+  }, [connectedDevice, clientPlaylists, previewDevice, demoState.playlists]);
 
   const handleNavigate = (section: AppSection) => {
     setActiveSection(section);
@@ -199,89 +248,41 @@ function DiamondPlusWorkspace() {
     }
   };
 
+  /**
+   * Email-less Client Portal Login:
+   * Uses ONLY MAC Address + 6-digit Device Key against Firestore `/deviceSync/{MAC}_{KEY}`.
+   * No Google account or email address required!
+   */
   const handleConnectDevice = useCallback(
     async (
       mac: string,
       deviceKey: string,
-      overrideUser?: User | null
+      platform: DevicePlatform = 'android_tv'
     ): Promise<{ ok: boolean; error?: string }> => {
       const normalizedMac = mac.trim().toUpperCase();
       const normalizedKey = deviceKey.trim();
-      const normalizedId = macToDocId(normalizedMac);
-      const activeUser = overrideUser ?? authUser;
 
-      if (!activeUser && normalizedMac !== DEMO_MAC) {
-        setPendingConnect({
-          mac: normalizedMac,
-          key: normalizedKey,
-          mode: 'connect',
-          platform: 'android_tv',
+      try {
+        const result = await connectDeviceByMacAndKeyPasswordless({
+          macAddress: normalizedMac,
+          deviceKey: normalizedKey,
+          platform,
         });
-        try {
-          const result = await signInWithGoogle();
-          setGmailAccessToken(result.accessToken);
-          return { ok: true };
-        } catch {
-          setPendingConnect(null);
-          return {
-            ok: false,
-            error:
-              'Connexion Google requise pour associer votre adresse MAC et synchroniser vos playlists vers votre appareil.',
-          };
-        }
-      }
-
-      if (activeUser) {
-        try {
-          const result = await upsertOrConnectDeviceFirestore(activeUser, {
-            macAddress: normalizedMac,
-            deviceKey: normalizedKey,
-            platform: 'android_tv',
-          });
-          setFirestoreDevices((prev) => {
-            const exists = prev.some((d) => d.id === result.device.id);
-            return exists
-              ? prev.map((d) => (d.id === result.device.id ? result.device : d))
-              : [result.device, ...prev];
-          });
-          setConnectedDeviceId(result.device.id);
-          setFirestorePlaylists(result.playlists);
-          return { ok: true };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          return {
-            ok: false,
-            error:
-              msg.includes('déjà associée') ||
-              msg.includes('Impossible d’associer') ||
-              msg.includes('introuvable')
-                ? msg
-                : 'Erreur de connexion Firestore. Vérifiez que vous êtes connecté avec Google puis réessayez.',
-          };
-        }
-      }
-
-      const existingByMac = devices.find((d) => d.id === normalizedId);
-      if (existingByMac) {
-        if (existingByMac.deviceKey !== normalizedKey) {
-          setDemoState((prev) => ({
-            ...prev,
-            devices: prev.devices.map((d) =>
-              d.id === normalizedId ? { ...d, deviceKey: normalizedKey } : d
-            ),
-          }));
-        }
-        setConnectedDeviceId(existingByMac.id);
+        setClientDevice(result.device);
+        setClientPlaylists(result.playlists);
+        setRecentClientDevices(rememberRecentClientDevice(result.device));
         return { ok: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error('Erreur connexion MAC + Device Key:', msg);
+        return {
+          ok: false,
+          error:
+            'Impossible de vérifier cet appareil sur le serveur cloud. Vérifiez votre Adresse MAC, votre Device Key à 6 chiffres et votre connexion Internet.',
+        };
       }
-
-      return await handleRegisterDevice({
-        macAddress: normalizedMac,
-        deviceKey: normalizedKey,
-        platform: 'android_tv',
-      });
     },
-    [authUser, devices]
+    []
   );
 
   const handleRegisterDevice = async (params: {
@@ -289,111 +290,21 @@ function DiamondPlusWorkspace() {
     deviceKey: string;
     platform: DevicePlatform;
   }): Promise<{ ok: boolean; error?: string }> => {
-    const normalizedMac = params.macAddress.trim().toUpperCase();
-    const docId = macToDocId(normalizedMac);
-
-    if (!authUser && normalizedMac !== DEMO_MAC) {
-      setPendingConnect({
-        mac: normalizedMac,
-        key: params.deviceKey.trim(),
-        mode: 'register',
-        platform: params.platform,
-      });
-      try {
-        const result = await signInWithGoogle();
-        setGmailAccessToken(result.accessToken);
-        return { ok: true };
-      } catch {
-        setPendingConnect(null);
-        return {
-          ok: false,
-          error: 'Connexion Google requise pour enregistrer une nouvelle adresse MAC.',
-        };
-      }
-    }
-
-    if (authUser) {
-      try {
-        const res = await upsertOrConnectDeviceFirestore(authUser, {
-          macAddress: normalizedMac,
-          deviceKey: params.deviceKey.trim(),
-          platform: params.platform,
-        });
-        setFirestoreDevices((prev) => {
-          const exists = prev.some((d) => d.id === res.device.id);
-          return exists
-            ? prev.map((d) => (d.id === res.device.id ? res.device : d))
-            : [res.device, ...prev];
-        });
-        setConnectedDeviceId(res.device.id);
-        setFirestorePlaylists(res.playlists);
-        return { ok: true };
-      } catch (err) {
-        return {
-          ok: false,
-          error:
-            err instanceof Error ? err.message : 'Impossible d’enregistrer ou associer cet appareil.',
-        };
-      }
-    }
-
-    if (devices.some((d) => d.id === docId)) {
-      return { ok: false, error: 'Cette adresse MAC est déjà enregistrée.' };
-    }
-
-    const expires = new Date();
-    expires.setDate(expires.getDate() + 7);
-    const newDevice: DiamondDevice = {
-      id: docId,
-      macAddress: normalizedMac,
-      deviceKey: params.deviceKey,
-      ownerId: 'demo_user',
-      licenseType: 'trial_7_days',
-      expiresAt: expires.toISOString(),
-      parentalPin: '0000',
-      theme: 'sapphire_dark',
-      streamFormat: 'm3u8',
-      playerEngine: 'exoplayer_hw',
-      language: 'fr',
-      cacheClearedAt: '',
-      platform: params.platform,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    setDemoState((prev) => ({
-      ...prev,
-      devices: [newDevice, ...prev.devices],
-      playlists: { ...prev.playlists, [docId]: [] },
-    }));
-    setConnectedDeviceId(docId);
-    return { ok: true };
+    return await handleConnectDevice(params.macAddress, params.deviceKey, params.platform);
   };
 
-  // Automatically complete pending MAC+Key pairing once Google Sign-In finishes
+  // Auto-connect seamlessly when scanning QR code (?mac=...&key=... in URL)
   useEffect(() => {
-    if (!authUser || !pendingConnect) return;
-    const target = pendingConnect;
-    setPendingConnect(null);
-    void (async () => {
-      try {
-        const res = await upsertOrConnectDeviceFirestore(authUser, {
-          macAddress: target.mac,
-          deviceKey: target.key,
-          platform: target.platform,
-        });
-        setFirestoreDevices((prev) => {
-          const exists = prev.some((d) => d.id === res.device.id);
-          return exists
-            ? prev.map((d) => (d.id === res.device.id ? res.device : d))
-            : [res.device, ...prev];
-        });
-        setConnectedDeviceId(res.device.id);
-        setFirestorePlaylists(res.playlists);
-      } catch (err) {
-        console.error('Auto-pair après Google Sign-In échoué:', err);
-      }
-    })();
-  }, [authUser, pendingConnect]);
+    if (autoConnectRanRef.current) return;
+    if (
+      initialQuery.section === 'portal' &&
+      initialQuery.mac &&
+      initialQuery.key.length === 6
+    ) {
+      autoConnectRanRef.current = true;
+      void handleConnectDevice(initialQuery.mac, initialQuery.key);
+    }
+  }, [initialQuery, handleConnectDevice]);
 
   const handleSavePlaylist = async (
     playlist: Omit<DiamondPlaylist, 'id' | 'deviceId' | 'ownerId' | 'createdAt' | 'updatedAt'>,
@@ -401,91 +312,77 @@ function DiamondPlusWorkspace() {
   ) => {
     if (!connectedDevice) return;
 
-    if (authUser) {
-      const sharedClientUid =
-        connectedDevice.pairedClientUid ||
-        (connectedDevice.ownerId !== authUser.uid ? authUser.uid : connectedDevice.ownerId);
-      const saved = await savePlaylistFirestore(
-        authUser,
-        connectedDevice.id,
-        playlist,
-        existingId,
-        sharedClientUid
-      );
-      let nextList = existingId
-        ? firestorePlaylists.map((p) => (p.id === existingId ? saved : p))
-        : [saved, ...firestorePlaylists];
-      if (saved.isDefault) {
-        await setDefaultPlaylistFirestore(connectedDevice.id, nextList, saved.id);
-        nextList = nextList.map((p) => ({ ...p, isDefault: p.id === saved.id }));
-      }
-      setFirestorePlaylists(nextList);
-      await publishDeviceSyncFirestore(connectedDevice, nextList);
-      return;
+    const playlistId =
+      existingId || `pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const savedEntry: DiamondPlaylist = {
+      ...playlist,
+      id: playlistId,
+      deviceId: connectedDevice.id,
+      ownerId: connectedDevice.ownerId || 'device_self',
+      updatedAt: new Date().toISOString(),
+    };
+
+    let nextList = existingId
+      ? clientPlaylists.map((p) => (p.id === existingId ? savedEntry : p))
+      : [savedEntry, ...clientPlaylists];
+
+    if (savedEntry.isDefault || nextList.length === 1) {
+      nextList = nextList.map((p) => ({ ...p, isDefault: p.id === savedEntry.id }));
     }
 
-    setDemoState((prev) => {
-      const current = prev.playlists[connectedDevice.id] || [];
-      const id = existingId || `pl_${Date.now()}`;
-      const newEntry: DiamondPlaylist = {
-        ...playlist,
-        id,
-        deviceId: connectedDevice.id,
-        ownerId: 'demo_user',
-        updatedAt: new Date().toISOString(),
-      };
-      let updated = existingId
-        ? current.map((p) => (p.id === existingId ? newEntry : p))
-        : [newEntry, ...current];
-      if (newEntry.isDefault) {
-        updated = updated.map((p) => ({ ...p, isDefault: p.id === newEntry.id }));
+    // Immediate real-time sync to Firestore `/deviceSync/{MAC}_{KEY}` (no email needed!)
+    await updateDeviceSyncPlaylistsPasswordless(connectedDevice, nextList);
+    setClientPlaylists(nextList);
+
+    // Optional mirror into `/devices/{id}/playlists` if an authenticated admin/owner is logged in
+    if (authUser && firestoreDevices.some((d) => d.id === connectedDevice.id)) {
+      try {
+        await savePlaylistFirestore(authUser, connectedDevice.id, playlist, existingId);
+        if (savedEntry.isDefault) {
+          await setDefaultPlaylistFirestore(connectedDevice.id, nextList, savedEntry.id);
+        }
+      } catch {
+        // Primary deviceSync write already succeeded
       }
-      return {
-        ...prev,
-        playlists: { ...prev.playlists, [connectedDevice.id]: updated },
-      };
-    });
+    }
   };
 
   const handleDeletePlaylist = async (playlistId: string) => {
     if (!connectedDevice) return;
-    if (authUser) {
-      await deletePlaylistFirestore(connectedDevice.id, playlistId);
-      const nextList = firestorePlaylists.filter((p) => p.id !== playlistId);
-      setFirestorePlaylists(nextList);
-      await publishDeviceSyncFirestore(connectedDevice, nextList);
-      return;
+    let nextList = clientPlaylists.filter((p) => p.id !== playlistId);
+    if (nextList.length > 0 && !nextList.some((p) => p.isDefault)) {
+      nextList = nextList.map((p, idx) => ({ ...p, isDefault: idx === 0 }));
     }
-    setDemoState((prev) => ({
-      ...prev,
-      playlists: {
-        ...prev.playlists,
-        [connectedDevice.id]: (prev.playlists[connectedDevice.id] || []).filter(
-          (p) => p.id !== playlistId
-        ),
-      },
-    }));
+
+    await updateDeviceSyncPlaylistsPasswordless(connectedDevice, nextList);
+    setClientPlaylists(nextList);
+
+    if (authUser && firestoreDevices.some((d) => d.id === connectedDevice.id)) {
+      try {
+        await deletePlaylistFirestore(connectedDevice.id, playlistId);
+      } catch {
+        // Primary deviceSync write already succeeded
+      }
+    }
   };
 
   const handleSetDefaultPlaylist = async (playlistId: string) => {
     if (!connectedDevice) return;
-    if (authUser) {
-      await setDefaultPlaylistFirestore(connectedDevice.id, firestorePlaylists, playlistId);
-      const nextList = firestorePlaylists.map((p) => ({ ...p, isDefault: p.id === playlistId }));
-      setFirestorePlaylists(nextList);
-      await publishDeviceSyncFirestore(connectedDevice, nextList);
-      return;
-    }
-    setDemoState((prev) => ({
-      ...prev,
-      playlists: {
-        ...prev.playlists,
-        [connectedDevice.id]: (prev.playlists[connectedDevice.id] || []).map((p) => ({
-          ...p,
-          isDefault: p.id === playlistId,
-        })),
-      },
+    const nextList = clientPlaylists.map((p) => ({
+      ...p,
+      isDefault: p.id === playlistId,
     }));
+
+    await updateDeviceSyncPlaylistsPasswordless(connectedDevice, nextList);
+    setClientPlaylists(nextList);
+
+    if (authUser && firestoreDevices.some((d) => d.id === connectedDevice.id)) {
+      try {
+        await setDefaultPlaylistFirestore(connectedDevice.id, nextList, playlistId);
+      } catch {
+        // Primary deviceSync write already succeeded
+      }
+    }
   };
 
   const handleUpdateDeviceSettings = async (
@@ -501,16 +398,35 @@ function DiamondPlusWorkspace() {
     const target = connectedDevice || previewDevice;
     if (!target) return;
 
-    if (authUser) {
-      await updateDeviceSettingsFirestore(target.id, updates);
-      const updatedTarget = { ...target, ...updates };
-      setFirestoreDevices((prev) =>
-        prev.map((d) => (d.id === target.id ? updatedTarget : d))
-      );
-      await publishDeviceSyncFirestore(
-        updatedTarget,
-        connectedDevice?.id === target.id ? firestorePlaylists : []
-      );
+    if (connectedDevice) {
+      const syncableUpdates: Partial<{
+        parentalPin: string;
+        theme: AppTheme;
+        streamFormat: StreamFormat;
+        playerEngine: PlayerEngine;
+        language: AppLanguage;
+      }> = {};
+      if (updates.parentalPin !== undefined) syncableUpdates.parentalPin = updates.parentalPin;
+      if (updates.theme !== undefined) syncableUpdates.theme = updates.theme;
+      if (updates.streamFormat !== undefined) syncableUpdates.streamFormat = updates.streamFormat;
+      if (updates.playerEngine !== undefined) syncableUpdates.playerEngine = updates.playerEngine;
+      if (updates.language !== undefined) syncableUpdates.language = updates.language;
+
+      if (Object.keys(syncableUpdates).length > 0) {
+        await updateDeviceSyncSettingsPasswordless(connectedDevice, syncableUpdates);
+      }
+      setClientDevice((prev) => (prev ? { ...prev, ...updates } : prev));
+
+      if (authUser && firestoreDevices.some((d) => d.id === connectedDevice.id)) {
+        try {
+          await updateDeviceSettingsFirestore(connectedDevice.id, updates);
+          setFirestoreDevices((prev) =>
+            prev.map((d) => (d.id === connectedDevice.id ? { ...d, ...updates } : d))
+          );
+        } catch {
+          // Primary deviceSync write already succeeded
+        }
+      }
       return;
     }
 
@@ -659,18 +575,22 @@ function DiamondPlusWorkspace() {
     if (!dev) {
       return { ok: false, message: 'Aucun appareil sélectionné.' };
     }
-    if (!authUser) {
-      return {
-        ok: false,
-        message: 'Connectez-vous avec Google pour pousser vos données vers l’application Android.',
-      };
-    }
     try {
-      const playlistsForSync =
-        connectedDevice?.id === dev.id
-          ? firestorePlaylists
-          : await fetchDevicePlaylistsFirestore(authUser, dev.id);
-      const syncResult = await publishDeviceSyncFirestore(dev, playlistsForSync);
+      if (!targetDevice && connectedDevice) {
+        await updateDeviceSyncPlaylistsPasswordless(connectedDevice, clientPlaylists);
+        return {
+          ok: true,
+          message: `Synchronisé en temps réel vers ${dev.macAddress} (Key ${dev.deviceKey}) — ${clientPlaylists.length} playlist(s). Elles apparaissent automatiquement dans votre application Diamond+.`,
+        };
+      }
+      if (!authUser) {
+        return {
+          ok: false,
+          message: 'Connectez cet appareil via MAC + Device Key pour pousser la synchronisation.',
+        };
+      }
+      const playlistsForSync = await fetchDevicePlaylistsFirestore(authUser, dev.id);
+      const syncResult = await publishDeviceSyncFirestore(dev, playlistsForSync, true);
       if (!syncResult.ok) {
         return {
           ok: false,
@@ -679,7 +599,7 @@ function DiamondPlusWorkspace() {
       }
       return {
         ok: true,
-        message: `Synchronisé vers ${dev.macAddress} (Key ${dev.deviceKey}) — ${playlistsForSync.length} playlist(s). Cliquez sur Reload dans l’app Android.`,
+        message: `Synchronisé vers ${dev.macAddress} (Key ${dev.deviceKey}). L’application Diamond+ se met à jour automatiquement.`,
       };
     } catch (err) {
       return {
@@ -711,18 +631,18 @@ function DiamondPlusWorkspace() {
             onClick={() => handleNavigate('landing')}
             className="inline-flex items-center gap-2.5 text-lg font-display font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <svg width="24" height="24" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true">
               <path
-                d="M18 3L31 14L18 33L5 14L18 3Z"
-                stroke="#38BDF8"
-                strokeWidth="2.5"
-                fill="#2563EB"
-                fillOpacity="0.28"
+                d="M18 3L32 14L18 33L4 14L18 3Z"
+                stroke="#F5A623"
+                strokeWidth="2.4"
+                fill="#F5A623"
+                fillOpacity="0.22"
               />
-              <path d="M5 14H31M18 3L13 14L18 33L23 14L18 3Z" stroke="#38BDF8" strokeWidth="1.6" />
+              <path d="M4 14H32M18 3L12.5 14L18 33L23.5 14L18 3Z" stroke="#FDE68A" strokeWidth="1.5" />
             </svg>
             <span>
-              Diamond<span className="text-[#38BDF8]">+</span>
+              Diamond<span className="text-[#F5A623]">+</span>
             </span>
           </button>
 
@@ -829,7 +749,7 @@ function DiamondPlusWorkspace() {
         {activeSection === 'portal' && (
           <ManagePlaylistPortal
             authUser={authUser}
-            devices={devices}
+            devices={portalQuickDevices}
             connectedDevice={connectedDevice}
             playlists={activePlaylists}
             isLoading={isLoadingData}
@@ -838,7 +758,10 @@ function DiamondPlusWorkspace() {
             onSignInGoogle={handleSignInGoogle}
             onConnectDevice={handleConnectDevice}
             onRegisterDevice={handleRegisterDevice}
-            onDisconnectDevice={() => setConnectedDeviceId(null)}
+            onDisconnectDevice={() => {
+              setClientDevice(null);
+              setClientPlaylists([]);
+            }}
             onSavePlaylist={handleSavePlaylist}
             onDeletePlaylist={handleDeletePlaylist}
             onSetDefaultPlaylist={handleSetDefaultPlaylist}
@@ -902,8 +825,20 @@ function DiamondPlusWorkspace() {
         <div className="max-w-7xl mx-auto px-6 py-12 space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-3">
-              <div className="text-lg font-display font-bold text-white">
-                Diamond<span className="text-[#38BDF8]">+</span>
+              <div className="inline-flex items-center gap-2 text-lg font-display font-bold text-white">
+                <svg width="22" height="22" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <path
+                    d="M18 3L32 14L18 33L4 14L18 3Z"
+                    stroke="#F5A623"
+                    strokeWidth="2.4"
+                    fill="#F5A623"
+                    fillOpacity="0.22"
+                  />
+                  <path d="M4 14H32M18 3L12.5 14L18 33L23.5 14L18 3Z" stroke="#FDE68A" strokeWidth="1.5" />
+                </svg>
+                <span>
+                  Diamond<span className="text-[#F5A623]">+</span>
+                </span>
               </div>
               <p className="text-xs text-slate-400 leading-relaxed max-w-md">
                 Avertissement légal obligatoire : Diamond+ est uniquement un lecteur multimédia

@@ -72,9 +72,23 @@ fun isTvDevice(context: Context): Boolean {
     return uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
 }
 
+/**
+ * Applies standard TV overscan safe margins on Android TV / Fire TV / Firestick devices
+ * while preserving full edge-to-edge space on phones and tablets.
+ */
+fun Modifier.tvOverscanSafePadding(enabled: Boolean = true): Modifier = composed {
+    val context = LocalContext.current
+    val isTv = remember(context) { isTvDevice(context) }
+    if (enabled && isTv) {
+        this.padding(horizontal = 24.dp, vertical = 16.dp)
+    } else {
+        this
+    }
+}
+
 fun Modifier.diamondFocusable(
     shape: Shape = RoundedCornerShape(12.dp),
-    focusedScale: Float = 1.03f,
+    focusedScale: Float = 1.04f,
     focusedBorderColor: Color = DiamondProColors.GoldPrimary
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
@@ -84,7 +98,7 @@ fun Modifier.diamondFocusable(
         .focusable()
         .then(
             if (focused) {
-                Modifier.border(2.dp, focusedBorderColor, shape)
+                Modifier.border(2.5.dp, focusedBorderColor, shape)
             } else {
                 Modifier
             }

@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -13,6 +14,7 @@ import {
   where,
   writeBatch,
   type DocumentData,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
@@ -527,15 +529,263 @@ function serializePlaylistsForSync(playlists: DiamondPlaylist[]): string {
     serverUrl: pl.serverUrl,
     username: pl.username,
     password: pl.password,
-    isActive: pl.isDefault,
+    isPinProtected: Boolean(pl.isPinProtected),
+    isActive: Boolean(pl.isDefault),
   }));
   const json = JSON.stringify(compact);
   return json.length <= 50000 ? json : JSON.stringify(compact.slice(0, 15));
 }
 
-export async function publishDeviceSyncFirestore(
+export function parseSyncPlaylistsJson(
+  raw: string,
+  deviceId: string,
+  ownerId: string
+): DiamondPlaylist[] {
+  try {
+    const parsed = JSON.parse(raw || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item, idx) => ({
+        id: String(item.id || `pl_sync_${idx + 1}`),
+        deviceId,
+        ownerId,
+        name: String(item.name || 'Playlist').slice(0, BLUEPRINT_LIMITS.PLAYLIST_NAME_MAX),
+        type: (item.type === 'xtream' ? 'xtream' : 'm3u') as PlaylistType,
+        m3uUrl: String(item.m3uUrl || '').slice(0, BLUEPRINT_LIMITS.M3U_URL_MAX),
+        epgUrl: String(item.epgUrl || '').slice(0, BLUEPRINT_LIMITS.EPG_URL_MAX),
+        serverUrl: String(item.serverUrl || '').slice(0, BLUEPRINT_LIMITS.SERVER_URL_MAX),
+        username: String(item.username || '').slice(0, BLUEPRINT_LIMITS.USERNAME_MAX),
+        password: String(item.password || '').slice(0, BLUEPRINT_LIMITS.PASSWORD_MAX),
+        isPinProtected: Boolean(item.isPinProtected),
+        isDefault: Boolean(item.isActive ?? item.isDefault),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function mapDeviceSyncDocToState(
+  syncData: DocumentData,
+  platformFallback: DevicePlatform = 'android_tv'
+): { device: DiamondDevice; playlists: DiamondPlaylist[] } {
+  const deviceId = String(syncData.deviceId ?? '');
+  const ownerId = String(syncData.ownerId ?? 'device_self');
+  const device: DiamondDevice = {
+    id: deviceId,
+    macAddress: String(syncData.macAddress ?? '').toUpperCase(),
+    deviceKey: String(syncData.deviceKey ?? ''),
+    ownerId,
+    pairedClientUid: syncData.pairedClientUid ? String(syncData.pairedClientUid) : undefined,
+    licenseType: (syncData.licenseType ?? 'trial_7_days') as LicenseType,
+    expiresAt: String(syncData.expiresAt ?? addDaysIso(7)),
+    parentalPin: String(syncData.parentalPin ?? '0000'),
+    theme: (syncData.theme ?? 'sapphire_dark') as AppTheme,
+    streamFormat: (syncData.streamFormat ?? 'm3u8') as StreamFormat,
+    playerEngine: (syncData.playerEngine ?? 'exoplayer_hw') as PlayerEngine,
+    language: (syncData.language ?? 'fr') as AppLanguage,
+    cacheClearedAt: '',
+    platform: platformFallback,
+    updatedAt: syncData.updatedAt ? toIsoString(syncData.updatedAt) : new Date().toISOString(),
+  };
+  const playlists = parseSyncPlaylistsJson(
+    String(syncData.playlistsJson ?? '[]'),
+    deviceId,
+    ownerId
+  );
+  return { device, playlists };
+}
+
+/**
+ * Email-less / Passwordless Client Portal login using ONLY MAC Address + 6-digit Device Key.
+ * Reads `/deviceSync/{MAC}_{KEY}` in Firestore; if not yet registered, automatically initializes
+ * the device sync session (`trial_7_days`) so playlists can be added immediately and pushed
+ * in real time to the Diamond+ app.
+ */
+export async function connectDeviceByMacAndKeyPasswordless(params: {
+  macAddress: string;
+  deviceKey: string;
+  platform?: DevicePlatform;
+}): Promise<{ device: DiamondDevice; playlists: DiamondPlaylist[]; created: boolean }> {
+  const normalizedMac = params.macAddress.trim().toUpperCase();
+  const normalizedKey = params.deviceKey.trim();
+  const deviceId = macToDocId(normalizedMac);
+  const syncId = buildSyncId(deviceId, normalizedKey);
+  const path = `deviceSync/${syncId}`;
+  const syncRef = doc(db, 'deviceSync', syncId);
+
+  try {
+    const snap = await getDoc(syncRef);
+    if (snap.exists()) {
+      const mapped = mapDeviceSyncDocToState(snap.data(), params.platform || 'android_tv');
+      return { ...mapped, created: false };
+    }
+
+    const expiresAt = addDaysIso(7);
+    await setDoc(syncRef, {
+      deviceId,
+      macAddress: normalizedMac,
+      deviceKey: normalizedKey,
+      ownerId: 'device_self',
+      pairedClientUid: '',
+      licenseType: 'trial_7_days',
+      expiresAt,
+      parentalPin: '0000',
+      theme: 'sapphire_dark',
+      streamFormat: 'm3u8',
+      playerEngine: 'exoplayer_hw',
+      language: 'fr',
+      playlistsJson: '[]',
+      updatedAt: serverTimestamp(),
+    });
+
+    const createdDevice: DiamondDevice = {
+      id: deviceId,
+      macAddress: normalizedMac,
+      deviceKey: normalizedKey,
+      ownerId: 'device_self',
+      licenseType: 'trial_7_days',
+      expiresAt,
+      parentalPin: '0000',
+      theme: 'sapphire_dark',
+      streamFormat: 'm3u8',
+      playerEngine: 'exoplayer_hw',
+      language: 'fr',
+      cacheClearedAt: '',
+      platform: params.platform || 'android_tv',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    return { device: createdDevice, playlists: [], created: true };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
+ * Live Firestore onSnapshot subscription for the connected MAC + Device Key.
+ * Instantly reflects playlist changes and remote license activations from Admin/Resellers.
+ */
+export function subscribeDeviceSyncLive(
+  macAddress: string,
+  deviceKey: string,
+  onUpdate: (state: { device: DiamondDevice; playlists: DiamondPlaylist[] }) => void,
+  platformFallback: DevicePlatform = 'android_tv'
+): Unsubscribe {
+  const deviceId = macToDocId(macAddress);
+  const syncId = buildSyncId(deviceId, deviceKey.trim());
+  const path = `deviceSync/${syncId}`;
+  return onSnapshot(
+    doc(db, 'deviceSync', syncId),
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate(mapDeviceSyncDocToState(snap.data(), platformFallback));
+      }
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (e) {
+        console.error('DeviceSync live listener error:', e);
+      }
+    }
+  );
+}
+
+/**
+ * Saves updated playlists directly to `/deviceSync/{MAC}_{KEY}` without requiring email/Google sign-in.
+ */
+export async function updateDeviceSyncPlaylistsPasswordless(
   device: DiamondDevice,
   playlists: DiamondPlaylist[]
+): Promise<void> {
+  const syncId = buildSyncId(device.id, device.deviceKey);
+  const path = `deviceSync/${syncId}`;
+  try {
+    await updateDoc(doc(db, 'deviceSync', syncId), {
+      playlistsJson: serializePlaylistsForSync(playlists),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Saves player settings directly to `/deviceSync/{MAC}_{KEY}` without requiring email/Google sign-in.
+ */
+export async function updateDeviceSyncSettingsPasswordless(
+  device: DiamondDevice,
+  updates: Partial<{
+    parentalPin: string;
+    theme: AppTheme;
+    streamFormat: StreamFormat;
+    playerEngine: PlayerEngine;
+    language: AppLanguage;
+  }>
+): Promise<void> {
+  const syncId = buildSyncId(device.id, device.deviceKey);
+  const path = `deviceSync/${syncId}`;
+  const allowed: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if (updates.parentalPin !== undefined) allowed.parentalPin = updates.parentalPin;
+  if (updates.theme !== undefined) allowed.theme = updates.theme;
+  if (updates.streamFormat !== undefined) allowed.streamFormat = updates.streamFormat;
+  if (updates.playerEngine !== undefined) allowed.playerEngine = updates.playerEngine;
+  if (updates.language !== undefined) allowed.language = updates.language;
+  try {
+    await updateDoc(doc(db, 'deviceSync', syncId), allowed);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export interface RecentClientDevice {
+  macAddress: string;
+  deviceKey: string;
+  platform: DevicePlatform;
+  licenseType: LicenseType;
+  lastUsedAt: string;
+}
+
+const RECENT_DEVICES_STORAGE_KEY = 'diamondplus_recent_mac_devices_v1';
+
+export function loadRecentClientDevices(): RecentClientDevice[] {
+  try {
+    const raw = localStorage.getItem(RECENT_DEVICES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentClientDevice[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberRecentClientDevice(device: DiamondDevice): RecentClientDevice[] {
+  const current = loadRecentClientDevices().filter(
+    (d) => d.macAddress.toUpperCase() !== device.macAddress.toUpperCase()
+  );
+  const next: RecentClientDevice[] = [
+    {
+      macAddress: device.macAddress.toUpperCase(),
+      deviceKey: device.deviceKey,
+      platform: device.platform,
+      licenseType: device.licenseType,
+      lastUsedAt: new Date().toISOString(),
+    },
+    ...current,
+  ].slice(0, 6);
+  try {
+    localStorage.setItem(RECENT_DEVICES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
+
+export async function publishDeviceSyncFirestore(
+  device: DiamondDevice,
+  playlists: DiamondPlaylist[],
+  preserveExistingPlaylistsIfEmpty = false
 ): Promise<{ ok: boolean; syncId?: string; error?: string }> {
   if (!device.deviceKey || !/^[0-9]{6}$/.test(device.deviceKey)) {
     return { ok: false, error: 'Device Key à 6 chiffres requise pour la synchronisation Android.' };
@@ -543,6 +793,17 @@ export async function publishDeviceSyncFirestore(
   const syncId = buildSyncId(device.id, device.deviceKey);
   const path = `deviceSync/${syncId}`;
   try {
+    let playlistsJson = serializePlaylistsForSync(playlists);
+    if (preserveExistingPlaylistsIfEmpty && playlists.length === 0) {
+      const existingSnap = await getDoc(doc(db, 'deviceSync', syncId));
+      if (existingSnap.exists()) {
+        const existingJson = String(existingSnap.data().playlistsJson ?? '[]');
+        if (existingJson && existingJson !== '[]') {
+          playlistsJson = existingJson;
+        }
+      }
+    }
+
     await setDoc(doc(db, 'deviceSync', syncId), {
       deviceId: device.id,
       macAddress: device.macAddress.toUpperCase(),
@@ -556,7 +817,7 @@ export async function publishDeviceSyncFirestore(
       streamFormat: device.streamFormat,
       playerEngine: device.playerEngine || 'exoplayer_hw',
       language: device.language,
-      playlistsJson: serializePlaylistsForSync(playlists),
+      playlistsJson,
       updatedAt: serverTimestamp(),
     });
     return { ok: true, syncId };
@@ -1076,13 +1337,14 @@ export async function activateDeviceAtomicFirestore(params: {
     await batch.commit();
 
     // 4. Immediately sync activated license + existing playlists to /deviceSync/{MAC}_{KEY}
+    // Preserve any client-added passwordless playlists if /devices/{id}/playlists is empty.
     let existingPlaylists: DiamondPlaylist[] = [];
     try {
       existingPlaylists = await fetchDevicePlaylistsFirestore(params.user, deviceId);
     } catch {
       existingPlaylists = [];
     }
-    await publishDeviceSyncFirestore(updatedDevice, existingPlaylists);
+    await publishDeviceSyncFirestore(updatedDevice, existingPlaylists, true);
 
     return {
       device: updatedDevice,

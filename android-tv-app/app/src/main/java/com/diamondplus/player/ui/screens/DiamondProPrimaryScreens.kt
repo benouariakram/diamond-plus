@@ -306,6 +306,7 @@ fun DeviceAccessCard(
 // ============================================================================
 @Composable
 fun HomeBrowseScreen(
+    credentials: DeviceCredentials,
     activePlaylist: SavedPlaylistConfig?,
     planDaysLabel: String,
     isLifetime: Boolean,
@@ -524,6 +525,50 @@ fun HomeBrowseScreen(
                     }
                 }
 
+                // Persistent MAC Address & Device Key Bar (Tap to copy or manage playlists)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(DiamondProColors.BgDeepPanel)
+                        .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clickable {
+                            copyToClipboard(context, "MAC & Device Key", "${credentials.macAddress} / ${credentials.deviceKey}")
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "MAC",
+                            color = DiamondProColors.GoldPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = credentials.macAddress,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "Key ${credentials.deviceKey}",
+                        color = DiamondProColors.GoldPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
                 if (!loadStatusMessage.isNullOrBlank()) {
                     Text(
                         text = loadStatusMessage,
@@ -689,13 +734,30 @@ fun HomeBrowseScreen(
                                     text = if (activePlaylist != null) {
                                         "Active · ${formatCompactCount(channelsCount)} ch · ${formatCompactCount(moviesCount)} films · ${formatCompactCount(seriesCount)} séries"
                                     } else {
-                                        "Ajoutez une playlist M3U / Xtream"
+                                        "Ajoutez une playlist sur le site web avec votre MAC & Key"
                                     },
                                     color = DiamondProColors.TextSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(DiamondProColors.BgDeepPanel)
+                                        .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "MAC ${credentials.macAddress} · Key ${credentials.deviceKey}",
+                                        color = DiamondProColors.GoldPrimary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 if (!isLifetime) {
                                     Box(
                                         modifier = Modifier

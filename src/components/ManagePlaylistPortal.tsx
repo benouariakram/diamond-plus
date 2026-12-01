@@ -326,36 +326,19 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Left Login Form Card */}
           <div className="lg:col-span-6 rounded-2xl bg-[#12151E] border border-[#1F2433] p-8 sm:p-10 space-y-7">
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-[#38BDF8]">
-                Portail Client · Manage Playlist
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#F5A623]">
+                Portail Client Diamond+ · Sans e-mail ni mot de passe
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                Connexion de votre appareil
+                Connexion par Adresse MAC &amp; Device Key
               </h1>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Saisissez l’Adresse MAC et la Device Key affichées dans l’application Diamond+ sur
-                votre téléviseur ou boîtier Android. Tout nouvel appareil est enregistré
-                automatiquement avec 7 jours d’essai gratuit dès la première connexion.
+                Saisissez uniquement l’Adresse MAC et la Device Key à 6 chiffres affichées dans votre
+                application Diamond+ (TV, Firestick, Mobile ou Tablette). Vos playlists ajoutées ici
+                sont transférées automatiquement vers votre appareil en temps réel.
               </p>
             </div>
-
-            {!authUser && (
-              <div className="rounded-xl bg-amber-950/35 border border-amber-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="text-xs text-amber-100 leading-relaxed">
-                  <span className="font-semibold text-amber-300">Important :</span> Connectez-vous
-                  avec Google avant d’ajouter vos playlists afin qu’elles soient envoyées en direct
-                  vers votre application Android / TV.
-                </p>
-                <button
-                  type="button"
-                  onClick={onSignInGoogle}
-                  className="px-3.5 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Connexion Google
-                </button>
-              </div>
-            )}
 
             {!showRegisterForm ? (
               <form onSubmit={handleLoginSubmit} className="space-y-5">
@@ -507,47 +490,57 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             )}
           </div>
 
-          {/* Right Panel: Cloud Sync + Known Devices Shortcut */}
+          {/* Right Panel: Automatic Real-Time Sync Info + Recent Devices */}
           <div className="lg:col-span-6 space-y-6">
-            <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-7 space-y-4">
-              <div className="flex items-start justify-between gap-4">
+            <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-7 space-y-5">
+              <div className="space-y-1.5">
+                <div className="text-sm font-semibold text-white flex items-center gap-2">
+                  <Cloud className="w-4 h-4 text-[#F5A623]" />
+                  Synchronisation automatique Web → Application Diamond+
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Aucun compte e-mail n’est nécessaire. Votre Adresse MAC et votre Device Key
+                  servent de clé unique et sécurisée pour lier directement ce portail à votre
+                  appareil.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#1F2433]">
                 <div className="space-y-1">
-                  <div className="text-sm font-semibold text-white flex items-center gap-2">
-                    <Cloud className="w-4 h-4 text-[#38BDF8]" />
-                    {authUser
-                      ? 'Synchronisation Firebase Firestore active'
-                      : 'Mode Démo local ou Synchronisation Firebase'}
-                  </div>
+                  <div className="text-xs font-mono font-semibold text-[#F5A623]">01. Relevez</div>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    {authUser
-                      ? `Connecté en tant que ${authUser.email}. Toutes vos playlists et réglages sont enregistrés en temps réel dans Firestore.`
-                      : 'Testez immédiatement sans compte avec la MAC de démo, ou connectez-vous avec Google pour sauvegarder vos appareils dans votre base Firebase Firestore.'}
+                    Ouvrez Diamond+ sur votre TV, Firestick, mobile ou tablette et notez la MAC et
+                    la Device Key.
                   </p>
                 </div>
-                {!authUser && (
-                  <button
-                    type="button"
-                    onClick={onSignInGoogle}
-                    className="px-4 py-2 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Connexion Google
-                  </button>
-                )}
+                <div className="space-y-1">
+                  <div className="text-xs font-mono font-semibold text-[#F5A623]">02. Ajoutez</div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Connectez-vous ici et ajoutez votre lien M3U ou vos identifiants Xtream Codes.
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-xs font-mono font-semibold text-[#F5A623]">03. Regardez</div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    La playlist apparaît automatiquement sur votre application sans rien retaper à
+                    la télécommande.
+                  </p>
+                </div>
               </div>
             </div>
 
             <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-7 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-white">
-                  Appareils disponibles dans votre espace ({devices.length})
+                  Appareils récents ({devices.length})
                 </h2>
                 <span className="text-xs text-slate-400">Accès rapide</span>
               </div>
 
               {devices.length === 0 ? (
                 <p className="text-xs text-slate-400 py-4">
-                  Aucun appareil enregistré pour le moment. Utilisez le formulaire à gauche pour en
-                  ajouter un.
+                  Aucun appareil mémorisé sur ce navigateur. Saisissez votre Adresse MAC et votre
+                  Device Key à gauche pour associer votre appareil.
                 </p>
               ) : (
                 <div className="divide-y divide-[#1F2433] border-t border-[#1F2433]">
@@ -613,24 +606,24 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-              <span>Appareil connecté</span>
+              <span className="text-emerald-400 font-medium">Appareil lié en temps réel</span>
               <span aria-hidden="true">·</span>
               <span>{getPlatformLabel(connectedDevice.platform)}</span>
               <span aria-hidden="true">·</span>
-              <span>{authUser ? 'Synchronisé Firebase Firestore' : 'Mode Démo local'}</span>
+              <span>Synchronisation Cloud Diamond+ active</span>
             </div>
             <div className="flex flex-wrap items-baseline gap-4">
               <h1 className="text-2xl sm:text-3xl font-bold font-mono text-white tracking-wider tabular-nums">
                 {connectedDevice.macAddress}
               </h1>
-              <span className="text-sm text-slate-400 font-mono tabular-nums">
-                Key: {connectedDevice.deviceKey}
+              <span className="text-sm text-[#F5A623] font-mono font-semibold tabular-nums">
+                Device Key : {connectedDevice.deviceKey}
               </span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {authUser && onForceSyncDevice && (
+            {onForceSyncDevice && (
               <button
                 type="button"
                 disabled={syncingApk}
@@ -646,7 +639,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/45 text-xs font-semibold text-emerald-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${syncingApk ? 'animate-spin' : ''}`} />
-                {syncingApk ? 'Synchronisation...' : 'Synchroniser vers Android APK'}
+                {syncingApk ? 'Synchronisation...' : 'Synchroniser vers l’App'}
               </button>
             )}
             <button
@@ -674,23 +667,6 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             </button>
           </div>
         </div>
-
-        {!authUser && (
-          <div className="rounded-xl bg-amber-950/35 border border-amber-500/40 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-amber-100 leading-relaxed">
-              Vous êtes actuellement en <span className="font-semibold text-white">Mode Démo local</span> :
-              les playlists ajoutées ici ne sont pas encore envoyées à votre téléviseur. Connectez-vous
-              avec Google pour synchroniser cette MAC vers votre application Android APK.
-            </p>
-            <button
-              type="button"
-              onClick={onSignInGoogle}
-              className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Connexion Google (Sync APK)
-            </button>
-          </div>
-        )}
 
         {/* License Metrics Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-[#1F2433]">

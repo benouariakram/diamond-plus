@@ -3,12 +3,20 @@ package com.diamondplus.player.data.remote
 import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.data.local.SavedPlaylistConfig
 import com.diamondplus.player.ui.splash.LicenseStatus
+import com.google.gson.JsonArray
 import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +45,76 @@ class DiamondCloudSyncService @Inject constructor(
             "ai-studio-diamondmediaplay-f6d48b09-0b7b-43f1-af92-bc9a8099cf31"
         private const val FIREBASE_API_KEY =
             "AIzaSyBTXU2NEZEcNZtVcb1fOjgl1obTlMNQ2Fo"
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    }
+
+    /**
+     * Automatically registers this device's permanent MAC + 6-digit Device Key in Firestore
+     * on first launch (`/deviceSync/{MAC}_{KEY}`) so the client can immediately connect on
+     * the web portal without email and push playlists in real time.
+     */
+    private fun registerDeviceIfMissing(credentials: DeviceCredentials): Pair<Boolean, String> {
+        val syncDocId = "${credentials.documentId}_${credentials.deviceKey}"
+        val documentName =
+            "projects/$FIREBASE_PROJECT_ID/databases/$FIRESTORE_DATABASE_ID/documents/deviceSync/$syncDocId"
+        val commitUrl =
+            "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID" +
+                "/databases/$FIRESTORE_DATABASE_ID/documents:commit?key=$FIREBASE_API_KEY"
+
+        val isoFormatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val sevenDaysLaterIso = isoFormatter.format(Date(System.currentTimeMillis() + 7L * 24L * 3600L * 1000L))
+
+        fun strVal(value: String): JsonObject = JsonObject().apply { addProperty("stringValue", value) }
+
+        val fieldsObj = JsonObject().apply {
+            add("deviceId", strVal(credentials.documentId))
+            add("macAddress", strVal(credentials.macAddress.uppercase(Locale.US)))
+            add("deviceKey", strVal(credentials.deviceKey))
+            add("ownerId", strVal("device_self"))
+            add("pairedClientUid", strVal(""))
+            add("licenseType", strVal("trial_7_days"))
+            add("expiresAt", strVal(sevenDaysLaterIso))
+            add("parentalPin", strVal("0000"))
+            add("theme", strVal("sapphire_dark"))
+            add("streamFormat", strVal("ts"))
+            add("playerEngine", strVal("exoplayer_hw"))
+            add("language", strVal("fr"))
+            add("playlistsJson", strVal("[]"))
+        }
+
+        val updateObj = JsonObject().apply {
+            addProperty("name", documentName)
+            add("fields", fieldsObj)
+        }
+
+        val updatedAtTransform = JsonObject().apply {
+            addProperty("fieldPath", "updatedAt")
+            addProperty("setToServerValue", "REQUEST_TIME")
+        }
+
+        val writeObj = JsonObject().apply {
+            add("update", updateObj)
+            add("updateTransforms", JsonArray().apply { add(updatedAtTransform) })
+            add("currentDocument", JsonObject().apply { addProperty("exists", false) })
+        }
+
+        val rootBody = JsonObject().apply {
+            add("writes", JsonArray().apply { add(writeObj) })
+        }
+
+        val request = Request.Builder()
+            .url(commitUrl)
+            .post(rootBody.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .build()
+
+        return runCatching {
+            okHttpClient.newCall(request).execute().use { response ->
+                (response.isSuccessful || response.code == 409) to sevenDaysLaterIso
+            }
+        }.getOrDefault(false to sevenDaysLaterIso)
     }
 
     suspend fun fetchDeviceSync(credentials: DeviceCredentials): CloudSyncResult =
@@ -55,10 +133,25 @@ class DiamondCloudSyncService @Inject constructor(
             runCatching {
                 okHttpClient.newCall(request).execute().use { response ->
                     if (response.code == 404) {
-                        return@withContext CloudSyncResult(
-                            synced = false,
-                            statusNote = "Appareil non encore synchronisé sur le portail web"
-                        )
+                        val (registered, expiresIso) = registerDeviceIfMissing(credentials)
+                        return@withContext if (registered) {
+                            CloudSyncResult(
+                                synced = true,
+                                licenseStatus = LicenseStatus.TRIAL_7_DAYS,
+                                expiresAt = expiresIso,
+                                parentalPin = "0000",
+                                streamFormat = "ts",
+                                playerEngine = "exoplayer_hw",
+                                playlists = emptyList(),
+                                statusNote = "Appareil enregistré · Prêt pour ajout de playlist sur le portail web",
+                                syncSignature = "trial_7_days|$expiresIso|0000|ts|exoplayer_hw|[]"
+                            )
+                        } else {
+                            CloudSyncResult(
+                                synced = false,
+                                statusNote = "Appareil non encore synchronisé sur le portail web"
+                            )
+                        }
                     }
                     if (!response.isSuccessful) {
                         return@withContext CloudSyncResult(

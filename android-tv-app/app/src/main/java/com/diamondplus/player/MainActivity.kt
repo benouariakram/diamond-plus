@@ -2,6 +2,7 @@ package com.diamondplus.player
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
@@ -40,6 +41,8 @@ import com.diamondplus.player.ui.splash.AppStartupState
 import com.diamondplus.player.ui.splash.DiamondMainViewModel
 import com.diamondplus.player.ui.splash.LicenseStatus
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.isTvDevice
+import com.diamondplus.player.ui.theme.tvOverscanSafePadding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -123,6 +126,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isTvDevice(this)) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -150,12 +156,18 @@ class MainActivity : ComponentActivity() {
 
 private fun mergeCloudAndLocalPlaylists(
     local: List<SavedPlaylistConfig>,
-    cloud: List<SavedPlaylistConfig>
+    cloud: List<SavedPlaylistConfig>,
+    cloudSynced: Boolean
 ): List<SavedPlaylistConfig> {
-    if (cloud.isEmpty()) return local
+    if (!cloudSynced) return local
     val cloudKeys = cloud.map { "${it.type}|${it.m3uUrl}|${it.serverUrl}|${it.username}" }.toSet()
-    val localOnly = local.filterNot { "${it.type}|${it.m3uUrl}|${it.serverUrl}|${it.username}" in cloudKeys }
+    // Keep only locally-created playlists (not web-portal 'pl_*' entries) while mirroring web edits/deletions accurately
+    val localOnly = local.filterNot { item ->
+        item.id.startsWith("pl_") ||
+            "${item.type}|${item.m3uUrl}|${item.serverUrl}|${item.username}" in cloudKeys
+    }
     val combined = cloud + localOnly
+    if (combined.isEmpty()) return emptyList()
     val hasActive = combined.any { it.isActive }
     return if (hasActive) {
         combined
@@ -361,11 +373,11 @@ private fun DiamondProRootHost(
             lastCloudSyncSignature.isNotBlank() &&
             incomingSig != lastCloudSyncSignature
 
-        val mergedPlaylists = if (cloudResult.playlists.isNotEmpty()) {
-            mergeCloudAndLocalPlaylists(localSettings.playlists, cloudResult.playlists)
-        } else {
-            localSettings.playlists
-        }
+        val mergedPlaylists = mergeCloudAndLocalPlaylists(
+            local = localSettings.playlists,
+            cloud = cloudResult.playlists,
+            cloudSynced = cloudResult.synced
+        )
 
         val playlistsChanged = playlistListSignature(mergedPlaylists) != playlistListSignature(localSettings.playlists)
 
@@ -404,10 +416,10 @@ private fun DiamondProRootHost(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Background periodic web -> app sync polling every 15s (non-intrusive during playback)
+    // Near real-time web -> app sync polling every 5s (non-intrusive during fullscreen playback)
     LaunchedEffect(Unit) {
         while (true) {
-            delay(15_000L)
+            delay(5_000L)
             if (route != ProRoute.SPLASH_SETUP && route != ProRoute.FULLSCREEN) {
                 runCatching { applyCloudSyncCheck(showToastOnPlaylistChange = true) }
             }
@@ -423,11 +435,11 @@ private fun DiamondProRootHost(
         val localLoaded = localPlaylistStore.loadSettings()
         val (_, cloudResult) = viewModel.syncNow()
 
-        val mergedPlaylists = if (cloudResult.synced && cloudResult.playlists.isNotEmpty()) {
-            mergeCloudAndLocalPlaylists(localLoaded.playlists, cloudResult.playlists)
-        } else {
-            localLoaded.playlists
-        }
+        val mergedPlaylists = mergeCloudAndLocalPlaylists(
+            local = localLoaded.playlists,
+            cloud = cloudResult.playlists,
+            cloudSynced = cloudResult.synced
+        )
 
         if (cloudResult.synced) {
             syncedStreamFormat = cloudResult.streamFormat
@@ -559,6 +571,7 @@ private fun DiamondProRootHost(
         modifier = Modifier
             .fillMaxSize()
             .background(DiamondProColors.BgMidnight)
+            .tvOverscanSafePadding(enabled = route != ProRoute.FULLSCREEN)
     ) {
         when (route) {
             ProRoute.SPLASH_SETUP -> {
@@ -573,6 +586,7 @@ private fun DiamondProRootHost(
 
             ProRoute.HOME -> {
                 HomeBrowseScreen(
+                    credentials = credentials,
                     activePlaylist = activePlaylist,
                     planDaysLabel = planDaysLabel,
                     isLifetime = isLifetime,
