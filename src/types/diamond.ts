@@ -16,6 +16,7 @@ export type DevicePlatform =
   | 'nvidia_shield';
 export type PlaylistType = 'm3u' | 'xtream';
 export type ResellerRole = 'reseller' | 'admin';
+export type ContactMessageStatus = 'new' | 'read' | 'replied';
 
 export const BLUEPRINT_LIMITS = {
   MAC_PATTERN: /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/,
@@ -23,19 +24,23 @@ export const BLUEPRINT_LIMITS = {
   PIN_PATTERN: /^[0-9]{4}$/,
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
   PLAYLIST_NAME_MAX: 80,
-  M3U_URL_MAX: 1000,
-  EPG_URL_MAX: 1000,
+  M3U_URL_MAX: 2000,
+  EPG_URL_MAX: 2000,
   SERVER_URL_MAX: 500,
   USERNAME_MAX: 120,
   PASSWORD_MAX: 120,
   DISPLAY_NAME_MAX: 80,
   NOTE_MAX: 200,
+  PHONE_MAX: 40,
+  SUBJECT_MAX: 120,
+  MESSAGE_MAX: 2000,
 } as const;
 
 export const DEMO_MAC = 'AA:BB:CC:11:22:33';
 export const DEMO_DEVICE_KEY = '123456';
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'startime.iptv@gmail.com';
 export const DOWNLOADER_CODE = '849201';
+export const ADMIN_INFINITE_CREDITS = 999999;
 
 export interface DiamondDevice {
   id: string;
@@ -79,7 +84,53 @@ export interface ResellerProfile {
   email: string;
   credits: number;
   role: ResellerRole;
+  isBlocked?: boolean;
+  blockedReason?: string;
+  phone?: string;
+  note?: string;
   createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ResellerInvite {
+  inviteId: string;
+  email: string;
+  displayName: string;
+  credits: number;
+  isBlocked: boolean;
+  blockedReason: string;
+  phone: string;
+  note: string;
+  claimedByUid: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreditTransfer {
+  id: string;
+  targetType: 'reseller' | 'invite';
+  targetId: string;
+  targetEmail: string;
+  targetName: string;
+  deltaCredits: number;
+  newBalance: number;
+  note: string;
+  performedByUid: string;
+  performedByEmail: string;
+  createdAt: string;
+}
+
+export interface ContactMessage {
+  id: string;
+  senderUid: string;
+  name: string;
+  email: string;
+  phone: string;
+  subject: string;
+  macAddress: string;
+  message: string;
+  status: ContactMessageStatus;
+  createdAt: string;
   updatedAt?: string;
 }
 
@@ -88,7 +139,7 @@ export interface ActivationRecord {
   deviceId: string;
   macAddress: string;
   plan: 'active_yearly' | 'active_lifetime';
-  creditsUsed: 1 | 2;
+  creditsUsed: 0 | 1 | 2;
   activatedByUid: string;
   activatedByEmail: string;
   note: string;
@@ -99,9 +150,17 @@ export type AppSection =
   | 'landing'
   | 'portal'
   | 'activation'
-  | 'gmail'
-  | 'tv-preview'
-  | 'android-code';
+  | 'admin'
+  | 'contact'
+  | 'tv-preview';
+
+/**
+ * Normalizes an email address into the exact Firestore document ID used by /resellerInvites.
+ * Must stay 100% identical to emailToInviteId() in firestore.rules.
+ */
+export function emailToInviteId(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+}
 
 /**
  * Formats user input into XX:XX:XX:XX:XX:XX uppercase hex MAC address.

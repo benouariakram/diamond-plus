@@ -16,6 +16,7 @@ import {
   deletePlaylistFirestore,
   ensureResellerAndSeedDemoDevice,
   fetchActivationsFirestore,
+  fetchDevicePlaylistsFirestore,
   fetchUserDevices,
   loadDemoState,
   publishDeviceSyncFirestore,
@@ -27,6 +28,7 @@ import {
   upsertOrConnectDeviceFirestore,
 } from './lib/diamondService';
 import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
   DEMO_MAC,
   macToDocId,
   type ActivationRecord,
@@ -45,8 +47,8 @@ import { LandingPage } from './components/LandingPage';
 import { ManagePlaylistPortal } from './components/ManagePlaylistPortal';
 import { ActivationResellerPortal } from './components/ActivationResellerPortal';
 import { AndroidTvPreview } from './components/AndroidTvPreview';
-import { AndroidCodeDeliverables } from './components/AndroidCodeDeliverables';
-import { GmailWorkspacePortal } from './components/GmailWorkspacePortal';
+import { AdminDashboard } from './components/AdminDashboard';
+import { ContactPage } from './components/ContactPage';
 
 function DiamondPlusWorkspace() {
   const initialQuery = useMemo(() => {
@@ -56,7 +58,9 @@ function DiamondPlusWorkspace() {
     const key = (params.get('key') || '').replace(/[^0-9]/g, '').slice(0, 6);
     const tab = params.get('tab');
     let section: AppSection = 'landing';
-    if (tab === 'activate') section = 'activation';
+    if (tab === 'activate' || tab === 'reseller') section = 'activation';
+    else if (tab === 'admin') section = 'admin';
+    else if (tab === 'contact') section = 'contact';
     else if (mac || tab === 'portal') section = 'portal';
     return { mac, key, section };
   }, []);
@@ -437,9 +441,12 @@ function DiamondPlusWorkspace() {
             : [result.device, ...prev];
         });
         setFirestoreActivations((prev) => [result.activation, ...prev]);
+        const isAdminOp =
+          activeReseller.role === 'admin' ||
+          authUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
         return {
           ok: true,
-          message: `Licence ${params.plan === 'active_lifetime' ? 'À vie' : '1 An'} activée et synchronisée sur ${normalizedMac} (Clé ${result.device.deviceKey}). Cliquez sur Reload dans l’app Android.`,
+          message: `Licence ${params.plan === 'active_lifetime' ? 'À vie' : '1 An'} activée${isAdminOp ? ' (Crédits Admin ∞)' : ''} et synchronisée sur ${normalizedMac} (Clé ${result.device.deviceKey}). Cliquez sur Reload dans l’app Android.`,
         };
       } catch (err) {
         return {
@@ -524,13 +531,57 @@ function DiamondPlusWorkspace() {
     }));
   };
 
+  const handleOpenDevicePlaylists = async (mac: string, key: string) => {
+    const res = await handleConnectDevice(mac, key);
+    if (res.ok) {
+      handleNavigate('portal');
+    }
+  };
+
+  const handleForceSyncDevice = async (
+    targetDevice?: DiamondDevice
+  ): Promise<{ ok: boolean; message: string }> => {
+    const dev = targetDevice || connectedDevice;
+    if (!dev) {
+      return { ok: false, message: 'Aucun appareil sélectionné.' };
+    }
+    if (!authUser) {
+      return {
+        ok: false,
+        message: 'Connectez-vous avec Google pour pousser vos données vers l’application Android.',
+      };
+    }
+    try {
+      const playlistsForSync =
+        connectedDevice?.id === dev.id
+          ? firestorePlaylists
+          : await fetchDevicePlaylistsFirestore(authUser, dev.id);
+      const syncResult = await publishDeviceSyncFirestore(dev, playlistsForSync);
+      if (!syncResult.ok) {
+        return {
+          ok: false,
+          message: syncResult.error || 'Échec de synchronisation cloud vers l’appareil.',
+        };
+      }
+      return {
+        ok: true,
+        message: `Synchronisé vers ${dev.macAddress} (Key ${dev.deviceKey}) — ${playlistsForSync.length} playlist(s). Cliquez sur Reload dans l’app Android.`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message:
+          err instanceof Error ? err.message : 'Erreur de synchronisation Firebase Firestore.',
+      };
+    }
+  };
+
   const navItems: { id: AppSection; label: string }[] = [
     { id: 'landing', label: 'Accueil' },
     { id: 'portal', label: 'Playlists' },
-    { id: 'activation', label: 'Activation' },
-    { id: 'gmail', label: 'Gmail' },
-    { id: 'tv-preview', label: 'Aperçu TV' },
-    { id: 'android-code', label: 'Code Android' },
+    { id: 'activation', label: 'Revendeur' },
+    { id: 'admin', label: 'Admin' },
+    { id: 'contact', label: 'Contact' },
   ];
 
   return (
@@ -678,6 +729,7 @@ function DiamondPlusWorkspace() {
             onDeletePlaylist={handleDeletePlaylist}
             onSetDefaultPlaylist={handleSetDefaultPlaylist}
             onUpdateDeviceSettings={handleUpdateDeviceSettings}
+            onForceSyncDevice={() => handleForceSyncDevice()}
             onNavigate={handleNavigate}
           />
         )}
@@ -693,20 +745,31 @@ function DiamondPlusWorkspace() {
             onSignInGoogle={handleSignInGoogle}
             onActivateMac={handleActivateMac}
             onRechargeAdminCredits={handleRechargeAdminCredits}
+            onNavigate={handleNavigate}
+            onOpenDevicePlaylists={handleOpenDevicePlaylists}
           />
         )}
 
-        {activeSection === 'gmail' && (
-          <GmailWorkspacePortal
+        {activeSection === 'admin' && (
+          <AdminDashboard
             authUser={authUser}
             gmailAccessToken={gmailAccessToken}
+            currentProfile={reseller}
             devices={devices}
+            activations={activations}
             onSignInGoogle={handleSignInGoogle}
             onTokenExpired={() => {
               clearCachedAccessToken();
               setGmailAccessToken(null);
             }}
+            onActivateMac={handleActivateMac}
+            onOpenDevicePlaylists={handleOpenDevicePlaylists}
+            onForceSyncDevice={(dev) => handleForceSyncDevice(dev)}
           />
+        )}
+
+        {activeSection === 'contact' && (
+          <ContactPage authUser={authUser} onSignInGoogle={handleSignInGoogle} />
         )}
 
         {activeSection === 'tv-preview' && previewDevice && (
@@ -716,8 +779,6 @@ function DiamondPlusWorkspace() {
             onUpdateDeviceSettings={handleUpdateDeviceSettings}
           />
         )}
-
-        {activeSection === 'android-code' && <AndroidCodeDeliverables />}
       </main>
 
       {/* =================================================================== */}

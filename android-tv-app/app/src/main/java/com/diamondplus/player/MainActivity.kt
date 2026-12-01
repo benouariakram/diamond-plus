@@ -120,6 +120,8 @@ private fun DiamondProRootHost(
 
     var localSettings by remember { mutableStateOf(PlayerLocalSettings()) }
     var loadStatusMessage by remember { mutableStateOf<String?>(null) }
+    var syncedStreamFormat by remember { mutableStateOf("ts") }
+    var syncedUseSwDecoder by remember { mutableStateOf(false) }
 
     var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
     var channels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
@@ -165,6 +167,11 @@ private fun DiamondProRootHost(
             localLoaded.playlists
         }
 
+        if (cloudResult.synced) {
+            syncedStreamFormat = cloudResult.streamFormat
+            syncedUseSwDecoder = cloudResult.playerEngine.equals("exoplayer_sw", ignoreCase = true)
+        }
+
         val effectiveSettings = localLoaded.copy(
             playlists = mergedPlaylists,
             parentalPin = if (cloudResult.synced && cloudResult.parentalPin.length == 4) {
@@ -186,7 +193,9 @@ private fun DiamondProRootHost(
         if (activePl != null) {
             setupStep = 2
             setupProgress = 58
-            val loadAttempt = runCatching { m3uParser.loadPlaylistBundle(activePl) }
+            val loadAttempt = runCatching {
+                m3uParser.loadPlaylistBundle(activePl, preferredStreamFormat = syncedStreamFormat)
+            }
             loadAttempt.onSuccess { bundle ->
                 categories = bundle.liveCategories
                 channels = bundle.liveChannels
@@ -482,7 +491,7 @@ private fun DiamondProRootHost(
                     title = playingTitle,
                     epgSubtitle = playingSubtitle,
                     streamUrl = playingUrl,
-                    useSoftwareDecoder = false,
+                    useSoftwareDecoder = syncedUseSwDecoder,
                     okHttpClient = okHttpClient,
                     onChannelUp = {
                         if (channels.isNotEmpty()) {

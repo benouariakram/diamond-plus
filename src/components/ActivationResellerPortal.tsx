@@ -1,10 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Ban,
   Check,
   Coins,
   Crown,
   History,
+  Infinity as InfinityIcon,
+  ListVideo,
+  MessageCircle,
   PlusCircle,
   Search,
   ShieldCheck,
@@ -19,6 +23,7 @@ import {
   getPlatformLabel,
   isValidMac,
   type ActivationRecord,
+  type AppSection,
   type DiamondDevice,
   type LicenseType,
   type ResellerProfile,
@@ -39,6 +44,8 @@ interface ActivationResellerPortalProps {
     note: string;
   }) => Promise<{ ok: boolean; message: string }>;
   onRechargeAdminCredits: (amount: number) => Promise<void>;
+  onNavigate: (section: AppSection) => void;
+  onOpenDevicePlaylists: (mac: string, key: string) => Promise<void>;
 }
 
 export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> = ({
@@ -51,6 +58,8 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   onSignInGoogle,
   onActivateMac,
   onRechargeAdminCredits,
+  onNavigate,
+  onOpenDevicePlaylists,
 }) => {
   const [viewMode, setViewMode] = useState<'activate' | 'reseller'>(
     initialMac ? 'activate' : 'reseller'
@@ -70,8 +79,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   const [searchQuery, setSearchQuery] = useState('');
   const [licenseFilter, setLicenseFilter] = useState<'all' | LicenseType>('all');
 
-  const isAdmin =
-    reseller.role === 'admin' || authUser?.email === BOOTSTRAPPED_ADMIN_EMAIL || !authUser;
+  const isAdmin = Boolean(
+    authUser &&
+      (reseller.role === 'admin' ||
+        authUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase())
+  );
+  const isBlocked = Boolean(authUser && !isAdmin && reseller.isBlocked);
 
   const matchedDevice = useMemo(() => {
     const clean = targetMac.trim().toUpperCase();
@@ -106,6 +119,13 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
     keyToUse?: string
   ) => {
     setStatusMessage(null);
+    if (isBlocked) {
+      setStatusMessage({
+        type: 'error',
+        text: `Votre compte revendeur est bloqué${reseller.blockedReason ? ` (${reseller.blockedReason})` : ''}. Contactez l’administrateur pour débloquer votre accès.`,
+      });
+      return;
+    }
     if (!isValidMac(macToUse)) {
       setStatusMessage({
         type: 'error',
@@ -182,27 +202,77 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               Opérateur authentifié :{' '}
               <span className="font-semibold text-white">{authUser.email}</span> · Rôle :{' '}
               <span className="text-[#38BDF8] font-medium">
-                {reseller.role === 'admin' ? 'Administrateur' : 'Revendeur'}
+                {isAdmin ? 'Administrateur (Crédits ∞)' : 'Revendeur'}
               </span>{' '}
-              · Transactions atomiques Firebase Firestore actives.
+              · Synchronisation Firebase Firestore active.
             </>
           ) : (
             <>
-              Mode Démo interactif actif (25 crédits de test). Connectez-vous avec Google pour
-              gérer vos crédits et activations en temps réel dans Firebase Firestore.
+              Mode Démo local actif. Connectez-vous avec Google pour activer de vrais appareils
+              Android / TV et synchroniser votre compte revendeur.
             </>
           )}
         </div>
-        {!authUser && (
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => onNavigate('admin')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#08090D] hover:bg-[#171B27] border border-[#38BDF8]/50 text-[#38BDF8] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Ouvrir le Panel Administrateur
+            </button>
+          )}
+          {!authUser ? (
+            <button
+              type="button"
+              onClick={onSignInGoogle}
+              className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Connexion Google (Firestore)
+            </button>
+          ) : !isAdmin ? (
+            <button
+              type="button"
+              onClick={() => onNavigate('contact')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              Acheter des crédits
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Blocked Reseller Lockout Banner */}
+      {isBlocked && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-red-950/45 border border-red-500/50 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3.5">
+            <Ban className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-red-200">
+                Compte revendeur temporairement bloqué
+              </h2>
+              <p className="text-xs text-red-200/90 leading-relaxed max-w-2xl">
+                Les nouvelles activations MAC sont suspendues pour ce compte.
+                {reseller.blockedReason ? ` Motif indiqué par l’administrateur : « ${reseller.blockedReason} ».` : ''}{' '}
+                Contactez l’administrateur pour régulariser votre solde et réactiver immédiatement votre accès.
+              </p>
+            </div>
+          </div>
           <button
             type="button"
-            onClick={onSignInGoogle}
-            className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => onNavigate('contact')}
+            className="px-4 py-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Connexion Google (Firestore)
+            Contacter l’Administrateur
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {statusMessage && (
         <div
@@ -325,15 +395,21 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || isBlocked}
               onClick={() => handleActivateSubmit(targetMac, selectedPlan, note)}
               className="w-full py-3.5 px-5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
             >
               {busy
                 ? 'Activation en cours...'
-                : selectedPlan === 'active_lifetime'
-                  ? 'Activer la licence À vie (2 crédits)'
-                  : 'Activer la licence 1 An (1 crédit)'}
+                : isBlocked
+                  ? 'Compte revendeur bloqué'
+                  : selectedPlan === 'active_lifetime'
+                    ? isAdmin
+                      ? 'Activer la licence À vie (Admin ∞)'
+                      : 'Activer la licence À vie (2 crédits)'
+                    : isAdmin
+                      ? 'Activer la licence 1 An (Admin ∞)'
+                      : 'Activer la licence 1 An (1 crédit)'}
             </button>
           </div>
         </div>
@@ -347,22 +423,42 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
             <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 space-y-2">
               <div className="flex items-center justify-between text-xs text-slate-400">
                 <span>Solde de crédits</span>
-                <Coins className="w-4 h-4 text-[#38BDF8]" />
+                {isAdmin ? (
+                  <InfinityIcon className="w-4 h-4 text-[#38BDF8]" />
+                ) : (
+                  <Coins className="w-4 h-4 text-[#38BDF8]" />
+                )}
               </div>
               <div className="flex items-end justify-between gap-2">
-                <div className="text-3xl font-bold text-white font-mono tabular-nums">
-                  {reseller.credits}
-                </div>
-                {isAdmin && (
+                {isAdmin ? (
+                  <div className="text-2xl font-bold text-[#38BDF8] font-mono tabular-nums flex items-center gap-1.5">
+                    <span>∞</span>
+                    <span className="text-sm font-sans font-semibold text-white">Illimité</span>
+                  </div>
+                ) : (
+                  <div className="text-3xl font-bold text-white font-mono tabular-nums">
+                    {reseller.credits}
+                  </div>
+                )}
+                {!authUser ? (
                   <button
                     type="button"
                     onClick={() => onRechargeAdminCredits(10)}
                     className="inline-flex items-center gap-1 text-xs font-medium text-[#38BDF8] hover:text-white cursor-pointer"
                   >
                     <PlusCircle className="w-3.5 h-3.5" />
-                    +10 crédits
+                    +10 démo
                   </button>
-                )}
+                ) : !isAdmin ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('contact')}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#38BDF8] hover:text-white cursor-pointer"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    Recharger
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -449,22 +545,37 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               <div className="md:col-span-4 flex items-center gap-2.5">
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || isBlocked}
                   onClick={() => handleActivateSubmit(targetMac, 'active_yearly', note)}
                   className="flex-1 py-2.5 px-3 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  Activer 1 An (1 cr.)
+                  {isAdmin ? 'Activer 1 An (∞)' : 'Activer 1 An (1 cr.)'}
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || isBlocked}
                   onClick={() => handleActivateSubmit(targetMac, 'active_lifetime', note)}
                   className="flex-1 py-2.5 px-3 bg-[#08090D] hover:bg-[#171B27] border border-[#38BDF8]/50 disabled:opacity-50 text-[#38BDF8] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  À vie (2 cr.)
+                  {isAdmin ? 'À vie (∞)' : 'À vie (2 cr.)'}
                 </button>
               </div>
             </div>
+            {authUser && !isAdmin && !isBlocked && reseller.credits < 1 && (
+              <div className="rounded-xl bg-[#08090D] border border-amber-500/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200">
+                <span>
+                  Votre solde est à 0 crédit. Commandez un pack de crédits revendeur auprès de
+                  l’administrateur pour activer vos clients.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('contact')}
+                  className="px-3.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Acheter des crédits
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Devices Management Table */}
@@ -559,42 +670,52 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                             : new Date(dev.expiresAt).toLocaleDateString('fr-FR')}
                         </td>
                         <td className="py-3.5 px-6 text-right">
-                          {dev.licenseType === 'active_lifetime' ? (
-                            <span className="text-xs text-slate-500">Licence permanente</span>
-                          ) : (
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  handleActivateSubmit(
-                                    dev.macAddress,
-                                    'active_yearly',
-                                    'Prolongation 1 An',
-                                    dev.deviceKey
-                                  )
-                                }
-                                className="px-2.5 py-1 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                              >
-                                +1 An
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  handleActivateSubmit(
-                                    dev.macAddress,
-                                    'active_lifetime',
-                                    'Passage À vie',
-                                    dev.deviceKey
-                                  )
-                                }
-                                className="px-2.5 py-1 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-[#38BDF8] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                              >
-                                À vie
-                              </button>
-                            </div>
-                          )}
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void onOpenDevicePlaylists(dev.macAddress, dev.deviceKey)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-slate-200 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <ListVideo className="w-3.5 h-3.5 text-[#38BDF8]" />
+                              Playlists
+                            </button>
+                            {dev.licenseType === 'active_lifetime' ? (
+                              <span className="text-xs text-emerald-400/90 px-1.5">À vie</span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy || isBlocked}
+                                  onClick={() =>
+                                    handleActivateSubmit(
+                                      dev.macAddress,
+                                      'active_yearly',
+                                      'Prolongation 1 An',
+                                      dev.deviceKey
+                                    )
+                                  }
+                                  className="px-2.5 py-1 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                                >
+                                  +1 An
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy || isBlocked}
+                                  onClick={() =>
+                                    handleActivateSubmit(
+                                      dev.macAddress,
+                                      'active_lifetime',
+                                      'Passage À vie',
+                                      dev.deviceKey
+                                    )
+                                  }
+                                  className="px-2.5 py-1 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] disabled:opacity-40 text-[#38BDF8] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                                >
+                                  À vie
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -640,8 +761,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                         <td className="py-3 px-4 text-emerald-400 font-medium">
                           {act.plan === 'active_lifetime' ? 'À vie (Lifetime)' : '1 An'}
                         </td>
-                        <td className="py-3 px-4 font-mono text-slate-200 tabular-nums">
-                          -{act.creditsUsed} cr.
+                        <td className="py-3 px-4 font-mono tabular-nums">
+                          {act.creditsUsed === 0 ? (
+                            <span className="text-emerald-400 font-semibold">Admin (∞)</span>
+                          ) : (
+                            <span className="text-slate-200">-{act.creditsUsed} cr.</span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-slate-300">{act.note || '—'}</td>
                         <td className="py-3 px-6 text-right text-slate-400">

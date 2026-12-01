@@ -137,12 +137,12 @@
         },
         "m3uUrl": {
           "type": "string",
-          "maxLength": 1000,
+          "maxLength": 2000,
           "description": "M3U/M3U8 playlist URL (for m3u type)."
         },
         "epgUrl": {
           "type": "string",
-          "maxLength": 1000,
+          "maxLength": 2000,
           "description": "Optional XMLTV EPG guide URL."
         },
         "serverUrl": {
@@ -197,7 +197,7 @@
     },
     "ResellerProfile": {
       "title": "ResellerProfile",
-      "description": "Private reseller or admin profile storing activation credits and account role.",
+      "description": "Private reseller or admin profile storing activation credits, account role, and block status.",
       "type": "object",
       "properties": {
         "uid": {
@@ -220,12 +220,31 @@
         },
         "credits": {
           "type": "number",
-          "description": "Available activation credits (1 = yearly, 2 = lifetime)."
+          "description": "Available activation credits (1 = yearly, 2 = lifetime; admin has infinite credits)."
         },
         "role": {
           "type": "string",
           "enum": ["reseller", "admin"],
           "description": "Account access role."
+        },
+        "isBlocked": {
+          "type": "boolean",
+          "description": "Whether this reseller account is blocked by the administrator (e.g., unpaid balance)."
+        },
+        "blockedReason": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional reason shown when a reseller is blocked."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional WhatsApp or phone number of the reseller."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional admin note on this reseller account."
         },
         "createdAt": {
           "type": "string",
@@ -244,6 +263,198 @@
         "email",
         "credits",
         "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ResellerInvite": {
+      "title": "ResellerInvite",
+      "description": "Admin-provisioned reseller account waiting for first Google Sign-In, holding pre-assigned credits and block status.",
+      "type": "object",
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "credits": {
+          "type": "number"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedReason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "claimedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "inviteId",
+        "email",
+        "displayName",
+        "credits",
+        "isBlocked",
+        "blockedReason",
+        "phone",
+        "note",
+        "claimedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CreditTransfer": {
+      "title": "CreditTransfer",
+      "description": "Admin ledger entry tracking credits sold, added, or deducted for a reseller.",
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": ["reseller", "invite"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "targetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "deltaCredits": {
+          "type": "number"
+        },
+        "newBalance": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "performedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "performedByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "targetType",
+        "targetId",
+        "targetEmail",
+        "targetName",
+        "deltaCredits",
+        "newBalance",
+        "note",
+        "performedByUid",
+        "performedByEmail",
+        "createdAt"
+      ]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Customer or reseller inquiry submitted through the Contact Us page.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "macAddress": {
+          "type": "string",
+          "maxLength": 17
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "read", "replied"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "senderUid",
+        "name",
+        "email",
+        "phone",
+        "subject",
+        "macAddress",
+        "message",
+        "status",
         "createdAt",
         "updatedAt"
       ]
@@ -274,7 +485,7 @@
         },
         "creditsUsed": {
           "type": "number",
-          "description": "Credits deducted for this activation (1 or 2)."
+          "description": "Credits deducted for this activation (0 for infinite admin, 1 or 2 for resellers)."
         },
         "activatedByUid": {
           "type": "string",
@@ -422,7 +633,19 @@
     },
     "/resellers/{resellerId}": {
       "schema": { "$ref": "#/entities/ResellerProfile" },
-      "description": "Private reseller and admin profiles with activation credit balances."
+      "description": "Private reseller and admin profiles with activation credit balances and block status."
+    },
+    "/resellerInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ResellerInvite" },
+      "description": "Admin-created reseller accounts waiting for first Google sign-in."
+    },
+    "/creditTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/CreditTransfer" },
+      "description": "Audit ledger of reseller credit allocations and sales by the administrator."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Support and reseller inquiries submitted through the Contact Us page."
     },
     "/activations/{activationId}": {
       "schema": { "$ref": "#/entities/ActivationRecord" },

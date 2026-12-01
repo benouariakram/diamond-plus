@@ -225,6 +225,22 @@ fun LiveTvThreeColumnScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(DiamondProColors.GoldTint)
+                                            .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(8.dp))
+                                            .clickable { onOpenFullscreen(channel) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = "Lire ${channel.name}",
+                                            tint = DiamondProColors.GoldPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

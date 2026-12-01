@@ -63,18 +63,35 @@ class M3uParser @Inject constructor(
         "Mozilla/5.0 (Linux; Android 13; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     )
 
-    suspend fun loadPlaylistBundle(config: SavedPlaylistConfig): ParsedPlaylistBundle =
+    private fun normalizeUrlScheme(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return ""
+        return if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+    }
+
+    suspend fun loadPlaylistBundle(
+        config: SavedPlaylistConfig,
+        preferredStreamFormat: String = "ts"
+    ): ParsedPlaylistBundle =
         withContext(Dispatchers.IO) {
+            val liveExt = if (preferredStreamFormat.equals("m3u8", ignoreCase = true)) "m3u8" else "ts"
             if (config.type.equals("xtream", ignoreCase = true)) {
                 return@withContext loadXtreamBundle(
-                    rawServerUrl = config.serverUrl,
+                    rawServerUrl = normalizeUrlScheme(config.serverUrl),
                     username = config.username,
                     password = config.password,
-                    playlistName = config.name
+                    playlistName = config.name,
+                    liveExt = liveExt
                 )
             }
 
-            val cleanUrl = config.m3uUrl.trim()
+            val cleanUrl = normalizeUrlScheme(config.m3uUrl)
             if (cleanUrl.isBlank()) {
                 throw IllegalArgumentException("URL M3U vide.")
             }
@@ -87,7 +104,8 @@ class M3uParser @Inject constructor(
                         rawServerUrl = extractedXtream.first,
                         username = extractedXtream.second,
                         password = extractedXtream.third,
-                        playlistName = config.name
+                        playlistName = config.name,
+                        liveExt = liveExt
                     )
                 }.getOrNull()
 
@@ -320,9 +338,10 @@ class M3uParser @Inject constructor(
         rawServerUrl: String,
         username: String,
         password: String,
-        playlistName: String
+        playlistName: String,
+        liveExt: String = "ts"
     ): ParsedPlaylistBundle {
-        val baseUrl = rawServerUrl.trim().trimEnd('/')
+        val baseUrl = normalizeUrlScheme(rawServerUrl).trimEnd('/')
         val encodedUser = Uri.encode(username.trim())
         val encodedPass = Uri.encode(password.trim())
         val apiBase = "$baseUrl/player_api.php?username=$encodedUser&password=$encodedPass"
@@ -374,7 +393,7 @@ class M3uParser @Inject constructor(
                             name = obj.str("name", "Channel $streamId"),
                             categoryId = catId,
                             logoUrl = obj.str("stream_icon"),
-                            streamUrl = "$baseUrl/live/$encodedUser/$encodedPass/$streamId.ts",
+                            streamUrl = "$baseUrl/live/$encodedUser/$encodedPass/$streamId.$liveExt",
                             epgChannelId = obj.str("epg_channel_id"),
                             currentProgramTitle = catName,
                             nextProgramTitle = playlistName

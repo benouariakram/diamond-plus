@@ -71,6 +71,7 @@ interface ManagePlaylistPortalProps {
       cacheClearedAt: string;
     }>
   ) => Promise<void>;
+  onForceSyncDevice?: () => Promise<{ ok: boolean; message: string }>;
   onNavigate: (section: AppSection) => void;
 }
 
@@ -123,12 +124,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
   onDeletePlaylist,
   onSetDefaultPlaylist,
   onUpdateDeviceSettings,
+  onForceSyncDevice,
   onNavigate,
 }) => {
   const [macInput, setMacInput] = useState(initialMac);
   const [keyInput, setKeyInput] = useState(initialKey);
   const [loginError, setLoginError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [syncingApk, setSyncingApk] = useState(false);
 
   // New device registration modal state
   const [showRegisterForm, setShowRegisterForm] = useState(false);
@@ -331,6 +334,23 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 automatiquement avec 7 jours d’essai gratuit dès la première connexion.
               </p>
             </div>
+
+            {!authUser && (
+              <div className="rounded-xl bg-amber-950/35 border border-amber-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-amber-100 leading-relaxed">
+                  <span className="font-semibold text-amber-300">Important :</span> Connectez-vous
+                  avec Google avant d’ajouter vos playlists afin qu’elles soient envoyées en direct
+                  vers votre application Android / TV.
+                </p>
+                <button
+                  type="button"
+                  onClick={onSignInGoogle}
+                  className="px-3.5 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Connexion Google
+                </button>
+              </div>
+            )}
 
             {!showRegisterForm ? (
               <form onSubmit={handleLoginSubmit} className="space-y-5">
@@ -605,13 +625,32 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {authUser && onForceSyncDevice && (
+              <button
+                type="button"
+                disabled={syncingApk}
+                onClick={async () => {
+                  setSyncingApk(true);
+                  try {
+                    const res = await onForceSyncDevice();
+                    showFeedback(res.message);
+                  } finally {
+                    setSyncingApk(false);
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/45 text-xs font-semibold text-emerald-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingApk ? 'animate-spin' : ''}`} />
+                {syncingApk ? 'Synchronisation...' : 'Synchroniser vers Android APK'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('tv-preview')}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <Tv className="w-4 h-4 text-[#38BDF8]" />
-              Aperçu sur l’écran TV
+              Aperçu TV
             </button>
             <button
               type="button"
@@ -630,6 +669,23 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             </button>
           </div>
         </div>
+
+        {!authUser && (
+          <div className="rounded-xl bg-amber-950/35 border border-amber-500/40 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-amber-100 leading-relaxed">
+              Vous êtes actuellement en <span className="font-semibold text-white">Mode Démo local</span> :
+              les playlists ajoutées ici ne sont pas encore envoyées à votre téléviseur. Connectez-vous
+              avec Google pour synchroniser cette MAC vers votre application Android APK.
+            </p>
+            <button
+              type="button"
+              onClick={onSignInGoogle}
+              className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Connexion Google (Sync APK)
+            </button>
+          </div>
+        )}
 
         {/* License Metrics Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-[#1F2433]">

@@ -251,10 +251,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('android-code')}
+              onClick={() => onNavigate('contact')}
               className="text-sm font-medium text-[#38BDF8] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Voir l’architecture Kotlin & Compose TV
+              Devenir revendeur ou nous contacter
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -487,16 +487,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 Notre équipe technique répond sur WhatsApp pour toute question liée à l’application,
                 aux licences ou à l’espace revendeur.
               </p>
-              <a
-                href="https://wa.me/33600000000?text=Bonjour%2C%20je%20souhaite%20une%20assistance%20pour%20le%20lecteur%20Diamond%2B."
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
-              >
-                <MessageCircle className="w-4 h-4" />
-                Assistance WhatsApp
-                <ExternalLink className="w-3.5 h-3.5 opacity-80" />
-              </a>
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('contact')}
+                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Nous contacter / Packs revendeurs
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <a
+                  href="https://wa.me/33600000000?text=Bonjour%2C%20je%20souhaite%20une%20assistance%20pour%20le%20lecteur%20Diamond%2B."
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Assistance WhatsApp
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                </a>
+              </div>
             </div>
           </div>
 

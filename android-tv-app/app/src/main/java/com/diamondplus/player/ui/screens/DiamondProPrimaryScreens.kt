@@ -1,5 +1,6 @@
 package com.diamondplus.player.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -880,12 +881,25 @@ private fun AddPlaylistDialog(
     onDismiss: () -> Unit,
     onSave: (SavedPlaylistConfig) -> Unit
 ) {
+    val context = LocalContext.current
     var type by remember { mutableStateOf("m3u") }
     var name by remember { mutableStateOf("") }
     var m3uUrl by remember { mutableStateOf("") }
     var serverUrl by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+
+    fun withHttpScheme(raw: String): String {
+        val cleaned = raw.trim()
+        if (cleaned.isBlank()) return ""
+        return if (cleaned.startsWith("http://", ignoreCase = true) ||
+            cleaned.startsWith("https://", ignoreCase = true)
+        ) {
+            cleaned
+        } else {
+            "http://$cleaned"
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -969,20 +983,32 @@ private fun AddPlaylistDialog(
                 Button(
                     onClick = {
                         val safeName = name.trim().ifBlank { if (type == "m3u") "Ma Playlist M3U" else "Xtream Server" }
-                        val valid = if (type == "m3u") m3uUrl.trim().startsWith("http") else serverUrl.trim().startsWith("http") && username.isNotBlank()
+                        val normalizedM3u = withHttpScheme(m3uUrl)
+                        val normalizedServer = withHttpScheme(serverUrl)
+                        val valid = if (type == "m3u") {
+                            normalizedM3u.isNotBlank() && normalizedM3u.contains(".")
+                        } else {
+                            normalizedServer.isNotBlank() && normalizedServer.contains(".") && username.isNotBlank()
+                        }
                         if (valid) {
                             onSave(
                                 SavedPlaylistConfig(
                                     id = "pl_${System.currentTimeMillis()}",
                                     name = safeName,
                                     type = type,
-                                    m3uUrl = m3uUrl.trim(),
-                                    serverUrl = serverUrl.trim(),
+                                    m3uUrl = normalizedM3u,
+                                    serverUrl = normalizedServer,
                                     username = username.trim(),
                                     password = password.trim(),
                                     isActive = true
                                 )
                             )
+                        } else {
+                            Toast.makeText(
+                                context,
+                                if (type == "m3u") "Veuillez saisir une URL M3U valide." else "Veuillez saisir l'URL serveur et l'identifiant Xtream.",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)

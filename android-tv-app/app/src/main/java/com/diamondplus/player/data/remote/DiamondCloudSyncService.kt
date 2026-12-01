@@ -17,6 +17,8 @@ data class CloudSyncResult(
     val licenseStatus: LicenseStatus = LicenseStatus.TRIAL_7_DAYS,
     val expiresAt: String = "Essai 7 jours",
     val parentalPin: String = "0000",
+    val streamFormat: String = "ts",
+    val playerEngine: String = "exoplayer_hw",
     val playlists: List<SavedPlaylistConfig> = emptyList(),
     val statusNote: String = ""
 )
@@ -81,6 +83,8 @@ class DiamondCloudSyncService @Inject constructor(
                     val licenseStr = fieldString("licenseType", "trial_7_days")
                     val expiresAt = fieldString("expiresAt", "7 jours")
                     val parentalPin = fieldString("parentalPin", "0000")
+                    val streamFormat = fieldString("streamFormat", "ts").ifBlank { "ts" }
+                    val playerEngine = fieldString("playerEngine", "exoplayer_hw").ifBlank { "exoplayer_hw" }
                     val playlistsJson = fieldString("playlistsJson", "[]")
 
                     val licenseStatus = when (licenseStr) {
@@ -97,6 +101,8 @@ class DiamondCloudSyncService @Inject constructor(
                         licenseStatus = licenseStatus,
                         expiresAt = expiresAt,
                         parentalPin = parentalPin,
+                        streamFormat = streamFormat,
+                        playerEngine = playerEngine,
                         playlists = playlists,
                         statusNote = "Cloud synchronisé (${playlists.size} playlist(s))"
                     )

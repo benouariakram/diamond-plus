@@ -17,20 +17,26 @@ import {
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
+  ADMIN_INFINITE_CREDITS,
   BLUEPRINT_LIMITS,
   BOOTSTRAPPED_ADMIN_EMAIL,
   DEMO_DEVICE_KEY,
   DEMO_MAC,
+  emailToInviteId,
   macToDocId,
   type ActivationRecord,
   type AppLanguage,
   type AppTheme,
+  type ContactMessage,
+  type ContactMessageStatus,
+  type CreditTransfer,
   type DevicePlatform,
   type DiamondDevice,
   type DiamondPlaylist,
   type LicenseType,
   type PlayerEngine,
   type PlaylistType,
+  type ResellerInvite,
   type ResellerProfile,
   type StreamFormat,
 } from '../types/diamond';
@@ -98,13 +104,47 @@ function mapPlaylistDoc(id: string, data: DocumentData): DiamondPlaylist {
   };
 }
 
+function mapResellerDoc(id: string, data: DocumentData): ResellerProfile {
+  return {
+    uid: String(data.uid ?? id),
+    displayName: String(data.displayName ?? 'Revendeur'),
+    email: String(data.email ?? ''),
+    credits: Number(data.credits ?? 0),
+    role: (data.role ?? 'reseller') as 'reseller' | 'admin',
+    isBlocked: Boolean(data.isBlocked ?? false),
+    blockedReason: String(data.blockedReason ?? ''),
+    phone: String(data.phone ?? ''),
+    note: String(data.note ?? ''),
+    createdAt: data.createdAt ? toIsoString(data.createdAt) : undefined,
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+  };
+}
+
+function mapResellerInviteDoc(id: string, data: DocumentData): ResellerInvite {
+  return {
+    inviteId: String(data.inviteId ?? id),
+    email: String(data.email ?? ''),
+    displayName: String(data.displayName ?? ''),
+    credits: Number(data.credits ?? 0),
+    isBlocked: Boolean(data.isBlocked ?? false),
+    blockedReason: String(data.blockedReason ?? ''),
+    phone: String(data.phone ?? ''),
+    note: String(data.note ?? ''),
+    claimedByUid: String(data.claimedByUid ?? ''),
+    createdAt: data.createdAt ? toIsoString(data.createdAt) : undefined,
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+  };
+}
+
 function mapActivationDoc(id: string, data: DocumentData): ActivationRecord {
+  const rawCredits = Number(data.creditsUsed ?? 1);
+  const creditsUsed = (rawCredits === 0 ? 0 : rawCredits === 2 ? 2 : 1) as 0 | 1 | 2;
   return {
     id,
     deviceId: String(data.deviceId ?? ''),
     macAddress: String(data.macAddress ?? ''),
     plan: (data.plan ?? 'active_yearly') as 'active_yearly' | 'active_lifetime',
-    creditsUsed: (data.creditsUsed === 2 ? 2 : 1) as 1 | 2,
+    creditsUsed,
     activatedByUid: String(data.activatedByUid ?? ''),
     activatedByEmail: String(data.activatedByEmail ?? ''),
     note: String(data.note ?? ''),
@@ -112,8 +152,40 @@ function mapActivationDoc(id: string, data: DocumentData): ActivationRecord {
   };
 }
 
+function mapCreditTransferDoc(id: string, data: DocumentData): CreditTransfer {
+  return {
+    id,
+    targetType: (data.targetType ?? 'reseller') as 'reseller' | 'invite',
+    targetId: String(data.targetId ?? ''),
+    targetEmail: String(data.targetEmail ?? ''),
+    targetName: String(data.targetName ?? ''),
+    deltaCredits: Number(data.deltaCredits ?? 0),
+    newBalance: Number(data.newBalance ?? 0),
+    note: String(data.note ?? ''),
+    performedByUid: String(data.performedByUid ?? ''),
+    performedByEmail: String(data.performedByEmail ?? ''),
+    createdAt: data.createdAt ? toIsoString(data.createdAt) : new Date().toISOString(),
+  };
+}
+
+function mapContactMessageDoc(id: string, data: DocumentData): ContactMessage {
+  return {
+    id,
+    senderUid: String(data.senderUid ?? ''),
+    name: String(data.name ?? ''),
+    email: String(data.email ?? ''),
+    phone: String(data.phone ?? ''),
+    subject: String(data.subject ?? ''),
+    macAddress: String(data.macAddress ?? ''),
+    message: String(data.message ?? ''),
+    status: (data.status ?? 'new') as ContactMessageStatus,
+    createdAt: data.createdAt ? toIsoString(data.createdAt) : new Date().toISOString(),
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+  };
+}
+
 // ============================================================================
-// Demo Local Store (Pre-filled with MAC AA:BB:CC:11:22:33 & Device Key 123456)
+// Demo Local Store (Unauthenticated preview fallback)
 // ============================================================================
 export function createInitialDemoState() {
   const demoId = macToDocId(DEMO_MAC);
@@ -194,22 +266,6 @@ export function createInitialDemoState() {
         createdAt: addDaysIso(-1),
         updatedAt: new Date().toISOString(),
       },
-      {
-        id: 'pl_demo_xtream_2',
-        deviceId: demoId,
-        ownerId: 'demo_user',
-        name: 'Serveur Xtream — Cinéma & VOD',
-        type: 'xtream',
-        m3uUrl: '',
-        epgUrl: '',
-        serverUrl: 'http://xtream.example-media.net:8080',
-        username: 'client_salon_4k',
-        password: '••••••••',
-        isPinProtected: true,
-        isDefault: false,
-        createdAt: addDaysIso(-1),
-        updatedAt: new Date().toISOString(),
-      },
     ],
   };
 
@@ -225,25 +281,16 @@ export function createInitialDemoState() {
       note: 'Nvidia Shield Salon',
       createdAt: addDaysIso(-34),
     },
-    {
-      id: 'act_demo_2',
-      deviceId: thirdId,
-      macAddress: '00:1A:79:9C:14:A2',
-      plan: 'active_yearly',
-      creditsUsed: 1,
-      activatedByUid: 'demo_user',
-      activatedByEmail: 'revendeur@diamondplus.demo',
-      note: 'Fire Stick 4K Max',
-      createdAt: addDaysIso(-53),
-    },
   ];
 
   const reseller: ResellerProfile = {
     uid: 'demo_user',
     displayName: 'Espace Revendeur Démo',
     email: 'revendeur@diamondplus.demo',
-    credits: 25,
+    credits: 0,
     role: 'reseller',
+    isBlocked: false,
+    blockedReason: '',
     createdAt: addDaysIso(-60),
     updatedAt: new Date().toISOString(),
   };
@@ -295,7 +342,8 @@ export function saveDemoState(state: {
 
 export async function ensureResellerAndSeedDemoDevice(user: User): Promise<ResellerProfile> {
   const resellerPath = `resellers/${user.uid}`;
-  const isBootstrappedAdmin = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
+  const isBootstrappedAdmin =
+    (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 
   try {
     const resellerRef = doc(db, 'resellers', user.uid);
@@ -303,28 +351,73 @@ export async function ensureResellerAndSeedDemoDevice(user: User): Promise<Resel
 
     let profile: ResellerProfile;
     if (snap.exists()) {
-      const d = snap.data();
-      profile = {
-        uid: String(d.uid),
-        displayName: String(d.displayName),
-        email: String(d.email),
-        credits: Number(d.credits ?? 0),
-        role: (d.role ?? 'reseller') as 'reseller' | 'admin',
-        createdAt: d.createdAt ? toIsoString(d.createdAt) : undefined,
-        updatedAt: d.updatedAt ? toIsoString(d.updatedAt) : undefined,
-      };
+      profile = mapResellerDoc(snap.id, snap.data());
+      // Ensure bootstrapped admin always has admin role & infinite credits marker
+      if (isBootstrappedAdmin && (profile.role !== 'admin' || profile.isBlocked)) {
+        await updateDoc(resellerRef, {
+          role: 'admin',
+          credits: ADMIN_INFINITE_CREDITS,
+          isBlocked: false,
+          blockedReason: '',
+          updatedAt: serverTimestamp(),
+        });
+        profile = {
+          ...profile,
+          role: 'admin',
+          credits: ADMIN_INFINITE_CREDITS,
+          isBlocked: false,
+          blockedReason: '',
+        };
+      }
     } else {
-      const displayName = (user.displayName || user.email?.split('@')[0] || 'Opérateur Diamond+').slice(
+      const email = (user.email || 'user@diamondplus.app').trim().toLowerCase().slice(0, 120);
+      let displayName = (user.displayName || email.split('@')[0] || 'Opérateur Diamond+').slice(
         0,
         BLUEPRINT_LIMITS.DISPLAY_NAME_MAX
       );
-      const email = (user.email || 'user@diamondplus.app').slice(0, 120);
+      let startingCredits = isBootstrappedAdmin ? ADMIN_INFINITE_CREDITS : 0;
+      let isBlocked = false;
+      let blockedReason = '';
+      let phone = '';
+      let note = '';
+
+      // Check if Admin pre-created an invite for this reseller's Gmail
+      if (!isBootstrappedAdmin && email) {
+        const inviteId = emailToInviteId(email);
+        try {
+          const inviteRef = doc(db, 'resellerInvites', inviteId);
+          const inviteSnap = await getDoc(inviteRef);
+          if (inviteSnap.exists()) {
+            const inv = mapResellerInviteDoc(inviteSnap.id, inviteSnap.data());
+            displayName = inv.displayName || displayName;
+            startingCredits = inv.credits;
+            isBlocked = inv.isBlocked;
+            blockedReason = inv.blockedReason;
+            phone = inv.phone;
+            note = inv.note;
+
+            if (!inv.claimedByUid) {
+              await updateDoc(inviteRef, {
+                claimedByUid: user.uid,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+        } catch (inviteErr) {
+          console.warn('Invite lookup skipped:', inviteErr);
+        }
+      }
+
       const payload = {
         uid: user.uid,
         displayName,
         email,
-        credits: isBootstrappedAdmin ? 100 : 10,
+        credits: startingCredits,
         role: isBootstrappedAdmin ? 'admin' : 'reseller',
+        isBlocked,
+        blockedReason,
+        phone,
+        note,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -333,12 +426,16 @@ export async function ensureResellerAndSeedDemoDevice(user: User): Promise<Resel
         uid: user.uid,
         displayName,
         email,
-        credits: isBootstrappedAdmin ? 100 : 10,
+        credits: startingCredits,
         role: isBootstrappedAdmin ? 'admin' : 'reseller',
+        isBlocked,
+        blockedReason,
+        phone,
+        note,
       };
     }
 
-    // Seed demo device AA:BB:CC:11:22:33 for this user if not yet present in their devices
+    // Seed demo device AA:BB:CC:11:22:33 for admin if not present yet
     const demoDocId = macToDocId(DEMO_MAC);
     const demoDeviceRef = doc(db, 'devices', demoDocId);
     let demoExists = false;
@@ -346,7 +443,6 @@ export async function ensureResellerAndSeedDemoDevice(user: User): Promise<Resel
       const existingDemo = await getDoc(demoDeviceRef);
       demoExists = existingDemo.exists();
     } catch {
-      // If owned by another account, create a unique user-scoped demo MAC instead
       demoExists = true;
     }
 
@@ -367,23 +463,6 @@ export async function ensureResellerAndSeedDemoDevice(user: User): Promise<Resel
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-
-      const starterPlaylistId = 'pl_starter_m3u';
-      await setDoc(doc(db, 'devices', demoDocId, 'playlists', starterPlaylistId), {
-        deviceId: demoDocId,
-        ownerId: user.uid,
-        name: 'Salon 4K — Liste Principale',
-        type: 'm3u',
-        m3uUrl: 'https://portal.example-media.net/lists/salon_uhd.m3u8',
-        epgUrl: 'https://epg.example-media.net/xmltv/fr_guide.xml.gz',
-        serverUrl: '',
-        username: '',
-        password: '',
-        isPinProtected: false,
-        isDefault: true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
     }
 
     return profile;
@@ -395,7 +474,8 @@ export async function ensureResellerAndSeedDemoDevice(user: User): Promise<Resel
 export async function fetchUserDevices(user: User): Promise<DiamondDevice[]> {
   const path = 'devices';
   try {
-    const isAdmin = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
+    const isAdmin =
+      (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
     const q = isAdmin
       ? query(collection(db, 'devices'))
       : query(collection(db, 'devices'), where('ownerId', '==', user.uid));
@@ -441,8 +521,10 @@ function serializePlaylistsForSync(playlists: DiamondPlaylist[]): string {
 export async function publishDeviceSyncFirestore(
   device: DiamondDevice,
   playlists: DiamondPlaylist[]
-): Promise<void> {
-  if (!device.deviceKey || !/^[0-9]{6}$/.test(device.deviceKey)) return;
+): Promise<{ ok: boolean; syncId?: string; error?: string }> {
+  if (!device.deviceKey || !/^[0-9]{6}$/.test(device.deviceKey)) {
+    return { ok: false, error: 'Device Key à 6 chiffres requise pour la synchronisation Android.' };
+  }
   const syncId = buildSyncId(device.id, device.deviceKey);
   const path = `deviceSync/${syncId}`;
   try {
@@ -460,8 +542,11 @@ export async function publishDeviceSyncFirestore(
       playlistsJson: serializePlaylistsForSync(playlists),
       updatedAt: serverTimestamp(),
     });
+    return { ok: true, syncId };
   } catch (error) {
-    console.warn(`Non-blocking sync mirror warning (${path}):`, error);
+    const msg = error instanceof Error ? error.message : String(error);
+    console.warn(`Sync mirror warning (${path}):`, error);
+    return { ok: false, error: msg };
   }
 }
 
@@ -472,12 +557,13 @@ export async function upsertOrConnectDeviceFirestore(
     deviceKey: string;
     platform: DevicePlatform;
   }
-): Promise<{ device: DiamondDevice; playlists: DiamondPlaylist[]; created: boolean }> {
+): Promise<{ device: DiamondDevice; playlists: DiamondPlaylist[]; created: boolean; synced: boolean }> {
   const normalizedMac = params.macAddress.trim().toUpperCase();
   const normalizedKey = params.deviceKey.trim();
   const docId = macToDocId(normalizedMac);
   const path = `devices/${docId}`;
-  const isAdmin = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
+  const isAdmin =
+    (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 
   try {
     const deviceRef = doc(db, 'devices', docId);
@@ -503,8 +589,8 @@ export async function upsertOrConnectDeviceFirestore(
       }
 
       const playlists = await fetchDevicePlaylistsFirestore(user, docId);
-      await publishDeviceSyncFirestore(updatedDevice, playlists);
-      return { device: updatedDevice, playlists, created: false };
+      const syncRes = await publishDeviceSyncFirestore(updatedDevice, playlists);
+      return { device: updatedDevice, playlists, created: false, synced: syncRes.ok };
     }
 
     const created = await registerDeviceFirestore(user, {
@@ -512,8 +598,8 @@ export async function upsertOrConnectDeviceFirestore(
       deviceKey: normalizedKey,
       platform: params.platform,
     });
-    await publishDeviceSyncFirestore(created, []);
-    return { device: created, playlists: [], created: true };
+    const syncRes = await publishDeviceSyncFirestore(created, []);
+    return { device: created, playlists: [], created: true, synced: syncRes.ok };
   } catch (error) {
     if (error instanceof Error && error.message.includes('déjà associée')) {
       throw error;
@@ -603,7 +689,8 @@ export async function fetchDevicePlaylistsFirestore(
 ): Promise<DiamondPlaylist[]> {
   const path = `devices/${deviceId}/playlists`;
   try {
-    const isAdmin = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
+    const isAdmin =
+      (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
     const q = isAdmin
       ? query(collection(db, 'devices', deviceId, 'playlists'))
       : query(collection(db, 'devices', deviceId, 'playlists'), where('ownerId', '==', user.uid));
@@ -626,8 +713,8 @@ export async function savePlaylistFirestore(
   const sanitized = {
     name: playlist.name.trim().slice(0, BLUEPRINT_LIMITS.PLAYLIST_NAME_MAX),
     type: playlist.type,
-    m3uUrl: playlist.m3uUrl.trim().slice(0, 2000),
-    epgUrl: playlist.epgUrl.trim().slice(0, 2000),
+    m3uUrl: playlist.m3uUrl.trim().slice(0, BLUEPRINT_LIMITS.M3U_URL_MAX),
+    epgUrl: playlist.epgUrl.trim().slice(0, BLUEPRINT_LIMITS.EPG_URL_MAX),
     serverUrl: playlist.serverUrl.trim().slice(0, BLUEPRINT_LIMITS.SERVER_URL_MAX),
     username: playlist.username.trim().slice(0, BLUEPRINT_LIMITS.USERNAME_MAX),
     password: playlist.password.trim().slice(0, BLUEPRINT_LIMITS.PASSWORD_MAX),
@@ -701,7 +788,8 @@ export async function setDefaultPlaylistFirestore(
 export async function fetchActivationsFirestore(user: User): Promise<ActivationRecord[]> {
   const path = 'activations';
   try {
-    const isAdmin = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
+    const isAdmin =
+      (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
     const q = isAdmin
       ? query(collection(db, 'activations'), orderBy('createdAt', 'desc'))
       : query(
@@ -713,7 +801,8 @@ export async function fetchActivationsFirestore(user: User): Promise<ActivationR
     return snap.docs.map((d) => mapActivationDoc(d.id, d.data()));
   } catch {
     try {
-      const isAdmin = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
+      const isAdmin =
+        (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
       const fallbackQ = isAdmin
         ? query(collection(db, 'activations'))
         : query(collection(db, 'activations'), where('activatedByUid', '==', user.uid));
@@ -729,11 +818,9 @@ export async function fetchActivationsFirestore(user: User): Promise<ActivationR
 
 /**
  * Atomic License Activation via Firestore writeBatch:
- * 1. Verifies live device existence directly on Firestore (never relies on stale state)
- * 2. Deducts 1 (yearly) or 2 (lifetime) credits from /resellers/{uid}
- * 3. Creates or updates /devices/{deviceId} with active license & expiration
- * 4. Appends immutable audit entry into /activations/{activationId}
- * 5. Mirrors license + playlists to /deviceSync/{deviceId}_{deviceKey} for Android APK
+ * - Admin (startime.iptv@gmail.com) has INFINITE credits (0 deducted).
+ * - Blocked resellers (isBlocked === true) are rejected both client-side and in firestore.rules.
+ * - Immediately mirrors license + playlists to /deviceSync/{MAC}_{KEY} for the Android APK.
  */
 export async function activateDeviceAtomicFirestore(params: {
   user: User;
@@ -745,11 +832,24 @@ export async function activateDeviceAtomicFirestore(params: {
   note: string;
   existingDevice: DiamondDevice | null;
 }): Promise<{ device: DiamondDevice; activation: ActivationRecord; remainingCredits: number }> {
-  const creditsCost: 1 | 2 = params.plan === 'active_lifetime' ? 2 : 1;
-  const isAdmin = params.user.email === BOOTSTRAPPED_ADMIN_EMAIL || params.reseller.role === 'admin';
+  const isAdmin =
+    (params.user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase() ||
+    params.reseller.role === 'admin';
+
+  if (!isAdmin && params.reseller.isBlocked) {
+    throw new Error(
+      params.reseller.blockedReason
+        ? `Votre compte revendeur est bloqué : ${params.reseller.blockedReason}`
+        : 'Votre compte revendeur est bloqué. Veuillez contacter l’administrateur.'
+    );
+  }
+
+  const creditsCost: 0 | 1 | 2 = isAdmin ? 0 : params.plan === 'active_lifetime' ? 2 : 1;
 
   if (!isAdmin && params.reseller.credits < creditsCost) {
-    throw new Error('Crédits insuffisants pour cette activation.');
+    throw new Error(
+      `Crédits insuffisants (${params.reseller.credits} disponible(s)). Contactez l’administrateur pour acheter des crédits.`
+    );
   }
 
   const normalizedMac = params.macAddress.trim().toUpperCase();
@@ -757,27 +857,32 @@ export async function activateDeviceAtomicFirestore(params: {
   const activationId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const expiresAt = params.plan === 'active_lifetime' ? 'LIFETIME' : addDaysIso(365);
   const remainingCredits = isAdmin
-    ? Math.max(0, params.reseller.credits - creditsCost)
+    ? ADMIN_INFINITE_CREDITS
     : params.reseller.credits - creditsCost;
   const safeNote = params.note.trim().slice(0, BLUEPRINT_LIMITS.NOTE_MAX);
   const safeEmail = (params.user.email || params.reseller.email).slice(0, 120);
-  const cleanKey = params.deviceKey && /^[0-9]{6}$/.test(params.deviceKey.trim())
-    ? params.deviceKey.trim()
-    : undefined;
+  const cleanKey =
+    params.deviceKey && /^[0-9]{6}$/.test(params.deviceKey.trim())
+      ? params.deviceKey.trim()
+      : undefined;
 
   const path = `activations/${activationId}`;
   try {
     const deviceRef = doc(db, 'devices', deviceId);
     const liveSnap = await getDoc(deviceRef);
-    const liveExisting = liveSnap.exists() ? mapDeviceDoc(liveSnap.id, liveSnap.data()) : params.existingDevice;
+    const liveExisting = liveSnap.exists()
+      ? mapDeviceDoc(liveSnap.id, liveSnap.data())
+      : params.existingDevice;
 
     const batch = writeBatch(db);
 
-    // 1. Update reseller credits
-    batch.update(doc(db, 'resellers', params.user.uid), {
-      credits: remainingCredits,
-      updatedAt: serverTimestamp(),
-    });
+    // 1. Deduct reseller credits ONLY for non-admin resellers (Admin has infinite credits)
+    if (!isAdmin) {
+      batch.update(doc(db, 'resellers', params.user.uid), {
+        credits: remainingCredits,
+        updatedAt: serverTimestamp(),
+      });
+    }
 
     // 2. Create or update target device
     let updatedDevice: DiamondDevice;
@@ -855,7 +960,7 @@ export async function activateDeviceAtomicFirestore(params: {
 
     await batch.commit();
 
-    // 4. Immediately sync activated license + existing playlists to /deviceSync/{deviceId}_{deviceKey}
+    // 4. Immediately sync activated license + existing playlists to /deviceSync/{MAC}_{KEY}
     let existingPlaylists: DiamondPlaylist[] = [];
     try {
       existingPlaylists = await fetchDevicePlaylistsFirestore(params.user, deviceId);
@@ -891,10 +996,328 @@ export async function addAdminCreditsFirestore(
   const path = `resellers/${targetUid}`;
   try {
     await updateDoc(doc(db, 'resellers', targetUid), {
-      credits: Math.min(100000, Math.max(0, Math.floor(newCreditsTotal))),
+      credits: Math.min(1000000, Math.max(0, Math.floor(newCreditsTotal))),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// ============================================================================
+// Administrator Operations (Bootstrapped Admin: startime.iptv@gmail.com)
+// ============================================================================
+
+export async function fetchAllResellersAndInvitesAdmin(): Promise<{
+  resellers: ResellerProfile[];
+  invites: ResellerInvite[];
+}> {
+  try {
+    const [resSnap, invSnap] = await Promise.all([
+      getDocs(query(collection(db, 'resellers'))),
+      getDocs(query(collection(db, 'resellerInvites'))),
+    ]);
+    const resellers = resSnap.docs
+      .map((d) => mapResellerDoc(d.id, d.data()))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const invites = invSnap.docs
+      .map((d) => mapResellerInviteDoc(d.id, d.data()))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    return { resellers, invites };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'resellers');
+  }
+}
+
+export async function createResellerAccountAdmin(
+  adminUser: User,
+  params: {
+    email: string;
+    displayName: string;
+    credits: number;
+    phone: string;
+    note: string;
+  }
+): Promise<{ mode: 'updated_existing' | 'created_invite'; email: string }> {
+  const cleanEmail = params.email.trim().toLowerCase().slice(0, 120);
+  const cleanName = params.displayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX);
+  const safeCredits = Math.min(1000000, Math.max(0, Math.floor(params.credits)));
+  const safePhone = params.phone.trim().slice(0, BLUEPRINT_LIMITS.PHONE_MAX);
+  const safeNote = params.note.trim().slice(0, BLUEPRINT_LIMITS.NOTE_MAX);
+  const inviteId = emailToInviteId(cleanEmail);
+
+  try {
+    // Check if this email already has an active /resellers/{uid} profile
+    const existingResellersSnap = await getDocs(query(collection(db, 'resellers')));
+    const matchedResellerDoc = existingResellersSnap.docs.find(
+      (d) => String(d.data().email || '').trim().toLowerCase() === cleanEmail
+    );
+
+    if (matchedResellerDoc) {
+      const current = mapResellerDoc(matchedResellerDoc.id, matchedResellerDoc.data());
+      const newBalance = Math.min(1000000, current.credits + safeCredits);
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'resellers', matchedResellerDoc.id), {
+        displayName: cleanName || current.displayName,
+        credits: newBalance,
+        phone: safePhone || current.phone || '',
+        note: safeNote || current.note || '',
+        isBlocked: false,
+        blockedReason: '',
+        updatedAt: serverTimestamp(),
+      });
+      if (safeCredits > 0) {
+        const transferId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        batch.set(doc(db, 'creditTransfers', transferId), {
+          targetType: 'reseller',
+          targetId: matchedResellerDoc.id,
+          targetEmail: cleanEmail,
+          targetName: cleanName || current.displayName,
+          deltaCredits: safeCredits,
+          newBalance,
+          note: safeNote || 'Attribution crédits revendeur',
+          performedByUid: adminUser.uid,
+          performedByEmail: (adminUser.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 120),
+          createdAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      return { mode: 'updated_existing', email: cleanEmail };
+    }
+
+    // Otherwise create or update a ResellerInvite so credits & status apply automatically on their first Google Sign-In
+    const inviteRef = doc(db, 'resellerInvites', inviteId);
+    const existingInvite = await getDoc(inviteRef);
+    const batch = writeBatch(db);
+
+    if (existingInvite.exists()) {
+      const prev = mapResellerInviteDoc(existingInvite.id, existingInvite.data());
+      const newBalance = Math.min(1000000, prev.credits + safeCredits);
+      batch.update(inviteRef, {
+        displayName: cleanName || prev.displayName,
+        credits: newBalance,
+        phone: safePhone || prev.phone,
+        note: safeNote || prev.note,
+        isBlocked: false,
+        blockedReason: '',
+        updatedAt: serverTimestamp(),
+      });
+      if (safeCredits > 0) {
+        const transferId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        batch.set(doc(db, 'creditTransfers', transferId), {
+          targetType: 'invite',
+          targetId: inviteId,
+          targetEmail: cleanEmail,
+          targetName: cleanName || prev.displayName,
+          deltaCredits: safeCredits,
+          newBalance,
+          note: safeNote || 'Recharge compte revendeur invité',
+          performedByUid: adminUser.uid,
+          performedByEmail: (adminUser.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 120),
+          createdAt: serverTimestamp(),
+        });
+      }
+    } else {
+      batch.set(inviteRef, {
+        inviteId,
+        email: cleanEmail,
+        displayName: cleanName,
+        credits: safeCredits,
+        isBlocked: false,
+        blockedReason: '',
+        phone: safePhone,
+        note: safeNote,
+        claimedByUid: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const transferId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      batch.set(doc(db, 'creditTransfers', transferId), {
+        targetType: 'invite',
+        targetId: inviteId,
+        targetEmail: cleanEmail,
+        targetName: cleanName,
+        deltaCredits: safeCredits,
+        newBalance: safeCredits,
+        note: safeNote || 'Création nouveau compte revendeur',
+        performedByUid: adminUser.uid,
+        performedByEmail: (adminUser.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 120),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+    return { mode: 'created_invite', email: cleanEmail };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `resellerInvites/${inviteId}`);
+  }
+}
+
+export async function adjustResellerCreditsAdmin(
+  adminUser: User,
+  params: {
+    targetType: 'reseller' | 'invite';
+    targetId: string;
+    targetEmail: string;
+    targetName: string;
+    currentCredits: number;
+    deltaCredits: number;
+    note: string;
+  }
+): Promise<number> {
+  const newBalance = Math.min(
+    1000000,
+    Math.max(0, Math.floor(params.currentCredits + params.deltaCredits))
+  );
+  const collectionName = params.targetType === 'reseller' ? 'resellers' : 'resellerInvites';
+  const transferId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, collectionName, params.targetId), {
+      credits: newBalance,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'creditTransfers', transferId), {
+      targetType: params.targetType,
+      targetId: params.targetId,
+      targetEmail: params.targetEmail.slice(0, 120),
+      targetName: params.targetName.slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
+      deltaCredits: Math.floor(params.deltaCredits),
+      newBalance,
+      note: (params.note || 'Ajustement crédits administrateur').slice(0, BLUEPRINT_LIMITS.NOTE_MAX),
+      performedByUid: adminUser.uid,
+      performedByEmail: (adminUser.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 120),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return newBalance;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${collectionName}/${params.targetId}`);
+  }
+}
+
+export async function setResellerBlockStatusAdmin(params: {
+  targetType: 'reseller' | 'invite';
+  targetId: string;
+  isBlocked: boolean;
+  blockedReason: string;
+}): Promise<void> {
+  const collectionName = params.targetType === 'reseller' ? 'resellers' : 'resellerInvites';
+  const path = `${collectionName}/${params.targetId}`;
+  try {
+    await updateDoc(doc(db, collectionName, params.targetId), {
+      isBlocked: params.isBlocked,
+      blockedReason: params.isBlocked
+        ? (params.blockedReason.trim() || 'Compte suspendu pour facture impayée').slice(
+            0,
+            BLUEPRINT_LIMITS.NOTE_MAX
+          )
+        : '',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteResellerOrInviteAdmin(
+  targetType: 'reseller' | 'invite',
+  targetId: string
+): Promise<void> {
+  const collectionName = targetType === 'reseller' ? 'resellers' : 'resellerInvites';
+  try {
+    await deleteDoc(doc(db, collectionName, targetId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${collectionName}/${targetId}`);
+  }
+}
+
+export async function fetchCreditTransfersAdmin(): Promise<CreditTransfer[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'creditTransfers')));
+    return snap.docs
+      .map((d) => mapCreditTransferDoc(d.id, d.data()))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'creditTransfers');
+  }
+}
+
+// ============================================================================
+// Contact Messages Operations (Contact Us -> Admin Inbox)
+// ============================================================================
+
+export async function submitContactMessageFirestore(
+  user: User,
+  params: {
+    name: string;
+    email: string;
+    phone: string;
+    subject: string;
+    macAddress: string;
+    message: string;
+  }
+): Promise<ContactMessage> {
+  const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const path = `contactMessages/${msgId}`;
+  const cleanPayload = {
+    senderUid: user.uid,
+    name: params.name.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
+    email: params.email.trim().slice(0, 120),
+    phone: params.phone.trim().slice(0, BLUEPRINT_LIMITS.PHONE_MAX),
+    subject: params.subject.trim().slice(0, BLUEPRINT_LIMITS.SUBJECT_MAX),
+    macAddress: params.macAddress.trim().toUpperCase().slice(0, 17),
+    message: params.message.trim().slice(0, BLUEPRINT_LIMITS.MESSAGE_MAX),
+    status: 'new' as ContactMessageStatus,
+  };
+
+  try {
+    await setDoc(doc(db, 'contactMessages', msgId), {
+      ...cleanPayload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id: msgId,
+      ...cleanPayload,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchContactMessagesAdmin(): Promise<ContactMessage[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'contactMessages')));
+    return snap.docs
+      .map((d) => mapContactMessageDoc(d.id, d.data()))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'contactMessages');
+  }
+}
+
+export async function updateContactMessageStatusAdmin(
+  messageId: string,
+  status: ContactMessageStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'contactMessages', messageId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `contactMessages/${messageId}`);
+  }
+}
+
+export async function deleteContactMessageAdmin(messageId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'contactMessages', messageId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `contactMessages/${messageId}`);
   }
 }
