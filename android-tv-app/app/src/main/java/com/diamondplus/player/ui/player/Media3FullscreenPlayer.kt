@@ -19,9 +19,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -56,6 +58,8 @@ import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.DiamondSearchBar
+import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 
@@ -720,12 +724,12 @@ fun Media3FullscreenPlayer(
                             modifier = Modifier.clickable { showQuickZap = false }
                         )
                     }
-                    OutlinedTextField(
-                        value = zapSearch,
-                        onValueChange = { zapSearch = it },
-                        singleLine = true,
-                        placeholder = { Text("Rechercher une chaîne...", fontSize = 11.sp) },
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    DiamondSearchBar(
+                        query = zapSearch,
+                        onQueryChange = { zapSearch = it },
+                        placeholder = "Rechercher une chaîne...",
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 40.dp
                     )
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                         items(filteredZapChannels, key = { it.id }) { ch ->
@@ -753,10 +757,11 @@ fun Media3FullscreenPlayer(
                                     text = ch.name,
                                     color = if (active) DiamondProColors.GoldPrimary else Color.White,
                                     fontSize = 12.sp,
+                                    lineHeight = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).padding(end = 6.dp)
                                 )
                                 if (active) {
                                     Icon(
@@ -905,7 +910,9 @@ fun Media3FullscreenPlayer(
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -971,8 +978,6 @@ fun Media3FullscreenPlayer(
                             label = if (softwareMode) "HW" else "SW",
                             onClick = { softwareMode = !softwareMode }
                         )
-
-                        Spacer(Modifier.weight(1f))
 
                         Button(
                             onClick = onExit,
@@ -1061,12 +1066,15 @@ private fun AudioSubtitleTrackDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
+        ImmersiveDialogBars()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 520.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(DiamondProColors.SurfaceCard)
                 .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(18.dp))
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

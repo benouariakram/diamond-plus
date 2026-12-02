@@ -27,7 +27,10 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.DownloadStatus
 import com.diamondplus.player.data.local.OfflineDownloadItem
+import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
+import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
 import java.io.File
 import java.util.Locale
 
@@ -60,6 +63,9 @@ fun DownloadsProScreen(
     onDelete: (String) -> Unit
 ) {
     BackHandler { onBack() }
+    val layoutClass = rememberDeviceLayoutClass()
+    val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
+    val isShortHeight = rememberIsShortHeightPhone()
     var activeFilter by remember { mutableStateOf(DownloadFilter.ALL) }
 
     val counts = remember(downloads) {
@@ -98,9 +104,9 @@ fun DownloadsProScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DiamondProColors.BgDeepPanel)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = if (isCompact) 14.dp else 20.dp, vertical = if (isShortHeight) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -143,7 +149,7 @@ fun DownloadsProScreen(
 
         // Filter Chips Strip
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = if (isCompact) 14.dp else 20.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -227,28 +233,78 @@ fun DownloadsProScreen(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                contentPadding = PaddingValues(horizontal = if (isCompact) 14.dp else 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(filtered, key = { it.id }) { item ->
+                    val actionsBlock: @Composable () -> Unit = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (item.status == DownloadStatus.COMPLETED) {
+                                Button(
+                                    onClick = {
+                                        val fileUri = File(item.localFilePath).toURI().toString()
+                                        onPlayOffline(item.title, "Lecture hors-ligne", fileUri, item.id)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Lire", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            } else if (item.status == DownloadStatus.DOWNLOADING) {
+                                OutlinedButton(
+                                    onClick = { onCancel(item.id) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Pause", color = Color.White, fontSize = 12.sp)
+                                }
+                            } else {
+                                Button(
+                                    onClick = { onRetry(item.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Réessayer", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { onDelete(item.id) },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(DiamondProColors.CrimsonTint)
+                            ) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(DiamondProColors.SurfaceCard)
                             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(if (isCompact) 12.dp else 14.dp),
+                        verticalAlignment = if (isCompact) Alignment.Top else Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         AsyncImage(
                             model = item.posterUrl,
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .width(66.dp)
-                                .height(94.dp)
+                                .width(if (isCompact) 60.dp else 66.dp)
+                                .aspectRatio(2f / 3f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.SurfaceElevated)
                         )
@@ -258,17 +314,18 @@ fun DownloadsProScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = item.title,
                                     color = Color.White,
-                                    fontSize = 15.sp,
+                                    fontSize = if (isCompact) 14.sp else 15.sp,
+                                    lineHeight = 19.sp,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Box(
                                     modifier = Modifier
@@ -280,7 +337,7 @@ fun DownloadsProScreen(
                                                 else -> DiamondProColors.CrimsonTint
                                             }
                                         )
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
                                         text = when (item.status) {
@@ -304,6 +361,7 @@ fun DownloadsProScreen(
                                 text = item.subtitle.ifBlank { if (item.mediaType == "series") "Series Episode" else "Movie" },
                                 color = DiamondProColors.TextSecondary,
                                 fontSize = 12.sp,
+                                lineHeight = 16.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -343,51 +401,21 @@ fun DownloadsProScreen(
                                 Text(
                                     text = item.errorMessage,
                                     color = Color(0xFFFCA5A5),
-                                    fontSize = 11.sp
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                            }
+
+                            if (isCompact) {
+                                Spacer(Modifier.height(2.dp))
+                                actionsBlock()
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (item.status == DownloadStatus.COMPLETED) {
-                                Button(
-                                    onClick = {
-                                        val fileUri = File(item.localFilePath).toURI().toString()
-                                        onPlayOffline(item.title, "Lecture hors-ligne", fileUri, item.id)
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Lire", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                }
-                            } else if (item.status == DownloadStatus.DOWNLOADING) {
-                                OutlinedButton(
-                                    onClick = { onCancel(item.id) },
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text("Pause", color = Color.White, fontSize = 12.sp)
-                                }
-                            } else {
-                                Button(
-                                    onClick = { onRetry(item.id) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text("Réessayer", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                }
-                            }
-
-                            IconButton(
-                                onClick = { onDelete(item.id) },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(DiamondProColors.CrimsonTint)
-                            ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
-                            }
+                        if (!isCompact) {
+                            actionsBlock()
                         }
                     }
                 }

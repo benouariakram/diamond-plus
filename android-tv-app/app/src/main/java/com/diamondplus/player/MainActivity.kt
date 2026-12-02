@@ -41,6 +41,7 @@ import com.diamondplus.player.ui.splash.AppStartupState
 import com.diamondplus.player.ui.splash.DiamondMainViewModel
 import com.diamondplus.player.ui.splash.LicenseStatus
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.applyImmersiveStickyBars
 import com.diamondplus.player.ui.theme.isTvDevice
 import com.diamondplus.player.ui.theme.tvOverscanSafePadding
 import dagger.hilt.android.AndroidEntryPoint
@@ -48,7 +49,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import javax.inject.Inject
+import kotlin.math.ceil
 
 private enum class ProRoute {
     SPLASH_SETUP,
@@ -122,14 +127,33 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPipModeState = isInPictureInPictureMode
+        if (!isInPictureInPictureMode) {
+            applyImmersiveStickyBars(window)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyImmersiveStickyBars(window)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyImmersiveStickyBars(window)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyImmersiveStickyBars(window)
         if (isTvDevice(this)) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
         setContent {
+            SideEffect {
+                applyImmersiveStickyBars(window)
+            }
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     background = DiamondProColors.BgMidnight,
@@ -151,6 +175,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        applyImmersiveStickyBars(window)
     }
 }
 
@@ -229,9 +254,6 @@ private fun DiamondProRootHost(
     val allSeries by remember { mediaDao.observeVodItems("series", "ALL", "") }
         .collectAsState(initial = emptyList())
 
-    val channelsCount by mediaDao.observeChannelsCount().collectAsState(initial = 0)
-    val moviesCount by mediaDao.observeVodCount("movie").collectAsState(initial = 0)
-    val seriesCount by mediaDao.observeVodCount("series").collectAsState(initial = 0)
     val continueWatching by mediaDao.observeContinueWatching().collectAsState(initial = emptyList())
     val downloads by offlineDownloadManager.downloads.collectAsState()
 
@@ -567,6 +589,10 @@ private fun DiamondProRootHost(
         else -> "7j"
     }
 
+    val remainingDaysStatusLabel = remember(startupState) {
+        computeRemainingDaysStatusLabel(startupState)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -588,11 +614,8 @@ private fun DiamondProRootHost(
                 HomeBrowseScreen(
                     credentials = credentials,
                     activePlaylist = activePlaylist,
-                    planDaysLabel = planDaysLabel,
+                    remainingDaysStatusLabel = remainingDaysStatusLabel,
                     isLifetime = isLifetime,
-                    channelsCount = channelsCount,
-                    moviesCount = moviesCount,
-                    seriesCount = seriesCount,
                     downloadsCount = downloads.size,
                     continueWatching = continueWatching,
                     loadStatusMessage = loadStatusMessage,
@@ -1136,6 +1159,39 @@ private fun DiamondProRootHost(
                     },
                     onExit = { route = returnRoute }
                 )
+            }
+        }
+    }
+}
+
+private fun computeRemainingDaysStatusLabel(startupState: AppStartupState): String {
+    return when (startupState) {
+        is AppStartupState.Expired -> "Expiré"
+        is AppStartupState.Loading -> "Actif — 7 jours restants"
+        is AppStartupState.Ready -> {
+            when (startupState.licenseStatus) {
+                LicenseStatus.ACTIVE_LIFETIME -> "Actif — À vie"
+                LicenseStatus.EXPIRED -> "Expiré"
+                LicenseStatus.TRIAL_7_DAYS, LicenseStatus.ACTIVE_YEARLY -> {
+                    val raw = startupState.expiresAt.trim()
+                    val parsedDays = runCatching {
+                        val targetInstant = if (raw.contains("T")) {
+                            Instant.parse(raw)
+                        } else {
+                            LocalDate.parse(raw.take(10)).atStartOfDay(ZoneOffset.UTC).toInstant()
+                        }
+                        val diffMs = targetInstant.toEpochMilli() - System.currentTimeMillis()
+                        if (diffMs <= 0L) 0L else ceil(diffMs / 86_400_000.0).toLong().coerceAtLeast(1L)
+                    }.getOrNull() ?: Regex("""(\d+)""").find(raw)?.groupValues?.getOrNull(1)?.toLongOrNull()
+
+                    val days = parsedDays ?: if (startupState.licenseStatus == LicenseStatus.ACTIVE_YEARLY) 365L else 7L
+                    if (days <= 0L) {
+                        "Expiré"
+                    } else {
+                        val unit = if (days == 1L) "jour restant" else "jours restants"
+                        "Actif — $days $unit"
+                    }
+                }
             }
         }
     }

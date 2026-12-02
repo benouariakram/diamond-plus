@@ -38,6 +38,8 @@ import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.ui.player.buildFastDiamondExoPlayer
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.DiamondSearchBar
+import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import okhttp3.OkHttpClient
 
@@ -89,10 +91,17 @@ fun MultiScreenLiveScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.clickable(onClick = onBack)
+                modifier = Modifier.weight(1f).clickable(onClick = onBack)
             ) {
-                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Retour", tint = Color.White)
-                Text("Multi-Écran Live TV", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(22.dp))
+                Text(
+                    text = "Multi-Écran Live TV",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -192,10 +201,11 @@ fun MultiScreenLiveScreen(
             else allChannels.filter { it.name.contains(q, ignoreCase = true) }.take(150)
         }
         Dialog(onDismissRequest = { pickingForSlot = null }) {
+            ImmersiveDialogBars()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.82f)
+                    .fillMaxHeight(0.84f)
                     .clip(RoundedCornerShape(16.dp))
                     .background(DiamondProColors.SurfaceCard)
                     .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(16.dp))
@@ -203,15 +213,23 @@ fun MultiScreenLiveScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Choisir la chaîne — Écran #${targetSlot + 1}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Choisir la chaîne — Écran #${targetSlot + 1}",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
                     Text("Fermer ✕", color = DiamondProColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.clickable { pickingForSlot = null })
                 }
-                OutlinedTextField(
-                    value = pickerSearch,
-                    onValueChange = { pickerSearch = it },
-                    placeholder = { Text("Filtrer par nom...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                DiamondSearchBar(
+                    query = pickerSearch,
+                    onQueryChange = { pickerSearch = it },
+                    placeholder = "Filtrer par nom...",
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 40.dp
                 )
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                     items(matches, key = { it.id }) { ch ->
@@ -226,9 +244,18 @@ fun MultiScreenLiveScreen(
                                     pickingForSlot = null
                                 }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(ch.name, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = ch.name,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
                         }
                     }

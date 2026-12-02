@@ -9,12 +9,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -26,6 +29,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,7 +44,10 @@ import com.diamondplus.player.ui.screens.CategoryVisibilityEditorScreen
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
+import com.diamondplus.player.ui.theme.DiamondSearchBar
+import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
+import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
 import okhttp3.OkHttpClient
 import java.time.LocalDate
 import java.time.ZoneId
@@ -89,6 +96,7 @@ fun LiveTvThreeColumnScreen(
 
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
+    val isShortHeight = rememberIsShortHeightPhone()
     val isReplayMode = screenTitle.equals("Replay", ignoreCase = true)
 
     var isEditCategories by remember { mutableStateOf(false) }
@@ -196,18 +204,18 @@ fun LiveTvThreeColumnScreen(
             .fillMaxSize()
             .background(DiamondProColors.BgMidnight)
     ) {
-        // Header Bar (Responsive: wraps secondary pills cleanly on compact portrait)
+        // Header Bar (Responsive: aligns navigation pills & DiamondSearchBar cleanly without clipping)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DiamondProColors.BgDeepPanel)
-                .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 10.dp),
+                .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = if (isShortHeight) 8.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 8.dp else 10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -218,25 +226,25 @@ fun LiveTvThreeColumnScreen(
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
                     Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
-                    Text(screenTitle, color = Color.White, fontSize = if (isCompact) 16.sp else 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = screenTitle,
+                        color = Color.White,
+                        fontSize = if (isCompact) 16.sp else 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
                 }
 
                 if (!isCompact) {
-                    DiamondProLogo(compact = true, showProBadge = true)
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        placeholder = {
-                            Text("Rechercher une chaîne...", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Search, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(18.dp))
-                        },
-                        shape = RoundedCornerShape(12.dp),
+                    DiamondProLogo(compact = true, showProBadge = !isShortHeight)
+                    DiamondSearchBar(
+                        query = searchQuery,
+                        onQueryChange = onSearchChange,
+                        placeholder = "Rechercher une chaîne...",
+                        height = if (isShortHeight) 38.dp else 42.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .widthIn(min = 140.dp)
                     )
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -257,24 +265,25 @@ fun LiveTvThreeColumnScreen(
                 if (!isCompact) {
                     HeaderPillBtn(
                         icon = Icons.Rounded.GridView,
-                        label = "Multi-Écran",
+                        label = if (isShortHeight) "Multi" else "Multi-Écran",
                         tint = Color(0xFF38BDF8),
                         onClick = onOpenMultiScreen
                     )
                 }
                 Row(
                     modifier = Modifier
+                        .height(38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(DiamondProColors.GoldTint)
                         .border(1.dp, DiamondProColors.GoldPrimary, RoundedCornerShape(10.dp))
                         .focusable()
                         .clickable(onClick = onReload)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
-                    if (!isCompact) {
+                    if (!isCompact && !isShortHeight) {
                         Text("Reload", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
@@ -286,20 +295,19 @@ fun LiveTvThreeColumnScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        placeholder = { Text("Rechercher une chaîne...", fontSize = 12.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(46.dp)
+                    DiamondSearchBar(
+                        query = searchQuery,
+                        onQueryChange = onSearchChange,
+                        placeholder = "Rechercher une chaîne...",
+                        height = 42.dp,
+                        modifier = Modifier.weight(1f)
                     )
                     HeaderPillBtn(
                         icon = Icons.Rounded.GridView,
                         label = "Multi",
                         tint = Color(0xFF38BDF8),
-                        onClick = onOpenMultiScreen
+                        onClick = onOpenMultiScreen,
+                        height = 42.dp
                     )
                 }
             }
@@ -314,8 +322,9 @@ fun LiveTvThreeColumnScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .background(Color.Black)
+                            .heightIn(max = 212.dp)
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center
                     ) {
                         Media3InlineMiniPlayer(
                             streamUrl = previewChannel.streamUrl,
@@ -323,7 +332,9 @@ fun LiveTvThreeColumnScreen(
                             okHttpClient = okHttpClient,
                             useSoftwareDecoder = useSoftwareDecoder,
                             onDoubleClickFullscreen = { onOpenFullscreen(previewChannel) },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
                         )
                     }
                     EpgCompactBar(
@@ -337,40 +348,48 @@ fun LiveTvThreeColumnScreen(
                     )
                 }
 
-                // Horizontal Category Strip + Group/Edit
+                // Horizontal Category Strip + Edit button
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     item {
-                        Box(
+                        Row(
                             modifier = Modifier
+                                .height(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.SurfaceCard)
                                 .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
                                 .clickable { isEditCategories = true }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text("⚙ Edit", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Rounded.Tune, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(14.dp))
+                            Text("Éditer", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     items(visibleCategories, key = { it.id }) { cat ->
                         val active = cat.id == selectedCategoryId
                         Box(
                             modifier = Modifier
+                                .height(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
                                 .border(1.dp, if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
                                 .clickable { handleCategoryTap(cat) }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = cat.name,
                                 color = if (active) DiamondProColors.GoldPrimary else Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -468,8 +487,9 @@ fun LiveTvThreeColumnScreen(
                                         text = category.name,
                                         color = if (category.id == selectedCategoryId) DiamondProColors.GoldPrimary else Color.White,
                                         fontSize = 12.sp,
+                                        lineHeight = 16.sp,
                                         fontWeight = if (category.id == selectedCategoryId) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f).padding(end = 6.dp)
                                     )
@@ -549,7 +569,8 @@ fun LiveTvThreeColumnScreen(
                         .weight(0.39f)
                         .fillMaxHeight()
                         .background(DiamondProColors.BgMidnight)
-                        .padding(14.dp),
+                        .then(if (isShortHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                        .padding(if (isShortHeight) 10.dp else 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (previewChannel == null) {
@@ -621,12 +642,12 @@ fun LiveTvThreeColumnScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f)
+                                .then(if (isShortHeight) Modifier else Modifier.weight(1f))
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(DiamondProColors.SurfaceCard)
                                 .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
                                 .padding(14.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = if (isShortHeight) Arrangement.spacedBy(10.dp) else Arrangement.SpaceBetween
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
@@ -745,6 +766,7 @@ fun LiveTvThreeColumnScreen(
     // Custom 3x4 Keypad Parental PIN Unlock Dialog
     if (pendingPinCategory != null) {
         Dialog(onDismissRequest = { pendingPinCategory = null }) {
+            ImmersiveDialogBars()
             Column(
                 modifier = Modifier
                     .widthIn(max = 340.dp)
@@ -859,21 +881,23 @@ private fun HeaderPillBtn(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     tint: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    height: androidx.compose.ui.unit.Dp = 38.dp
 ) {
     Row(
         modifier = Modifier
+            .height(height)
             .clip(RoundedCornerShape(10.dp))
             .background(DiamondProColors.SurfaceCard)
             .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -891,12 +915,20 @@ private fun EpgCompactBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(DiamondProColors.SurfaceCard)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(channel.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = channel.name,
+                color = Color.White,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = listOfNotNull(
                     epg?.currentTimeRange?.takeIf { it.isNotBlank() },
@@ -904,6 +936,7 @@ private fun EpgCompactBar(
                 ).joinToString(" · "),
                 color = DiamondProColors.GoldPrimary,
                 fontSize = 11.sp,
+                lineHeight = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -930,7 +963,8 @@ private fun EpgCompactBar(
             Button(
                 onClick = onWatchFullscreen,
                 colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(10.dp)
             ) {
                 Text("Watch", color = Color(0xFF14110B), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -963,7 +997,11 @@ private fun ChannelsColumnList(
             Text("Aucune chaîne", color = DiamondProColors.TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = modifier) {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(bottom = 12.dp),
+            modifier = modifier
+        ) {
             items(channels, key = { it.id }) { channel ->
                 val isCurrent = previewChannel?.id == channel.id
                 val isFav = channel.id in favoriteChannelIds || channel.isFavorite
@@ -986,23 +1024,44 @@ private fun ChannelsColumnList(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AsyncImage(
-                            model = channel.logoUrl,
-                            contentDescription = channel.name,
+                        Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.SurfaceElevated)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (channel.logoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = channel.logoUrl,
+                                    contentDescription = channel.name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tv,
+                                    contentDescription = null,
+                                    tint = DiamondProColors.TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = channel.name,
                                 color = if (isCurrent) DiamondProColors.GoldPrimary else Color.White,
                                 fontSize = 13.sp,
+                                lineHeight = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             val subtitle = if (isCurrent && !previewEpg?.currentTitle.isNullOrBlank()) {
@@ -1017,11 +1076,12 @@ private fun ChannelsColumnList(
                                 text = subtitle,
                                 color = DiamondProColors.TextSecondary,
                                 fontSize = 11.sp,
+                                lineHeight = 14.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (isCurrent && (previewEpg?.progressFraction ?: 0f) > 0f) {
-                                Spacer(Modifier.height(3.dp))
+                                Spacer(Modifier.height(2.dp))
                                 LinearProgressIndicator(
                                     progress = { previewEpg?.progressFraction ?: 0f },
                                     color = DiamondProColors.GoldPrimary,
@@ -1032,7 +1092,7 @@ private fun ChannelsColumnList(
                         }
                         IconButton(
                             onClick = { onToggleFavorite(channel.id) },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(30.dp)
                         ) {
                             Icon(
                                 imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -1043,7 +1103,7 @@ private fun ChannelsColumnList(
                         }
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(30.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(DiamondProColors.GoldTint)
                                 .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(8.dp))

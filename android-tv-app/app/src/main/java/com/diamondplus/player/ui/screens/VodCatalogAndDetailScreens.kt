@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -32,6 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -45,7 +47,9 @@ import com.diamondplus.player.data.remote.VodRichDetail
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
+import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
+import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
 import java.io.File
 
 private enum class VodSortMode(val label: String) {
@@ -83,6 +87,7 @@ fun VodCatalogProScreen(
     val isSeriesScreen = title.equals("Series", ignoreCase = true)
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
+    val isShortHeight = rememberIsShortHeightPhone()
     var search by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(VodSortMode.DEFAULT) }
     var isEditMode by remember { mutableStateOf(false) }
@@ -175,33 +180,41 @@ fun VodCatalogProScreen(
             .fillMaxSize()
             .background(DiamondProColors.BgMidnight)
     ) {
-        // Top Navigation Bar matching Screenshots 8 & 9 (responsive for phones/tablets/TV)
+        // Top Navigation Bar (responsive for phones/tablets/TV)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DiamondProColors.BgDeepPanel)
-                .padding(horizontal = if (isCompact) 12.dp else 18.dp, vertical = 10.dp),
+                .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = if (isShortHeight) 8.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
+                        .height(38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .focusable()
                         .clickable(onClick = onBack)
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .padding(horizontal = 4.dp)
                 ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
-                    Text(title, color = Color.White, fontSize = if (isCompact) 16.sp else 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(22.dp))
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = if (isCompact) 16.sp else 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 if (!isCompact) {
-                    DiamondProLogo(compact = true, showProBadge = true)
+                    DiamondProLogo(compact = true, showProBadge = !isShortHeight)
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
@@ -209,38 +222,21 @@ fun VodCatalogProScreen(
                 TopQuickNavPill(icon = Icons.Rounded.Tv, label = if (isCompact) "Live" else "Live TV", onClick = onSwitchToLiveTv)
                 TopQuickNavPill(
                     icon = if (isSeriesScreen) Icons.Rounded.Movie else Icons.Rounded.VideoLibrary,
-                    label = if (isSeriesScreen) "Movies" else "Series",
+                    label = if (isSeriesScreen) "Films" else "Séries",
                     onClick = onSwitchToOtherVod
                 )
                 if (!isCompact) {
                     TopQuickNavPill(
                         icon = Icons.Rounded.Download,
-                        label = "Downloads",
+                        label = if (isShortHeight) "DL" else "Downloads",
                         onClick = onOpenDownloads
                     )
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                "Search ${title.lowercase()}...",
-                                color = DiamondProColors.TextSecondary,
-                                fontSize = 12.sp
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Search, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(16.dp))
-                        },
-                        trailingIcon = {
-                            if (search.isNotBlank()) {
-                                IconButton(onClick = { search = "" }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = DiamondProColors.TextSecondary, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(46.dp)
+                    DiamondSearchBar(
+                        query = search,
+                        onQueryChange = { search = it },
+                        placeholder = "Rechercher...",
+                        modifier = Modifier.weight(1f),
+                        height = 38.dp
                     )
                 }
 
@@ -254,7 +250,7 @@ fun VodCatalogProScreen(
                         .clickable(onClick = onReload),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -264,16 +260,14 @@ fun VodCatalogProScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        singleLine = true,
-                        placeholder = { Text("Search ${title.lowercase()}...", fontSize = 12.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(46.dp)
+                    DiamondSearchBar(
+                        query = search,
+                        onQueryChange = { search = it },
+                        placeholder = "Rechercher ${if (isSeriesScreen) "une série" else "un film"}...",
+                        modifier = Modifier.weight(1f),
+                        height = 40.dp
                     )
-                    TopQuickNavPill(icon = Icons.Rounded.Download, label = "DL", onClick = onOpenDownloads)
+                    TopQuickNavPill(icon = Icons.Rounded.Download, label = "DL", onClick = onOpenDownloads, height = 40.dp)
                 }
             }
         }
@@ -281,35 +275,73 @@ fun VodCatalogProScreen(
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DiamondProColors.BorderSubtle))
 
         if (isCompact) {
-            // Compact portrait category chips above poster grid (2-3 cols)
+            // Compact portrait category chips above poster grid (uniform 34dp height)
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 item {
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.SurfaceCard)
+                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                            .clickable { isEditMode = true }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(13.dp))
+                        Text("Éditer", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                item {
+                    val isFav = selectedCatId == "FAVORITES"
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isFav) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
+                            .border(1.dp, if (isFav) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                            .clickable { selectedCatId = "FAVORITES" }
+                            .padding(horizontal = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(13.dp))
+                        Text("Favoris", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                item {
                     Box(
                         modifier = Modifier
+                            .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selectedCatId == "ALL") DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
                             .border(1.dp, if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
                             .clickable { selectedCatId = "ALL" }
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text("All (${items.size})", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Tout (${items.size})", color = if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 items(visibleCategories, key = { it.id }) { cat ->
                     val active = cat.id == selectedCatId
                     Box(
                         modifier = Modifier
+                            .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (active) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
                             .border(1.dp, if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
                             .clickable { selectedCatId = cat.id }
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(cat.name, color = if (active) DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, maxLines = 1)
+                        Text(cat.name, color = if (active) DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -418,8 +450,9 @@ fun VodCatalogProScreen(
                                 text = "ALL ${title.uppercase()}",
                                 color = if (isAll) DiamondProColors.GoldPrimary else Color.White,
                                 fontSize = 11.sp,
+                                lineHeight = 15.sp,
                                 fontWeight = if (isAll) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
@@ -455,8 +488,9 @@ fun VodCatalogProScreen(
                                 text = cat.name,
                                 color = if (selected) DiamondProColors.GoldPrimary else Color.White,
                                 fontSize = 11.sp,
+                                lineHeight = 15.sp,
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
@@ -482,44 +516,92 @@ fun VodCatalogProScreen(
                     .background(DiamondProColors.BgMidnight)
             ) {
                 // Subheader: Active Category Name + Sort Pills (Default | ★ Rating | A-Z)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = selectedCatLabel,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 12.dp)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        VodSortMode.entries.forEach { mode ->
-                            val active = sortMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
-                                    .border(
-                                        1.dp,
-                                        if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
-                                        RoundedCornerShape(99.dp)
+                if (isCompact) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = selectedCatLabel,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            VodSortMode.entries.forEach { mode ->
+                                val active = sortMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
+                                        .border(
+                                            1.dp,
+                                            if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
+                                            RoundedCornerShape(99.dp)
+                                        )
+                                        .focusable()
+                                        .clickable { sortMode = mode }
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        color = if (active) Color(0xFF14110B) else DiamondProColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
-                                    .focusable()
-                                    .clickable { sortMode = mode }
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    color = if (active) Color(0xFF14110B) else DiamondProColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = selectedCatLabel,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            VodSortMode.entries.forEach { mode ->
+                                val active = sortMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
+                                        .border(
+                                            1.dp,
+                                            if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
+                                            RoundedCornerShape(99.dp)
+                                        )
+                                        .focusable()
+                                        .clickable { sortMode = mode }
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        color = if (active) Color(0xFF14110B) else DiamondProColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -544,8 +626,8 @@ fun VodCatalogProScreen(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(118.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        columns = GridCells.Adaptive(if (isCompact) 104.dp else 124.dp),
+                        contentPadding = PaddingValues(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
@@ -557,7 +639,7 @@ fun VodCatalogProScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .aspectRatio(0.68f)
+                                    .aspectRatio(2f / 3f)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(DiamondProColors.SurfaceCard)
                                     .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
@@ -571,26 +653,26 @@ fun VodCatalogProScreen(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
-                                // Bottom gradient + Title
+                                // Bottom gradient + Title (2 lines max, clean lineHeight)
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Color.Transparent, Color(0xE605070E))
+                                                listOf(Color.Transparent, Color(0xCC05070E), Color(0xF205070E))
                                             )
                                         )
-                                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                                        .padding(horizontal = 8.dp, vertical = 8.dp)
                                 ) {
                                     Text(
                                         text = item.title,
                                         color = Color.White,
-                                        fontSize = 11.sp,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        lineHeight = 13.sp
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
@@ -673,10 +755,12 @@ fun VodFullDetailScreen(
     BackHandler { onBack() }
     val context = LocalContext.current
     val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
+    val isShortHeight = rememberIsShortHeightPhone()
     var loading by remember(vod.id) { mutableStateOf(true) }
     var vodDetail by remember(vod.id) { mutableStateOf<VodRichDetail?>(null) }
     var seriesDetail by remember(vod.id) { mutableStateOf<SeriesRichDetail?>(null) }
     var expandSynopsis by remember(vod.id) { mutableStateOf(false) }
+    var synopsisHasOverflow by remember(vod.id) { mutableStateOf(false) }
     var selectedSeason by remember(vod.id) { mutableStateOf("1") }
 
     LaunchedEffect(vod.id) {
@@ -896,23 +980,42 @@ fun VodFullDetailScreen(
                 }
 
                 if (synopsis.isNotBlank()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = synopsis,
                             color = Color(0xFFE2E8F0),
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                            maxLines = if (expandSynopsis) 20 else 4,
-                            overflow = TextOverflow.Ellipsis
+                            fontSize = 13.5.sp,
+                            lineHeight = 21.sp,
+                            maxLines = if (expandSynopsis) Int.MAX_VALUE else 4,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { result ->
+                                if (!expandSynopsis) {
+                                    synopsisHasOverflow = result.hasVisualOverflow
+                                }
+                            }
                         )
-                        if (synopsis.length > 150) {
-                            Text(
-                                text = if (expandSynopsis) "Show less" else "Read more",
-                                color = DiamondProColors.GoldPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { expandSynopsis = !expandSynopsis }
-                            )
+                        if (synopsisHasOverflow || expandSynopsis || synopsis.length > 140) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { expandSynopsis = !expandSynopsis }
+                                    .padding(vertical = 2.dp, horizontal = 2.dp)
+                            ) {
+                                Text(
+                                    text = if (expandSynopsis) "Voir moins" else "Voir plus",
+                                    color = DiamondProColors.GoldPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Icon(
+                                    imageVector = if (expandSynopsis) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = DiamondProColors.GoldPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -975,15 +1078,15 @@ fun VodFullDetailScreen(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = if (compactMode) Modifier.fillMaxWidth() else Modifier.width(170.dp)
+                modifier = if (compactMode) Modifier.fillMaxWidth() else Modifier.width(if (isShortHeight) 136.dp else 170.dp)
             ) {
                 AsyncImage(
                     model = posterUrl,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .width(if (compactMode) 136.dp else 164.dp)
-                        .height(if (compactMode) 196.dp else 238.dp)
+                        .width(if (compactMode) 142.dp else if (isShortHeight) 128.dp else 164.dp)
+                        .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(14.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
                         .background(DiamondProColors.SurfaceCard)
@@ -1194,16 +1297,18 @@ fun VodFullDetailScreen(
                 }
             }
         } else {
+            val isShortHeightDetail = rememberIsShortHeightPhone()
             Row(modifier = Modifier.fillMaxSize()) {
                 // Left Vertical Action Rail matching Screenshot 3
                 Column(
                     modifier = Modifier
-                        .width(74.dp)
+                        .width(if (isShortHeightDetail) 64.dp else 74.dp)
                         .fillMaxHeight()
                         .background(Color(0x9904060C))
-                        .padding(vertical = 20.dp),
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = if (isShortHeightDetail) 12.dp else 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(if (isShortHeightDetail) 14.dp else 24.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -1288,17 +1393,22 @@ fun VodFullDetailScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(40.dp))
+                    if (!isShortHeightDetail) {
+                        Spacer(Modifier.height(40.dp))
+                    }
                 }
 
-                // Main Scrollable Content Area (Tablet / TV)
+                // Main Scrollable Content Area (Tablet / TV / Landscape Phone)
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 28.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                        .padding(
+                            horizontal = if (isShortHeightDetail) 18.dp else 28.dp,
+                            vertical = if (isShortHeightDetail) 14.dp else 24.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1343,35 +1453,36 @@ private fun EpisodeCardRow(
             contentDescription = episode.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .width(if (isCompact) 78.dp else 106.dp)
-                .height(if (isCompact) 52.dp else 64.dp)
+                .width(if (isCompact) 92.dp else 116.dp)
+                .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(DiamondProColors.SurfaceElevated)
         )
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "E${episode.episodeNum} · ${episode.title}",
+                color = Color.White,
+                fontSize = if (isCompact) 12.5.sp else 13.5.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (episode.duration.isNotBlank()) {
                 Text(
-                    text = "E${episode.episodeNum} · ${episode.title}",
-                    color = Color.White,
-                    fontSize = if (isCompact) 12.sp else 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    text = episode.duration,
+                    color = DiamondProColors.GoldPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
-                if (episode.duration.isNotBlank()) {
-                    Text(episode.duration, color = DiamondProColors.GoldPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                }
             }
             if (episode.plot.isNotBlank()) {
                 Text(
                     text = episode.plot,
                     color = DiamondProColors.TextSecondary,
                     fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1379,7 +1490,9 @@ private fun EpisodeCardRow(
                 Text(
                     text = "$seriesTitle · Saison ${episode.seasonNumber}",
                     color = DiamondProColors.TextMuted,
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1444,8 +1557,8 @@ private fun DetailMetaPill(
 @Composable
 private fun DetailKeyValueLine(label: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("$label :", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = DiamondProColors.TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("$label :", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = DiamondProColors.TextSecondary, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1453,21 +1566,23 @@ private fun DetailKeyValueLine(label: String, value: String) {
 fun TopQuickNavPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    height: Dp = 38.dp
 ) {
     Row(
         modifier = Modifier
+            .height(height)
             .clip(RoundedCornerShape(10.dp))
             .background(DiamondProColors.SurfaceCard)
             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -1670,8 +1785,9 @@ private fun CategoryToggleRow(
                 text = label,
                 color = if (checked) Color.White else DiamondProColors.TextMuted,
                 fontSize = 13.sp,
+                lineHeight = 17.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

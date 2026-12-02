@@ -1,7 +1,9 @@
 <resources>
     <style name="Theme.DiamondPlus" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#08090D</item>
-        <item name="android:statusBarColor">#08090D</item>
-        <item name="android:navigationBarColor">#08090D</item>
+        <item name="android:windowBackground">#070912</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowFullscreen">true</item>
     </style>
 </resources>

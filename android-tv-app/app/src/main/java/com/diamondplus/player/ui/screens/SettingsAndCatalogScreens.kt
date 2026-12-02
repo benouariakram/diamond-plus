@@ -108,6 +108,7 @@ fun SettingsProScreen(
     BackHandler { onClose() }
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
+    val isShortHeight = rememberIsShortHeightPhone()
     var activeTab by remember { mutableStateOf(SettingsTab.ACCOUNT) }
 
     val detailPaneContent: @Composable () -> Unit = {
@@ -242,36 +243,43 @@ fun SettingsProScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(DiamondProColors.BgMidnight)
-                .padding(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(if (isShortHeight) 12.dp else 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 12.dp else 16.dp)
         ) {
             // Left Sidebar Menu Card
             Column(
                 modifier = Modifier
-                    .weight(0.32f)
+                    .weight(if (isShortHeight) 0.34f else 0.32f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(18.dp))
                     .background(DiamondProColors.BgDeepPanel)
                     .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(18.dp))
-                    .padding(14.dp),
+                    .padding(if (isShortHeight) 10.dp else 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(DiamondProColors.GoldTint)
                             .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Settings, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
                     }
-                    Text("Paramètres", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = "Paramètres",
+                        color = Color.White,
+                        fontSize = if (isShortHeight) 16.sp else 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 HorizontalDivider(color = DiamondProColors.BorderSubtle)
@@ -339,12 +347,12 @@ fun SettingsProScreen(
             // Right Detail Content Card
             Column(
                 modifier = Modifier
-                    .weight(0.68f)
+                    .weight(if (isShortHeight) 0.66f else 0.68f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(18.dp))
                     .background(DiamondProColors.BgDeepPanel)
                     .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(18.dp))
-                    .padding(22.dp)
+                    .padding(if (isShortHeight) 14.dp else 22.dp)
             ) {
                 detailPaneContent()
             }
@@ -359,15 +367,33 @@ private fun SettingsPaneHeader(title: String, subtitle: String, onClose: () -> U
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-            Text(subtitle, color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 19.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = DiamondProColors.TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         CloseCircleButton(onClick = onClose)
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
     HorizontalDivider(color = DiamondProColors.BorderSubtle)
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(14.dp))
 }
 
 @Composable
@@ -426,11 +452,19 @@ private fun AccountSettingsPane(
                     Text("Playlist Active", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Nom", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
-                    Text(activePlaylist?.name ?: "Aucune", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = activePlaylist?.name ?: "Aucune",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Type", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                     Text(
                         text = if (activePlaylist?.type == "xtream") "Xtream Codes" else if (activePlaylist != null) "M3U / M3U8" else "Démo",
@@ -440,12 +474,20 @@ private fun AccountSettingsPane(
                     )
                 }
                 if (accountInfo != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Connexions", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
-                        Text("${accountInfo.activeConnections}/${accountInfo.maxConnections} · ${accountInfo.expiresDisplay}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "${accountInfo.activeConnections}/${accountInfo.maxConnections} · ${accountInfo.expiresDisplay}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Importation", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                         Text("Illimitée (Room DB)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
@@ -753,7 +795,16 @@ private fun CopyValueRow(label: String, value: String, onCopy: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Text(
+                text = value,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(13.dp))
                 Text("Copier", color = DiamondProColors.TextSecondary, fontSize = 11.sp)
@@ -795,7 +846,9 @@ private fun LanguageSettingsPane(
 
         Spacer(Modifier.height(14.dp))
 
-        SUPPORTED_LANGUAGES.chunked(2).forEach { pair ->
+        val isCompactLang = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
+        val columnsPerRow = if (isCompactLang) 1 else 2
+        SUPPORTED_LANGUAGES.chunked(columnsPerRow).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -817,11 +870,15 @@ private fun LanguageSettingsPane(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text(lang.flag, fontSize = 18.sp)
                             Column {
-                                Text(lang.nativeName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text(lang.englishName, color = DiamondProColors.TextSecondary, fontSize = 11.sp)
+                                Text(lang.nativeName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(lang.englishName, color = DiamondProColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (selected) {
@@ -973,6 +1030,7 @@ private fun ParentalControlPane(
 
     if (showPinDialog) {
         Dialog(onDismissRequest = { showPinDialog = false }) {
+            ImmersiveDialogBars()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1020,76 +1078,133 @@ private fun ClearDataPane(
     onClearAll: () -> Unit,
     onClose: () -> Unit
 ) {
+    val isCompactClear = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SettingsPaneHeader("Données & Cache", "Nettoyez votre historique, vos favoris ou le cache local", onClose)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            ClearMetricCard(
-                title = "Historique récent",
-                description = "Efface la liste des dernières chaînes regardées",
-                buttonText = if (recentCount > 0) "Effacer ($recentCount)" else "Vide",
-                onClick = onClearRecent,
-                modifier = Modifier.weight(1f)
-            )
-            ClearMetricCard(
-                title = "Favoris",
-                description = "Supprime tous vos favoris Live TV, Films et Séries",
-                buttonText = if (favoritesCount > 0) "Effacer ($favoritesCount)" else "Vide",
-                onClick = onClearFavorites,
-                modifier = Modifier.weight(1f)
-            )
-            ClearMetricCard(
-                title = "Reprendre la lecture",
-                description = "Réinitialise les positions sauvegardées des Films & Séries",
-                buttonText = if (watchProgressCount > 0) "Effacer ($watchProgressCount)" else "Vide",
-                onClick = onClearProgress,
-                modifier = Modifier.weight(1f)
-            )
+        if (isCompactClear) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ClearMetricCard(
+                    title = "Historique récent",
+                    description = "Efface la liste des dernières chaînes regardées",
+                    buttonText = if (recentCount > 0) "Effacer ($recentCount)" else "Vide",
+                    onClick = onClearRecent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ClearMetricCard(
+                    title = "Favoris",
+                    description = "Supprime tous vos favoris Live TV, Films et Séries",
+                    buttonText = if (favoritesCount > 0) "Effacer ($favoritesCount)" else "Vide",
+                    onClick = onClearFavorites,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ClearMetricCard(
+                    title = "Reprendre la lecture",
+                    description = "Réinitialise les positions sauvegardées des Films & Séries",
+                    buttonText = if (watchProgressCount > 0) "Effacer ($watchProgressCount)" else "Vide",
+                    onClick = onClearProgress,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ClearMetricCard(
+                    title = "Historique récent",
+                    description = "Efface la liste des dernières chaînes regardées",
+                    buttonText = if (recentCount > 0) "Effacer ($recentCount)" else "Vide",
+                    onClick = onClearRecent,
+                    modifier = Modifier.weight(1f)
+                )
+                ClearMetricCard(
+                    title = "Favoris",
+                    description = "Supprime tous vos favoris Live TV, Films et Séries",
+                    buttonText = if (favoritesCount > 0) "Effacer ($favoritesCount)" else "Vide",
+                    onClick = onClearFavorites,
+                    modifier = Modifier.weight(1f)
+                )
+                ClearMetricCard(
+                    title = "Reprendre la lecture",
+                    description = "Réinitialise les positions sauvegardées des Films & Séries",
+                    buttonText = if (watchProgressCount > 0) "Effacer ($watchProgressCount)" else "Vide",
+                    onClick = onClearProgress,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         Spacer(Modifier.height(14.dp))
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(DiamondProColors.CrimsonTint)
                 .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(14.dp))
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(DiamondProColors.Crimson.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Delete, contentDescription = null, tint = DiamondProColors.Crimson, modifier = Modifier.size(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.Crimson.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = DiamondProColors.Crimson, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text("Tout réinitialiser", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Supprime playlists locales, cache Room, favoris et progression",
+                            color = DiamondProColors.TextSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
                 }
-                Column {
-                    Text("Tout réinitialiser", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("Supprime playlists locales, cache Room, favoris et progression", color = DiamondProColors.TextSecondary, fontSize = 11.sp)
+                if (!isCompactClear) {
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(DiamondProColors.Crimson.copy(alpha = 0.25f))
+                            .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(8.dp))
+                            .clickable(onClick = onClearAll)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text("Tout effacer", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(DiamondProColors.Crimson.copy(alpha = 0.25f))
-                    .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(8.dp))
-                    .clickable(onClick = onClearAll)
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) {
-                Text("Tout effacer", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            if (isCompactClear) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(DiamondProColors.Crimson.copy(alpha = 0.25f))
+                        .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(8.dp))
+                        .clickable(onClick = onClearAll)
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Tout effacer", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
