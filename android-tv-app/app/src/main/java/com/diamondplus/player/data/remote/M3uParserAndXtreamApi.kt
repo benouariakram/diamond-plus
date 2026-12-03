@@ -43,12 +43,10 @@ data class XtreamServerAccountInfo(
 )
 
 data class CatalogBundle(
-    val liveCategories: List<CategoryEntity>,
-    val liveChannels: List<ChannelEntity>,
-    val movieCategories: List<CategoryEntity>,
-    val movies: List<VodEntity>,
-    val seriesCategories: List<CategoryEntity>,
-    val series: List<VodEntity>,
+    val liveCount: Int,
+    val movieCount: Int,
+    val seriesCount: Int,
+    val firstLiveChannel: ChannelEntity?,
     val accountInfo: XtreamServerAccountInfo?,
     val summary: String,
     val detectedEpgUrl: String = ""
@@ -248,14 +246,17 @@ class M3uParser @Inject constructor(
     }
 
     /**
-     * High-level playlist loader returning Room-backed categories, channels, movies, series,
+     * High-level playlist loader returning Room-backed counts, first channel,
      * Xtream server account metadata, and triggering XMLTV background EPG caching.
+     * When [useCachedRoomIfAvailable] is true and Room already has the catalog for this playlist,
+     * skips re-downloading 100,000+ items on every app launch so Mi Box TV opens in <1 second.
      */
     suspend fun loadPlaylistBundle(
         config: SavedPlaylistConfig,
         preferredStreamFormat: String = "ts",
         tmdbApiKey: String = "",
         favoriteChannelIds: Set<String> = emptySet(),
+        useCachedRoomIfAvailable: Boolean = false,
         onProgress: (stepIndex: Int, progressPct: Int) -> Unit = { _, _ -> }
     ): CatalogBundle = withContext(Dispatchers.IO) {
         lastLoadedPlaylist = config
@@ -263,6 +264,26 @@ class M3uParser @Inject constructor(
 
         onProgress(1, 30)
         val accountInfo = fetchXtreamAccountInfo(config)
+
+        if (useCachedRoomIfAvailable) {
+            val cachedLive = mediaDao.getChannelsCount()
+            val cachedMovies = mediaDao.getVodCount("movie")
+            val cachedSeries = mediaDao.getVodCount("series")
+            if (cachedLive > 0 || cachedMovies > 0 || cachedSeries > 0) {
+                onProgress(4, 96)
+                val firstChannel = mediaDao.getSampleChannels(1).firstOrNull()
+                val summary = "$cachedLive chaînes · $cachedMovies films · $cachedSeries séries"
+                return@withContext CatalogBundle(
+                    liveCount = cachedLive,
+                    movieCount = cachedMovies,
+                    seriesCount = cachedSeries,
+                    firstLiveChannel = firstChannel,
+                    accountInfo = accountInfo,
+                    summary = summary,
+                    detectedEpgUrl = config.epgUrl
+                )
+            }
+        }
 
         val importSummary = syncPlaylistIntoRoom(
             config = config,
@@ -278,22 +299,13 @@ class M3uParser @Inject constructor(
             }
         }
 
-        val allCats = mediaDao.getAllCategories()
-        val liveCats = allCats.filter { it.type == "live" }
-        val vodCats = allCats.filter { it.type == "vod" }
-        val seriesCats = allCats.filter { it.type == "series" }
-
-        val liveChannels = mediaDao.getAllChannels()
-        val movies = mediaDao.getAllVodByType("movie")
-        val series = mediaDao.getAllVodByType("series")
+        val firstChannel = mediaDao.getSampleChannels(1).firstOrNull()
 
         CatalogBundle(
-            liveCategories = liveCats,
-            liveChannels = liveChannels,
-            movieCategories = vodCats,
-            movies = movies,
-            seriesCategories = seriesCats,
-            series = series,
+            liveCount = importSummary.liveCount,
+            movieCount = importSummary.movieCount,
+            seriesCount = importSummary.seriesCount,
+            firstLiveChannel = firstChannel,
             accountInfo = accountInfo,
             summary = importSummary.summary,
             detectedEpgUrl = effectiveEpg
@@ -941,8 +953,36 @@ class M3uParser @Inject constructor(
         )
     }
 
+    private fun readJsonScalarOrFirstString(jr: JsonReader): String {
+        return when (jr.peek()) {
+            JsonToken.STRING -> jr.nextString().trim()
+            JsonToken.NUMBER -> jr.nextString().trim()
+            JsonToken.BOOLEAN -> jr.nextBoolean().toString()
+            JsonToken.NULL -> {
+                jr.nextNull()
+                ""
+            }
+            JsonToken.BEGIN_ARRAY -> {
+                var first = ""
+                jr.beginArray()
+                while (jr.hasNext()) {
+                    val item = readJsonScalarOrFirstString(jr)
+                    if (first.isBlank() && item.isNotBlank()) {
+                        first = item
+                    }
+                }
+                jr.endArray()
+                first
+            }
+            else -> {
+                jr.skipValue()
+                ""
+            }
+        }
+    }
+
     /**
-     * Fetches full HD movie metadata via Xtream `get_vod_info` AND optional TMDB API fallback.
+     * Fetches full HD movie metadata via streaming Xtream `get_vod_info` AND optional TMDB API fallback.
      */
     suspend fun fetchVodFullDetails(
         vod: VodEntity,
@@ -951,7 +991,7 @@ class M3uParser @Inject constructor(
     ): VodEntity = withContext(Dispatchers.IO) {
         var enriched = vod
 
-        // 1. Try Xtream get_vod_info when streamId is available
+        // 1. Try Xtream get_vod_info when streamId is available using streaming JsonReader
         if (vod.streamId.isNotBlank() && activePlaylist != null) {
             val xtreamCreds = if (activePlaylist.type.equals("xtream", ignoreCase = true)) {
                 Triple(
@@ -969,33 +1009,94 @@ class M3uParser @Inject constructor(
                     val req = Request.Builder().url(url).header("User-Agent", userAgents.first()).build()
                     okHttpClient.newCall(req).execute().use { res ->
                         if (!res.isSuccessful) return@use
-                        val body = res.body?.string().orEmpty()
-                        val root = JsonParser.parseString(body).asJsonObject
-                        val info = root.getAsJsonObject("info")
-                        val movieData = root.getAsJsonObject("movie_data")
-                        if (info != null) {
-                            fun JsonObject.str(k: String): String =
-                                get(k)?.takeIf { !it.isJsonNull }?.let { runCatching { it.asString }.getOrNull() }.orEmpty().trim()
+                        val stream = res.body?.byteStream() ?: return@use
+                        JsonReader(BufferedReader(InputStreamReader(stream, Charsets.UTF_8), 32 * 1024)).use { jr ->
+                            jr.isLenient = true
+                            if (jr.peek() != JsonToken.BEGIN_OBJECT) return@use
 
-                            val backdrop = extractBackdrop(info.get("backdrop_path")).ifBlank { info.str("movie_image") }
-                            val ext = normalizeExtension(movieData?.str("container_extension").orEmpty().ifBlank { vod.containerExtension })
-                            val rebuiltStreamUrl = if (vod.streamUrl.isBlank() && movieData != null) {
+                            var movieImage = ""
+                            var backdropPath = ""
+                            var plot = ""
+                            var description = ""
+                            var rating = ""
+                            var releaseDate = ""
+                            var duration = ""
+                            var genre = ""
+                            var director = ""
+                            var cast = ""
+                            var actors = ""
+                            var youtubeTrailer = ""
+                            var containerExt = ""
+
+                            jr.beginObject()
+                            while (jr.hasNext()) {
+                                when (jr.nextName()) {
+                                    "info" -> {
+                                        if (jr.peek() == JsonToken.BEGIN_OBJECT) {
+                                            jr.beginObject()
+                                            while (jr.hasNext()) {
+                                                when (jr.nextName()) {
+                                                    "movie_image", "cover_big" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (movieImage.isBlank()) movieImage = v
+                                                    }
+                                                    "backdrop_path" -> backdropPath = readJsonScalarOrFirstString(jr)
+                                                    "plot" -> plot = readJsonScalarOrFirstString(jr)
+                                                    "description" -> description = readJsonScalarOrFirstString(jr)
+                                                    "rating" -> rating = readJsonScalarOrFirstString(jr)
+                                                    "releasedate", "releaseDate" -> releaseDate = readJsonScalarOrFirstString(jr)
+                                                    "duration" -> duration = readJsonScalarOrFirstString(jr)
+                                                    "genre" -> genre = readJsonScalarOrFirstString(jr)
+                                                    "director" -> director = readJsonScalarOrFirstString(jr)
+                                                    "cast" -> cast = readJsonScalarOrFirstString(jr)
+                                                    "actors" -> actors = readJsonScalarOrFirstString(jr)
+                                                    "youtube_trailer" -> youtubeTrailer = readJsonScalarOrFirstString(jr)
+                                                    else -> jr.skipValue()
+                                                }
+                                            }
+                                            jr.endObject()
+                                        } else {
+                                            jr.skipValue()
+                                        }
+                                    }
+                                    "movie_data" -> {
+                                        if (jr.peek() == JsonToken.BEGIN_OBJECT) {
+                                            jr.beginObject()
+                                            while (jr.hasNext()) {
+                                                when (jr.nextName()) {
+                                                    "container_extension" -> containerExt = readJsonScalarOrFirstString(jr)
+                                                    else -> jr.skipValue()
+                                                }
+                                            }
+                                            jr.endObject()
+                                        } else {
+                                            jr.skipValue()
+                                        }
+                                    }
+                                    else -> jr.skipValue()
+                                }
+                            }
+                            jr.endObject()
+
+                            val backdrop = backdropPath.ifBlank { movieImage }
+                            val ext = normalizeExtension(containerExt.ifBlank { vod.containerExtension })
+                            val rebuiltStreamUrl = if (vod.streamUrl.isBlank()) {
                                 "${xtreamCreds.first}/movie/${xtreamCreds.second}/${xtreamCreds.third}/${vod.streamId}.$ext"
                             } else {
                                 vod.streamUrl
                             }
 
                             enriched = enriched.copy(
-                                posterUrl = info.str("movie_image").ifBlank { enriched.posterUrl },
+                                posterUrl = movieImage.ifBlank { enriched.posterUrl },
                                 backdropUrl = backdrop.ifBlank { enriched.backdropUrl.ifBlank { enriched.posterUrl } },
-                                synopsis = info.str("plot").ifBlank { info.str("description") }.ifBlank { enriched.synopsis },
-                                rating = info.str("rating").ifBlank { enriched.rating },
-                                releaseYear = info.str("releasedate").take(4).ifBlank { enriched.releaseYear },
-                                duration = info.str("duration").ifBlank { enriched.duration },
-                                genre = info.str("genre").ifBlank { enriched.genre },
-                                director = info.str("director").ifBlank { enriched.director },
-                                cast = info.str("cast").ifBlank { info.str("actors") }.ifBlank { enriched.cast },
-                                trailerUrl = buildTrailerUrl(info.str("youtube_trailer")).ifBlank { enriched.trailerUrl },
+                                synopsis = plot.ifBlank { description }.ifBlank { enriched.synopsis },
+                                rating = rating.ifBlank { enriched.rating },
+                                releaseYear = releaseDate.take(4).ifBlank { enriched.releaseYear },
+                                duration = duration.ifBlank { enriched.duration },
+                                genre = genre.ifBlank { enriched.genre },
+                                director = director.ifBlank { enriched.director },
+                                cast = cast.ifBlank { actors }.ifBlank { enriched.cast },
+                                trailerUrl = buildTrailerUrl(youtubeTrailer).ifBlank { enriched.trailerUrl },
                                 containerExtension = ext,
                                 streamUrl = rebuiltStreamUrl
                             )
@@ -1016,7 +1117,8 @@ class M3uParser @Inject constructor(
 
     /**
      * Fetches full Series metadata + seasons & episodes (with episode thumbnails, duration, plot)
-     * via Xtream `get_series_info` + optional TMDB API fallback.
+     * via streaming Xtream `get_series_info` (supports both OBJECT and ARRAY `episodes` payloads)
+     * + optional TMDB API fallback.
      */
     suspend fun fetchSeriesFullDetails(
         series: VodEntity,
@@ -1034,6 +1136,85 @@ class M3uParser @Inject constructor(
         var trailerUrl = series.trailerUrl
         val episodes = ArrayList<SeriesEpisodeItem>()
 
+        fun parseEpisodeObject(
+            jr: JsonReader,
+            defaultSeasonKey: String,
+            baseUrl: String,
+            user: String,
+            pass: String,
+            fallbackPoster: String
+        ) {
+            if (jr.peek() != JsonToken.BEGIN_OBJECT) {
+                jr.skipValue()
+                return
+            }
+            var epId = ""
+            var epNum = "1"
+            var seasonNum = defaultSeasonKey
+            var epTitle = ""
+            var ext = "mp4"
+            var epThumb = ""
+            var epDuration = ""
+            var epPlot = ""
+
+            jr.beginObject()
+            while (jr.hasNext()) {
+                when (jr.nextName()) {
+                    "id" -> epId = readJsonScalarOrFirstString(jr)
+                    "episode_num", "episode" -> {
+                        val v = readJsonScalarOrFirstString(jr)
+                        if (v.isNotBlank()) epNum = v
+                    }
+                    "season" -> {
+                        val v = readJsonScalarOrFirstString(jr)
+                        if (v.isNotBlank()) seasonNum = v
+                    }
+                    "title" -> epTitle = readJsonScalarOrFirstString(jr)
+                    "container_extension" -> ext = normalizeExtension(readJsonScalarOrFirstString(jr))
+                    "info" -> {
+                        if (jr.peek() == JsonToken.BEGIN_OBJECT) {
+                            jr.beginObject()
+                            while (jr.hasNext()) {
+                                when (jr.nextName()) {
+                                    "movie_image", "cover_big" -> {
+                                        val v = readJsonScalarOrFirstString(jr)
+                                        if (epThumb.isBlank()) epThumb = v
+                                    }
+                                    "duration" -> epDuration = readJsonScalarOrFirstString(jr)
+                                    "plot", "overview" -> {
+                                        val v = readJsonScalarOrFirstString(jr)
+                                        if (epPlot.isBlank()) epPlot = v
+                                    }
+                                    else -> jr.skipValue()
+                                }
+                            }
+                            jr.endObject()
+                        } else {
+                            jr.skipValue()
+                        }
+                    }
+                    else -> jr.skipValue()
+                }
+            }
+            jr.endObject()
+
+            if (epId.isNotBlank()) {
+                val cleanSeason = seasonNum.ifBlank { "1" }
+                episodes.add(
+                    SeriesEpisodeItem(
+                        id = epId,
+                        seasonNumber = cleanSeason,
+                        episodeNum = epNum,
+                        title = epTitle.ifBlank { "S$cleanSeason E$epNum" },
+                        thumbnailUrl = epThumb.ifBlank { fallbackPoster },
+                        duration = epDuration,
+                        plot = epPlot,
+                        streamUrl = "$baseUrl/series/$user/$pass/$epId.$ext"
+                    )
+                )
+            }
+        }
+
         if (series.streamUrl.startsWith("xtream_series://")) {
             val parts = series.streamUrl.removePrefix("xtream_series://").split("|")
             if (parts.size >= 4) {
@@ -1050,60 +1231,131 @@ class M3uParser @Inject constructor(
                 runCatching {
                     okHttpClient.newCall(req).execute().use { res ->
                         if (!res.isSuccessful) return@use
-                        val body = res.body?.string().orEmpty()
-                        val root = JsonParser.parseString(body).asJsonObject
-                        val info = root.getAsJsonObject("info")
-                        if (info != null) {
-                            fun JsonObject.str(k: String): String =
-                                get(k)?.takeIf { !it.isJsonNull }?.let { runCatching { it.asString }.getOrNull() }.orEmpty().trim()
+                        val stream = res.body?.byteStream() ?: return@use
+                        JsonReader(BufferedReader(InputStreamReader(stream, Charsets.UTF_8), 64 * 1024)).use { jr ->
+                            jr.isLenient = true
+                            if (jr.peek() != JsonToken.BEGIN_OBJECT) return@use
 
-                            poster = info.str("cover").ifBlank { poster }
-                            backdrop = extractBackdrop(info.get("backdrop_path")).ifBlank { poster }
-                            plot = info.str("plot").ifBlank { plot }
-                            rating = info.str("rating").ifBlank { rating }
-                            releaseYear = info.str("releaseDate").take(4).ifBlank { releaseYear }
-                            duration = info.str("episode_run_time").let { if (it.isNotBlank()) "${it} min" else duration }
-                            genre = info.str("genre").ifBlank { genre }
-                            director = info.str("director").ifBlank { director }
-                            cast = info.str("cast").ifBlank { cast }
-                            trailerUrl = buildTrailerUrl(info.str("youtube_trailer")).ifBlank { trailerUrl }
-                        }
-
-                        val episodesObj = root.getAsJsonObject("episodes")
-                        episodesObj?.entrySet()?.forEach { (seasonKey, arrEl) ->
-                            if (arrEl.isJsonArray) {
-                                arrEl.asJsonArray.forEach { epEl ->
-                                    if (epEl.isJsonObject) {
-                                        val ep = epEl.asJsonObject
-                                        val epId = ep.get("id")?.asString.orEmpty()
-                                        val epNum = ep.get("episode_num")?.asString ?: "1"
-                                        val epTitle = ep.get("title")?.asString?.ifBlank { "S$seasonKey E$epNum" } ?: "S$seasonKey E$epNum"
-                                        val ext = normalizeExtension(ep.get("container_extension")?.asString)
-                                        val epInfo = ep.getAsJsonObject("info")
-                                        val epThumb = epInfo?.get("movie_image")?.takeIf { !it.isJsonNull }?.asString.orEmpty().ifBlank { poster }
-                                        val epDuration = epInfo?.get("duration")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
-                                        val epPlot = epInfo?.get("plot")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
-                                        if (epId.isNotBlank()) {
-                                            episodes.add(
-                                                SeriesEpisodeItem(
-                                                    id = epId,
-                                                    seasonNumber = seasonKey,
-                                                    episodeNum = epNum,
-                                                    title = epTitle,
-                                                    thumbnailUrl = epThumb,
-                                                    duration = epDuration,
-                                                    plot = epPlot,
-                                                    streamUrl = "$baseUrl/series/$user/$pass/$epId.$ext"
-                                                )
-                                            )
+                            jr.beginObject()
+                            while (jr.hasNext()) {
+                                when (jr.nextName()) {
+                                    "info" -> {
+                                        if (jr.peek() == JsonToken.BEGIN_OBJECT) {
+                                            jr.beginObject()
+                                            while (jr.hasNext()) {
+                                                when (jr.nextName()) {
+                                                    "cover", "cover_big" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (v.isNotBlank()) poster = v
+                                                    }
+                                                    "backdrop_path" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (v.isNotBlank()) backdrop = v
+                                                    }
+                                                    "plot" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (v.isNotBlank()) plot = v
+                                                    }
+                                                    "rating" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (v.isNotBlank()) rating = v
+                                                    }
+                                                    "releaseDate", "releasedate" -> {
+                                                        val v = readJsonScalarOrFirstString(jr).take(4)
+                                                        if (v.isNotBlank()) releaseYear = v
+                                                    }
+                                                    "episode_run_time" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (v.isNotBlank()) duration = "$v min"
+                                                    }
+                                                    "genre" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (v.isNotBlank()) genre = v
+                                                    }
+                                                    "director" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (v.isNotBlank()) director = v
+                                                    }
+                                                    "cast" -> {
+                                                        val v = readJsonScalarOrFirstString(jr)
+                                                        if (v.isNotBlank()) cast = v
+                                                    }
+                                                    "youtube_trailer" -> {
+                                                        val v = buildTrailerUrl(readJsonScalarOrFirstString(jr))
+                                                        if (v.isNotBlank()) trailerUrl = v
+                                                    }
+                                                    else -> jr.skipValue()
+                                                }
+                                            }
+                                            jr.endObject()
+                                        } else {
+                                            jr.skipValue()
                                         }
                                     }
+                                    "episodes" -> {
+                                        when (jr.peek()) {
+                                            JsonToken.BEGIN_OBJECT -> {
+                                                jr.beginObject()
+                                                while (jr.hasNext()) {
+                                                    val seasonKey = jr.nextName()
+                                                    if (jr.peek() == JsonToken.BEGIN_ARRAY) {
+                                                        jr.beginArray()
+                                                        while (jr.hasNext()) {
+                                                            parseEpisodeObject(jr, seasonKey, baseUrl, user, pass, poster)
+                                                        }
+                                                        jr.endArray()
+                                                    } else {
+                                                        jr.skipValue()
+                                                    }
+                                                }
+                                                jr.endObject()
+                                            }
+                                            JsonToken.BEGIN_ARRAY -> {
+                                                jr.beginArray()
+                                                var seasonIdx = 1
+                                                while (jr.hasNext()) {
+                                                    when (jr.peek()) {
+                                                        JsonToken.BEGIN_ARRAY -> {
+                                                            jr.beginArray()
+                                                            while (jr.hasNext()) {
+                                                                parseEpisodeObject(jr, seasonIdx.toString(), baseUrl, user, pass, poster)
+                                                            }
+                                                            jr.endArray()
+                                                            seasonIdx++
+                                                        }
+                                                        JsonToken.BEGIN_OBJECT -> {
+                                                            parseEpisodeObject(jr, "1", baseUrl, user, pass, poster)
+                                                        }
+                                                        else -> jr.skipValue()
+                                                    }
+                                                }
+                                                jr.endArray()
+                                            }
+                                            else -> jr.skipValue()
+                                        }
+                                    }
+                                    else -> jr.skipValue()
                                 }
                             }
+                            jr.endObject()
                         }
                     }
                 }
             }
+        } else if (series.streamUrl.isNotBlank()) {
+            // M3U single-stream series item fallback so user can always play it directly
+            episodes.add(
+                SeriesEpisodeItem(
+                    id = series.id,
+                    seasonNumber = "1",
+                    episodeNum = "1",
+                    title = series.title,
+                    thumbnailUrl = poster,
+                    duration = duration,
+                    plot = plot,
+                    streamUrl = series.streamUrl
+                )
+            )
         }
 
         if (tmdbApiKey.isNotBlank() && (plot.length < 30 || director.isBlank())) {
@@ -1118,6 +1370,8 @@ class M3uParser @Inject constructor(
             cast = cast.ifBlank { enriched.cast }
             trailerUrl = trailerUrl.ifBlank { enriched.trailerUrl }
         }
+
+        if (backdrop.isBlank()) backdrop = poster
 
         SeriesFullDetails(
             posterUrl = poster,

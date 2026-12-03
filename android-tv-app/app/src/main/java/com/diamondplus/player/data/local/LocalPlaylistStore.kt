@@ -45,7 +45,9 @@ data class PlayerLocalSettings(
     val recentVodIds: List<String> = emptyList(),
     val watchProgressMs: Map<String, Long> = emptyMap(),
     val showRecentlyWatching: Boolean = true,
-    val showFavoritesPinned: Boolean = true
+    val showFavoritesPinned: Boolean = true,
+    val cachedPlaylistSignature: String = "",
+    val lastCatalogSyncEpochMs: Long = 0L
 )
 
 @Singleton
@@ -73,6 +75,8 @@ class LocalPlaylistStore @Inject constructor(
         val WATCH_PROGRESS = stringPreferencesKey("watch_progress_ms_json")
         val SHOW_RECENT = booleanPreferencesKey("show_recently_watching")
         val SHOW_FAV_PINNED = booleanPreferencesKey("show_favorites_pinned")
+        val CACHED_PLAYLIST_SIG = stringPreferencesKey("cached_playlist_signature")
+        val LAST_CATALOG_SYNC_MS = stringPreferencesKey("last_catalog_sync_epoch_ms")
     }
 
     suspend fun loadSettings(): PlayerLocalSettings {
@@ -143,7 +147,9 @@ class LocalPlaylistStore @Inject constructor(
             recentVodIds = recentVod,
             watchProgressMs = progressMap,
             showRecentlyWatching = prefs[Keys.SHOW_RECENT] ?: true,
-            showFavoritesPinned = prefs[Keys.SHOW_FAV_PINNED] ?: true
+            showFavoritesPinned = prefs[Keys.SHOW_FAV_PINNED] ?: true,
+            cachedPlaylistSignature = prefs[Keys.CACHED_PLAYLIST_SIG] ?: "",
+            lastCatalogSyncEpochMs = prefs[Keys.LAST_CATALOG_SYNC_MS]?.toLongOrNull() ?: 0L
         )
     }
 
@@ -167,6 +173,8 @@ class LocalPlaylistStore @Inject constructor(
             prefs[Keys.WATCH_PROGRESS] = gson.toJson(settings.watchProgressMs)
             prefs[Keys.SHOW_RECENT] = settings.showRecentlyWatching
             prefs[Keys.SHOW_FAV_PINNED] = settings.showFavoritesPinned
+            prefs[Keys.CACHED_PLAYLIST_SIG] = settings.cachedPlaylistSignature
+            prefs[Keys.LAST_CATALOG_SYNC_MS] = settings.lastCatalogSyncEpochMs.toString()
         }
     }
 }

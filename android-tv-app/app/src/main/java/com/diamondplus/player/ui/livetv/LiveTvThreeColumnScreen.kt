@@ -60,6 +60,8 @@ fun LiveTvThreeColumnScreen(
     screenTitle: String = "Live TV",
     categories: List<CategoryEntity>,
     allChannels: List<ChannelEntity>,
+    channelCountsMap: Map<String, Int> = emptyMap(),
+    recentChannelsList: List<ChannelEntity> = emptyList(),
     hiddenCategories: Set<String>,
     favoriteChannelIds: Set<String>,
     recentChannelIds: List<String>,
@@ -133,13 +135,17 @@ fun LiveTvThreeColumnScreen(
         return
     }
 
-    // O(N) category count map so 50,000+ channels switch instantly
-    val channelCountsByCat = remember(allChannels) {
-        val map = HashMap<String, Int>(256)
-        allChannels.forEach { ch ->
-            map[ch.categoryId] = (map[ch.categoryId] ?: 0) + 1
+    // O(1) SQL-backed category count map so 50,000+ channels switch instantly
+    val channelCountsByCat = remember(allChannels, channelCountsMap) {
+        if (channelCountsMap.isNotEmpty()) {
+            channelCountsMap
+        } else {
+            val map = HashMap<String, Int>(256)
+            allChannels.forEach { ch ->
+                map[ch.categoryId] = (map[ch.categoryId] ?: 0) + 1
+            }
+            map
         }
-        map
     }
 
     val visibleCategories = remember(
@@ -167,6 +173,7 @@ fun LiveTvThreeColumnScreen(
 
     val filteredChannels = remember(
         allChannels,
+        recentChannelsList,
         selectedCategoryId,
         searchQuery,
         favoriteChannelIds,
@@ -174,14 +181,18 @@ fun LiveTvThreeColumnScreen(
     ) {
         val q = searchQuery.trim()
         val base = when {
-            q.isNotBlank() -> allChannels.filter { it.name.contains(q, ignoreCase = true) }
+            q.isNotBlank() -> allChannels
             selectedCategoryId == "FAV" -> allChannels.filter { it.id in favoriteChannelIds || it.isFavorite }
             selectedCategoryId == "RECENT" -> {
-                val byId = allChannels.associateBy { it.id }
-                recentChannelIds.mapNotNull { byId[it] }
+                if (recentChannelsList.isNotEmpty()) {
+                    val byId = recentChannelsList.associateBy { it.id }
+                    recentChannelIds.mapNotNull { byId[it] }
+                } else {
+                    val byId = allChannels.associateBy { it.id }
+                    recentChannelIds.mapNotNull { byId[it] }
+                }
             }
-            selectedCategoryId == "ALL" -> allChannels
-            else -> allChannels.filter { it.categoryId == selectedCategoryId }
+            else -> allChannels
         }
         base
     }

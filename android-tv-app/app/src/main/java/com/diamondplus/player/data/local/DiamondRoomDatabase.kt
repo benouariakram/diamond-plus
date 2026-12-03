@@ -89,6 +89,11 @@ data class DownloadItemEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+data class CategoryCountRow(
+    val categoryId: String,
+    val count: Int
+)
+
 @Dao
 interface DiamondMediaDao {
     // Categories
@@ -108,6 +113,12 @@ interface DiamondMediaDao {
     @Query("SELECT COUNT(*) FROM channels")
     fun observeChannelsCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM channels")
+    suspend fun getChannelsCount(): Int
+
+    @Query("SELECT categoryId, COUNT(*) as count FROM channels GROUP BY categoryId")
+    fun observeChannelCategoryCounts(): Flow<List<CategoryCountRow>>
+
     @Query("SELECT * FROM channels")
     suspend fun getAllChannels(): List<ChannelEntity>
 
@@ -120,9 +131,13 @@ interface DiamondMediaDao {
             OR categoryId = :categoryId
         )
         AND (:query = '' OR name LIKE '%' || :query || '%')
+        LIMIT :limit
         """
     )
-    fun observeChannels(categoryId: String, query: String): Flow<List<ChannelEntity>>
+    fun observeChannels(categoryId: String, query: String, limit: Int = 2500): Flow<List<ChannelEntity>>
+
+    @Query("SELECT * FROM channels WHERE id IN (:ids)")
+    suspend fun getChannelsByIds(ids: List<String>): List<ChannelEntity>
 
     @Query("SELECT * FROM channels WHERE isFavorite = 1 ORDER BY name ASC")
     fun observeFavoriteChannels(): Flow<List<ChannelEntity>>
@@ -140,8 +155,17 @@ interface DiamondMediaDao {
     @Query("SELECT COUNT(*) FROM vod_items WHERE mediaType = :mediaType")
     fun observeVodCount(mediaType: String): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM vod_items WHERE mediaType = :mediaType")
+    suspend fun getVodCount(mediaType: String): Int
+
+    @Query("SELECT categoryId, COUNT(*) as count FROM vod_items WHERE mediaType = :mediaType GROUP BY categoryId")
+    fun observeVodCategoryCounts(mediaType: String): Flow<List<CategoryCountRow>>
+
     @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType")
     suspend fun getAllVodByType(mediaType: String): List<VodEntity>
+
+    @Query("SELECT * FROM vod_items WHERE id = :id LIMIT 1")
+    suspend fun getVodById(id: String): VodEntity?
 
     @Query(
         """
@@ -149,16 +173,25 @@ interface DiamondMediaDao {
         WHERE mediaType = :mediaType
         AND (
             :categoryId = 'ALL'
-            OR (:categoryId = 'FAV' AND isFavorite = 1)
+            OR :categoryId = 'VOD_ALL'
+            OR :categoryId = 'SER_ALL'
+            OR ((:categoryId = 'FAV' OR :categoryId = 'FAVORITES' OR :categoryId = 'VOD_FAV' OR :categoryId = 'SER_FAV') AND isFavorite = 1)
             OR categoryId = :categoryId
         )
         AND (:query = '' OR title LIKE '%' || :query || '%')
+        LIMIT :limit
         """
     )
-    fun observeVodItems(mediaType: String, categoryId: String, query: String): Flow<List<VodEntity>>
+    fun observeVodItems(mediaType: String, categoryId: String, query: String, limit: Int = 2500): Flow<List<VodEntity>>
 
     @Query("UPDATE vod_items SET isFavorite = :favorite WHERE id = :vodId")
     suspend fun setVodFavorite(vodId: String, favorite: Boolean)
+
+    @Query("UPDATE channels SET isFavorite = 0 WHERE isFavorite = 1")
+    suspend fun clearAllChannelFavorites()
+
+    @Query("UPDATE vod_items SET isFavorite = 0 WHERE isFavorite = 1")
+    suspend fun clearAllVodFavorites()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVodItems(items: List<VodEntity>)

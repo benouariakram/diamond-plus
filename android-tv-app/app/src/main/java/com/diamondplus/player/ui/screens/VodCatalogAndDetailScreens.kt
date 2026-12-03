@@ -66,6 +66,12 @@ fun VodCatalogProScreen(
     title: String, // "Movies" or "Series"
     categories: List<CategoryEntity>,
     items: List<VodEntity>,
+    categoryCountsMap: Map<String, Int> = emptyMap(),
+    totalCatalogCount: Int = items.size,
+    selectedCategoryId: String = "ALL",
+    searchQuery: String = "",
+    onSelectCategory: ((String) -> Unit)? = null,
+    onSearchChange: ((String) -> Unit)? = null,
     hiddenCategories: Set<String>,
     favoriteVodIds: Set<String>,
     watchProgressMs: Map<String, Long>,
@@ -88,43 +94,73 @@ fun VodCatalogProScreen(
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
-    var search by remember { mutableStateOf("") }
+    var localSearch by remember { mutableStateOf("") }
+    val search = if (onSearchChange != null) searchQuery else localSearch
+    val updateSearch: (String) -> Unit = { q ->
+        if (onSearchChange != null) onSearchChange(q) else localSearch = q
+    }
+
     var sortMode by remember { mutableStateOf(VodSortMode.DEFAULT) }
     var isEditMode by remember { mutableStateOf(false) }
-    var selectedCatId by remember(categories) {
+    var localSelectedCatId by remember(categories) {
         mutableStateOf(
             categories.firstOrNull { it.id !in hiddenCategories }?.id ?: "ALL"
         )
     }
+    val selectedCatId = if (onSelectCategory != null) selectedCategoryId else localSelectedCatId
+    val updateSelectedCat: (String) -> Unit = { catId ->
+        if (onSelectCategory != null) onSelectCategory(catId) else localSelectedCatId = catId
+    }
 
     var selectedItemForDetail by remember { mutableStateOf<VodEntity?>(null) }
 
-    // Count items per category in a single O(N) pass so switching categories on 185,000+ movies is instant!
-    val categoryCounts = remember(items) {
-        val map = HashMap<String, Int>(256)
-        items.forEach { item ->
-            map[item.categoryId] = (map[item.categoryId] ?: 0) + 1
+    // Use SQL-grouped category counts when provided, falling back to O(N) pass over current slice
+    val categoryCounts = remember(items, categoryCountsMap) {
+        if (categoryCountsMap.isNotEmpty()) {
+            categoryCountsMap
+        } else {
+            val map = HashMap<String, Int>(256)
+            items.forEach { item ->
+                map[item.categoryId] = (map[item.categoryId] ?: 0) + 1
+            }
+            map
         }
-        map
     }
 
     val visibleCategories = remember(categories, hiddenCategories, categoryCounts) {
-        categories.filter { it.id !in hiddenCategories && (categoryCounts[it.id] ?: 0) > 0 }
+        categories.filter { cat ->
+            cat.id != "ALL" &&
+                cat.id != "VOD_ALL" &&
+                cat.id != "SER_ALL" &&
+                cat.id != "FAV" &&
+                cat.id != "VOD_FAV" &&
+                cat.id != "SER_FAV" &&
+                cat.id !in hiddenCategories &&
+                (categoryCounts.isEmpty() || (categoryCounts[cat.id] ?: 0) > 0)
+        }
     }
 
     // Ensure selectedCatId stays valid
     LaunchedEffect(visibleCategories) {
         if (selectedCatId != "FAVORITES" && selectedCatId != "ALL" && visibleCategories.none { it.id == selectedCatId }) {
-            selectedCatId = visibleCategories.firstOrNull()?.id ?: "ALL"
+            updateSelectedCat("ALL")
         }
     }
 
-    val filtered = remember(items, selectedCatId, search, sortMode, favoriteVodIds) {
-        val base = when {
-            search.isNotBlank() -> items.filter { it.title.contains(search, ignoreCase = true) }
-            selectedCatId == "FAVORITES" -> items.filter { it.id in favoriteVodIds }
-            selectedCatId == "ALL" -> items
-            else -> items.filter { it.categoryId == selectedCatId }
+    val filtered = remember(items, selectedCatId, search, sortMode, favoriteVodIds, onSelectCategory) {
+        val base = if (onSelectCategory != null) {
+            // Already filtered at SQL Room layer for the selected category and search query
+            when {
+                selectedCatId == "FAVORITES" -> items.filter { it.id in favoriteVodIds || it.isFavorite }
+                else -> items
+            }
+        } else {
+            when {
+                search.isNotBlank() -> items.filter { it.title.contains(search, ignoreCase = true) }
+                selectedCatId == "FAVORITES" -> items.filter { it.id in favoriteVodIds }
+                selectedCatId == "ALL" -> items
+                else -> items.filter { it.categoryId == selectedCatId }
+            }
         }
         when (sortMode) {
             VodSortMode.DEFAULT -> base
@@ -133,7 +169,7 @@ fun VodCatalogProScreen(
         }
     }
 
-    val selectedCatLabel = remember(selectedCatId, visibleCategories, search) {
+    val selectedCatLabel = remember(selectedCatId, visibleCategories, search, filtered.size) {
         when {
             search.isNotBlank() -> "Résultats pour « $search » (${filtered.size})"
             selectedCatId == "FAVORITES" -> "Favorites"
@@ -233,7 +269,7 @@ fun VodCatalogProScreen(
                     )
                     DiamondSearchBar(
                         query = search,
-                        onQueryChange = { search = it },
+                        onQueryChange = updateSearch,
                         placeholder = "Rechercher...",
                         modifier = Modifier.weight(1f),
                         height = 38.dp
@@ -262,7 +298,7 @@ fun VodCatalogProScreen(
                 ) {
                     DiamondSearchBar(
                         query = search,
-                        onQueryChange = { search = it },
+                        onQueryChange = updateSearch,
                         placeholder = "Rechercher ${if (isSeriesScreen) "une série" else "un film"}...",
                         modifier = Modifier.weight(1f),
                         height = 40.dp
@@ -306,7 +342,7 @@ fun VodCatalogProScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (isFav) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
                             .border(1.dp, if (isFav) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { selectedCatId = "FAVORITES" }
+                            .clickable { updateSelectedCat("FAVORITES") }
                             .padding(horizontal = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -322,11 +358,11 @@ fun VodCatalogProScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selectedCatId == "ALL") DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
                             .border(1.dp, if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { selectedCatId = "ALL" }
+                            .clickable { updateSelectedCat("ALL") }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Tout (${items.size})", color = if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Tout ($totalCatalogCount)", color = if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 items(visibleCategories, key = { it.id }) { cat ->
@@ -337,7 +373,7 @@ fun VodCatalogProScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (active) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
                             .border(1.dp, if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { selectedCatId = cat.id }
+                            .clickable { updateSelectedCat(cat.id) }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -370,7 +406,7 @@ fun VodCatalogProScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(DiamondProColors.GoldTint)
                             .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
-                            .clickable { selectedCatId = "ALL" }
+                            .clickable { updateSelectedCat("ALL") }
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -397,7 +433,7 @@ fun VodCatalogProScreen(
                 }
 
                 // Favorites Pinned Row
-                val favCount = remember(items, favoriteVodIds) { items.count { it.id in favoriteVodIds } }
+                val favCount = favoriteVodIds.size
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -409,7 +445,7 @@ fun VodCatalogProScreen(
                             RoundedCornerShape(10.dp)
                         )
                         .focusable()
-                        .clickable { selectedCatId = "FAVORITES" }
+                        .clickable { updateSelectedCat("FAVORITES") }
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -441,7 +477,7 @@ fun VodCatalogProScreen(
                                     RoundedCornerShape(10.dp)
                                 )
                                 .focusable()
-                                .clickable { selectedCatId = "ALL" }
+                                .clickable { updateSelectedCat("ALL") }
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -457,7 +493,7 @@ fun VodCatalogProScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = items.size.toString(),
+                                text = totalCatalogCount.toString(),
                                 color = if (isAll) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -479,7 +515,7 @@ fun VodCatalogProScreen(
                                     RoundedCornerShape(10.dp)
                                 )
                                 .focusable()
-                                .clickable { selectedCatId = cat.id }
+                                .clickable { updateSelectedCat(cat.id) }
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -762,16 +798,17 @@ fun VodFullDetailScreen(
     var expandSynopsis by remember(vod.id) { mutableStateOf(false) }
     var synopsisHasOverflow by remember(vod.id) { mutableStateOf(false) }
     var selectedSeason by remember(vod.id) { mutableStateOf("1") }
+    var visibleEpisodesCap by remember(vod.id, selectedSeason) { mutableIntStateOf(40) }
 
     LaunchedEffect(vod.id) {
         loading = true
         if (isSeries) {
-            val res = onLoadSeriesDetail()
+            val res = runCatching { onLoadSeriesDetail() }.getOrElse { SeriesRichDetail(title = vod.title) }
             seriesDetail = res
             val firstSeason = res.episodes.map { it.seasonNumber }.distinct().sortedBy { it.toIntOrNull() ?: 999 }.firstOrNull()
             if (firstSeason != null) selectedSeason = firstSeason
         } else {
-            vodDetail = onLoadVodDetail()
+            vodDetail = runCatching { onLoadVodDetail() }.getOrElse { VodRichDetail(title = vod.title, streamUrl = vod.streamUrl) }
         }
         loading = false
     }
@@ -1155,7 +1192,11 @@ fun VodFullDetailScreen(
                         }
                     }
 
-                    seasonEpisodes.forEach { ep ->
+                    val displayedEpisodes = remember(seasonEpisodes, visibleEpisodesCap) {
+                        seasonEpisodes.take(visibleEpisodesCap)
+                    }
+
+                    displayedEpisodes.forEach { ep ->
                         val epDownloadId = "ep_${ep.id}"
                         val epDownload = downloads.find { it.id == epDownloadId }
                         val epResume = watchProgressMs[epDownloadId] ?: 0L
@@ -1197,6 +1238,22 @@ fun VodFullDetailScreen(
                                 }
                             }
                         )
+                    }
+
+                    if (seasonEpisodes.size > visibleEpisodesCap) {
+                        Button(
+                            onClick = { visibleEpisodesCap += 50 },
+                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceCard),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().focusable()
+                        ) {
+                            Text(
+                                text = "Afficher plus d'épisodes (${seasonEpisodes.size - visibleEpisodesCap} restants)",
+                                color = DiamondProColors.GoldPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             } else if (!loading) {

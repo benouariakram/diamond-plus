@@ -227,6 +227,7 @@ private fun DiamondProRootHost(
     var setupProgress by remember { mutableIntStateOf(10) }
     var setupStep by remember { mutableIntStateOf(0) }
     var reloadNonce by remember { mutableIntStateOf(0) }
+    var forceFullNetworkReload by remember { mutableStateOf(false) }
     var categoryManagerTarget by remember { mutableStateOf<String?>(null) }
 
     var localSettings by remember { mutableStateOf(PlayerLocalSettings()) }
@@ -236,23 +237,53 @@ private fun DiamondProRootHost(
     var syncedUseSwDecoder by remember { mutableStateOf(false) }
     var lastCloudSyncSignature by remember { mutableStateOf("") }
 
-    // Filter state
+    // Filter state (Live TV, Movies, Series) pushed directly to Room SQL queries so Mi Box TV never loads 150,000+ rows into heap
     var selectedLiveCategoryId by remember { mutableStateOf("ALL") }
     var liveSearchQuery by remember { mutableStateOf("") }
+    var selectedMovieCategoryId by remember { mutableStateOf("ALL") }
+    var movieSearchQuery by remember { mutableStateOf("") }
+    var selectedSeriesCategoryId by remember { mutableStateOf("ALL") }
+    var seriesSearchQuery by remember { mutableStateOf("") }
     var unlockedCategoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    // Room reactive Flows (unfiltered base flows for instant O(1) UI switching across 50,000+ streams)
+    // Lightweight Room reactive Flows (SQL-filtered & bounded so Android TV boxes with 1GB-2GB RAM never OOM or freeze)
     val liveCategories by mediaDao.observeCategories("live").collectAsState(initial = emptyList())
-    val allLiveChannels by remember { mediaDao.observeChannels("ALL", "") }
-        .collectAsState(initial = emptyList())
+    val liveChannelCountsRows by mediaDao.observeChannelCategoryCounts().collectAsState(initial = emptyList())
+    val liveChannelCountsMap = remember(liveChannelCountsRows) {
+        liveChannelCountsRows.associate { it.categoryId to it.count }
+    }
+    val effectiveLiveSqlCategory = if (selectedLiveCategoryId == "RECENT") "ALL" else selectedLiveCategoryId
+    val allLiveChannels by remember(effectiveLiveSqlCategory, liveSearchQuery) {
+        mediaDao.observeChannels(effectiveLiveSqlCategory, liveSearchQuery.trim(), limit = 2500)
+    }.collectAsState(initial = emptyList())
+    var recentChannelsList by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
+    LaunchedEffect(localSettings.recentChannelIds) {
+        recentChannelsList = if (localSettings.recentChannelIds.isNotEmpty()) {
+            runCatching { mediaDao.getChannelsByIds(localSettings.recentChannelIds) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+    }
 
     val movieCategories by mediaDao.observeCategories("vod").collectAsState(initial = emptyList())
-    val allMovies by remember { mediaDao.observeVodItems("movie", "ALL", "") }
-        .collectAsState(initial = emptyList())
+    val totalMoviesCount by mediaDao.observeVodCount("movie").collectAsState(initial = 0)
+    val movieCategoryCountsRows by remember { mediaDao.observeVodCategoryCounts("movie") }.collectAsState(initial = emptyList())
+    val movieCategoryCountsMap = remember(movieCategoryCountsRows) {
+        movieCategoryCountsRows.associate { it.categoryId to it.count }
+    }
+    val allMovies by remember(selectedMovieCategoryId, movieSearchQuery) {
+        mediaDao.observeVodItems("movie", selectedMovieCategoryId, movieSearchQuery.trim(), limit = 2500)
+    }.collectAsState(initial = emptyList())
 
     val seriesCategories by mediaDao.observeCategories("series").collectAsState(initial = emptyList())
-    val allSeries by remember { mediaDao.observeVodItems("series", "ALL", "") }
-        .collectAsState(initial = emptyList())
+    val totalSeriesCount by mediaDao.observeVodCount("series").collectAsState(initial = 0)
+    val seriesCategoryCountsRows by remember { mediaDao.observeVodCategoryCounts("series") }.collectAsState(initial = emptyList())
+    val seriesCategoryCountsMap = remember(seriesCategoryCountsRows) {
+        seriesCategoryCountsRows.associate { it.categoryId to it.count }
+    }
+    val allSeries by remember(selectedSeriesCategoryId, seriesSearchQuery) {
+        mediaDao.observeVodItems("series", selectedSeriesCategoryId, seriesSearchQuery.trim(), limit = 2500)
+    }.collectAsState(initial = emptyList())
 
     val continueWatching by mediaDao.observeContinueWatching().collectAsState(initial = emptyList())
     val downloads by offlineDownloadManager.downloads.collectAsState()
@@ -327,12 +358,18 @@ private fun DiamondProRootHost(
         scope.launch { localPlaylistStore.saveSettings(updated) }
     }
 
-    fun persistSettingsAndReload(updated: PlayerLocalSettings) {
+    fun persistSettingsAndReload(updated: PlayerLocalSettings, forceNetwork: Boolean = true) {
         localSettings = updated
         scope.launch {
             localPlaylistStore.saveSettings(updated)
+            forceFullNetworkReload = forceNetwork
             reloadNonce += 1
         }
+    }
+
+    fun triggerManualRefresh() {
+        forceFullNetworkReload = true
+        reloadNonce += 1
     }
 
     fun toggleHideCategory(catId: String) {
@@ -423,6 +460,7 @@ private fun DiamondProRootHost(
             if (showToastOnPlaylistChange) {
                 Toast.makeText(context, "Mise à jour détectée depuis le portail web — synchronisation...", Toast.LENGTH_SHORT).show()
             }
+            forceFullNetworkReload = true
             reloadNonce += 1
         }
     }
@@ -438,10 +476,10 @@ private fun DiamondProRootHost(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Near real-time web -> app sync polling every 5s (non-intrusive during fullscreen playback)
+    // Near real-time web -> app sync polling every 12s (non-intrusive during fullscreen playback)
     LaunchedEffect(Unit) {
         while (true) {
-            delay(5_000L)
+            delay(12_000L)
             if (route != ProRoute.SPLASH_SETUP && route != ProRoute.FULLSCREEN) {
                 runCatching { applyCloudSyncCheck(showToastOnPlaylistChange = true) }
             }
@@ -450,6 +488,9 @@ private fun DiamondProRootHost(
 
     // Full Startup & Unlimited Streaming Reload Pipeline
     LaunchedEffect(reloadNonce) {
+        val shouldForceNetwork = forceFullNetworkReload
+        forceFullNetworkReload = false
+
         route = ProRoute.SPLASH_SETUP
         setupStep = 0
         setupProgress = 12
@@ -493,12 +534,18 @@ private fun DiamondProRootHost(
             .ifBlank { "ts" }
 
         if (activePl != null) {
+            val activeSig = "${activePl.id}|${activePl.type}|${activePl.m3uUrl}|${activePl.serverUrl}|${activePl.username}|$streamFmt"
+            val canReuseRoomCache = !shouldForceNetwork &&
+                effectiveSettings.cachedPlaylistSignature == activeSig &&
+                (System.currentTimeMillis() - effectiveSettings.lastCatalogSyncEpochMs) < 24L * 3600L * 1000L
+
             val importAttempt = runCatching {
                 m3uParser.loadPlaylistBundle(
                     config = activePl,
                     preferredStreamFormat = streamFmt,
                     tmdbApiKey = effectiveSettings.tmdbApiKey,
                     favoriteChannelIds = effectiveSettings.favoriteChannelIds,
+                    useCachedRoomIfAvailable = canReuseRoomCache,
                     onProgress = { stepIdx, pct ->
                         setupStep = stepIdx
                         setupProgress = pct
@@ -509,9 +556,23 @@ private fun DiamondProRootHost(
             importAttempt.onSuccess { bundle ->
                 accountInfo = bundle.accountInfo
                 selectedLiveCategoryId = "ALL"
-                activeChannel = bundle.liveChannels.firstOrNull() ?: mediaDao.getSampleChannels(1).firstOrNull()
+                selectedMovieCategoryId = "ALL"
+                selectedSeriesCategoryId = "ALL"
+                activeChannel = bundle.firstLiveChannel ?: mediaDao.getSampleChannels(1).firstOrNull()
                 loadStatusMessage = "Prêt : ${bundle.summary}"
-                Toast.makeText(context, "Catalogue chargé : ${bundle.summary}", Toast.LENGTH_LONG).show()
+                val updatedWithCache = effectiveSettings.copy(
+                    cachedPlaylistSignature = activeSig,
+                    lastCatalogSyncEpochMs = if (canReuseRoomCache && effectiveSettings.lastCatalogSyncEpochMs > 0L) {
+                        effectiveSettings.lastCatalogSyncEpochMs
+                    } else {
+                        System.currentTimeMillis()
+                    }
+                )
+                localSettings = updatedWithCache
+                localPlaylistStore.saveSettings(updatedWithCache)
+                if (!canReuseRoomCache) {
+                    Toast.makeText(context, "Catalogue chargé : ${bundle.summary}", Toast.LENGTH_LONG).show()
+                }
             }.onFailure { err ->
                 val reason = err.message ?: "Impossible de charger la playlist"
                 loadStatusMessage = "Erreur : $reason"
@@ -620,7 +681,7 @@ private fun DiamondProRootHost(
                     continueWatching = continueWatching,
                     loadStatusMessage = loadStatusMessage,
                     onOpenDeviceUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
-                    onReload = { reloadNonce += 1 },
+                    onReload = { triggerManualRefresh() },
                     onOpenSettings = { route = ProRoute.SETTINGS },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
                     onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
@@ -655,7 +716,7 @@ private fun DiamondProRootHost(
                     onAddPlaylist = { newPl ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = false) } + newPl
                         Toast.makeText(context, "Playlist ajoutée — chargement illimité en cours...", Toast.LENGTH_SHORT).show()
-                        persistSettingsAndReload(localSettings.copy(playlists = updatedList))
+                        persistSettingsAndReload(localSettings.copy(playlists = updatedList, cachedPlaylistSignature = ""))
                     },
                     onSelectPlaylist = { targetId ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = it.id == targetId) }
@@ -663,9 +724,9 @@ private fun DiamondProRootHost(
                     },
                     onDeletePlaylist = { targetId ->
                         val updatedList = localSettings.playlists.filterNot { it.id == targetId }
-                        persistSettingsOnly(localSettings.copy(playlists = updatedList))
+                        persistSettingsOnly(localSettings.copy(playlists = updatedList, cachedPlaylistSignature = ""))
                     },
-                    onReloadPlaylists = { reloadNonce += 1 },
+                    onReloadPlaylists = { triggerManualRefresh() },
                     onClose = { route = ProRoute.HOME }
                 )
             }
@@ -689,7 +750,7 @@ private fun DiamondProRootHost(
                                 route = ProRoute.HOME
                             }
                             if (sync.synced && sync.playlists.isNotEmpty()) {
-                                reloadNonce += 1
+                                triggerManualRefresh()
                             }
                         }
                     },
@@ -779,9 +840,8 @@ private fun DiamondProRootHost(
                                 )
                             )
                             scope.launch(Dispatchers.IO) {
-                                allLiveChannels.filter { it.isFavorite }.forEach { mediaDao.setChannelFavorite(it.id, false) }
-                                allMovies.filter { it.isFavorite }.forEach { mediaDao.setVodFavorite(it.id, false) }
-                                allSeries.filter { it.isFavorite }.forEach { mediaDao.setVodFavorite(it.id, false) }
+                                mediaDao.clearAllChannelFavorites()
+                                mediaDao.clearAllVodFavorites()
                             }
                             Toast.makeText(context, "Favoris effacés", Toast.LENGTH_SHORT).show()
                         },
@@ -804,7 +864,9 @@ private fun DiamondProRootHost(
                                     favoriteVodIds = emptySet(),
                                     recentChannelIds = emptyList(),
                                     watchProgressMs = emptyMap(),
-                                    hiddenCategories = emptySet()
+                                    hiddenCategories = emptySet(),
+                                    cachedPlaylistSignature = "",
+                                    lastCatalogSyncEpochMs = 0L
                                 )
                             )
                             Toast.makeText(context, "Toutes les données ont été réinitialisées", Toast.LENGTH_SHORT).show()
@@ -828,6 +890,8 @@ private fun DiamondProRootHost(
                     screenTitle = if (isReplay) "Replay" else "Live TV",
                     categories = displayCategories,
                     allChannels = displayChannels,
+                    channelCountsMap = liveChannelCountsMap,
+                    recentChannelsList = recentChannelsList,
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteChannelIds = localSettings.favoriteChannelIds,
                     recentChannelIds = localSettings.recentChannelIds,
@@ -855,7 +919,7 @@ private fun DiamondProRootHost(
                     onSwitchToMovies = { route = ProRoute.MOVIES },
                     onSwitchToSeries = { route = ProRoute.SERIES },
                     onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
-                    onReload = { reloadNonce += 1 },
+                    onReload = { triggerManualRefresh() },
                     onSearchChange = { liveSearchQuery = it },
                     onSelectCategory = { selectedLiveCategoryId = it },
                     onToggleFavoriteChannel = { chId ->
@@ -959,6 +1023,12 @@ private fun DiamondProRootHost(
                     title = "Movies",
                     categories = movieCategories,
                     items = allMovies,
+                    categoryCountsMap = movieCategoryCountsMap,
+                    totalCatalogCount = totalMoviesCount,
+                    selectedCategoryId = selectedMovieCategoryId,
+                    searchQuery = movieSearchQuery,
+                    onSelectCategory = { selectedMovieCategoryId = it },
+                    onSearchChange = { movieSearchQuery = it },
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteVodIds = localSettings.favoriteVodIds,
                     watchProgressMs = localSettings.watchProgressMs,
@@ -967,7 +1037,7 @@ private fun DiamondProRootHost(
                     onSwitchToLiveTv = { route = ProRoute.LIVE_TV },
                     onSwitchToOtherVod = { route = ProRoute.SERIES },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
-                    onReload = { reloadNonce += 1 },
+                    onReload = { triggerManualRefresh() },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
                     onToggleFavoriteVod = { vodId ->
                         val nextFav = vodId !in localSettings.favoriteVodIds
@@ -1025,6 +1095,12 @@ private fun DiamondProRootHost(
                     title = "Series",
                     categories = seriesCategories,
                     items = allSeries,
+                    categoryCountsMap = seriesCategoryCountsMap,
+                    totalCatalogCount = totalSeriesCount,
+                    selectedCategoryId = selectedSeriesCategoryId,
+                    searchQuery = seriesSearchQuery,
+                    onSelectCategory = { selectedSeriesCategoryId = it },
+                    onSearchChange = { seriesSearchQuery = it },
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteVodIds = localSettings.favoriteVodIds,
                     watchProgressMs = localSettings.watchProgressMs,
@@ -1033,7 +1109,7 @@ private fun DiamondProRootHost(
                     onSwitchToLiveTv = { route = ProRoute.LIVE_TV },
                     onSwitchToOtherVod = { route = ProRoute.MOVIES },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
-                    onReload = { reloadNonce += 1 },
+                    onReload = { triggerManualRefresh() },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
                     onToggleFavoriteVod = { vodId ->
                         val nextFav = vodId !in localSettings.favoriteVodIds
