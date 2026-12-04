@@ -49,7 +49,18 @@ class DiamondMainViewModel @Inject constructor(
         val credentials = identityManager.getOrCreateCredentials()
         val sync = cloudSyncService.fetchDeviceSync(credentials)
 
-        if (sync.synced && sync.licenseStatus == LicenseStatus.EXPIRED) {
+        val isDateExpired = runCatching {
+            val raw = sync.expiresAt.trim()
+            if (sync.licenseStatus == LicenseStatus.ACTIVE_LIFETIME) {
+                false
+            } else if (raw.contains("T")) {
+                java.time.Instant.parse(raw).toEpochMilli() <= System.currentTimeMillis()
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+
+        if (sync.synced && (sync.licenseStatus == LicenseStatus.EXPIRED || isDateExpired)) {
             _startupState.value = AppStartupState.Expired(
                 credentials = credentials,
                 activationUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=activate"
@@ -58,7 +69,7 @@ class DiamondMainViewModel @Inject constructor(
             _startupState.value = AppStartupState.Ready(
                 credentials = credentials,
                 licenseStatus = if (sync.synced) sync.licenseStatus else LicenseStatus.TRIAL_7_DAYS,
-                expiresAt = if (sync.synced) sync.expiresAt else "Essai 7 jours",
+                expiresAt = if (sync.synced) sync.expiresAt else "Essai 15 jours",
                 parentalPin = if (sync.synced) sync.parentalPin else "0000",
                 playlists = sync.playlists,
                 cloudSynced = sync.synced,

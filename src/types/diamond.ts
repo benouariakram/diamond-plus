@@ -199,7 +199,7 @@ export function generateRandomDeviceKey(): string {
 export function getLicenseLabel(licenseType: LicenseType): string {
   switch (licenseType) {
     case 'trial_7_days':
-      return 'Essai gratuit 7 jours';
+      return 'Essai gratuit 15 jours';
     case 'active_yearly':
       return 'Activé (1 An)';
     case 'active_lifetime':

@@ -610,7 +610,13 @@ private fun DiamondProRootHost(
         setupStep = 5
         setupProgress = 100
         delay(150)
-        route = ProRoute.HOME
+        val latestStartup = viewModel.startupState.value
+        val latestLabel = computeRemainingDaysStatusLabel(latestStartup)
+        route = if (latestStartup is AppStartupState.Expired || latestLabel == "Expiré") {
+            ProRoute.UPGRADE
+        } else {
+            ProRoute.HOME
+        }
     }
 
     val credentials = when (val s = startupState) {
@@ -632,11 +638,11 @@ private fun DiamondProRootHost(
         is AppStartupState.Ready -> when (s.licenseStatus) {
             LicenseStatus.ACTIVE_LIFETIME -> "Licence à vie (Active)"
             LicenseStatus.ACTIVE_YEARLY -> "1 Year Active"
-            LicenseStatus.TRIAL_7_DAYS -> "Essai gratuit 7 jours"
+            LicenseStatus.TRIAL_7_DAYS -> "Essai gratuit 15 jours"
             LicenseStatus.EXPIRED -> "Expiré"
         }
         is AppStartupState.Expired -> "Expiré"
-        else -> "Essai gratuit"
+        else -> "Essai gratuit 15 jours"
     }
 
     val planDaysLabel = when (val s = startupState) {
@@ -644,14 +650,23 @@ private fun DiamondProRootHost(
             LicenseStatus.ACTIVE_LIFETIME -> "Lifetime"
             LicenseStatus.ACTIVE_YEARLY -> "1 Year"
             LicenseStatus.EXPIRED -> "Expiré"
-            else -> "7j"
+            else -> "15j"
         }
         is AppStartupState.Expired -> "Expiré"
-        else -> "7j"
+        else -> "15j"
     }
 
     val remainingDaysStatusLabel = remember(startupState) {
         computeRemainingDaysStatusLabel(startupState)
+    }
+
+    val isLicenseExpired = startupState is AppStartupState.Expired || remainingDaysStatusLabel == "Expiré"
+
+    // Strict expiration lock: if 15-day trial or 1-year license is expired, lock onto UPGRADE activation screen
+    LaunchedEffect(isLicenseExpired, route) {
+        if (isLicenseExpired && route != ProRoute.SPLASH_SETUP && route != ProRoute.UPGRADE) {
+            route = ProRoute.UPGRADE
+        }
     }
 
     Box(
@@ -734,19 +749,23 @@ private fun DiamondProRootHost(
             ProRoute.UPGRADE -> {
                 UpgradeActivateScreen(
                     credentials = credentials,
+                    isExpiredLocked = isLicenseExpired,
                     onCheckAgain = {
                         scope.launch {
                             val (_, sync) = viewModel.syncNow()
+                            val currentStartup = viewModel.startupState.value
+                            val nowUnlocked = currentStartup is AppStartupState.Ready &&
+                                computeRemainingDaysStatusLabel(currentStartup) != "Expiré"
                             val msg = when {
                                 sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_LIFETIME ->
                                     "Statut : Licence à vie (Active) !"
                                 sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_YEARLY ->
                                     "Licence 1 An activée !"
-                                sync.synced -> "Synchronisé (${sync.statusNote})"
-                                else -> sync.statusNote.ifBlank { "Aucune activation détectée pour cette MAC/Key" }
+                                nowUnlocked -> "Licence active (${sync.statusNote})"
+                                else -> "Appareil toujours expiré — veuillez activer votre MAC/Key sur le site web."
                             }
                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                            if (sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_LIFETIME) {
+                            if (nowUnlocked) {
                                 route = ProRoute.HOME
                             }
                             if (sync.synced && sync.playlists.isNotEmpty()) {
@@ -754,7 +773,11 @@ private fun DiamondProRootHost(
                             }
                         }
                     },
-                    onClose = { route = ProRoute.HOME }
+                    onClose = {
+                        if (!isLicenseExpired) {
+                            route = ProRoute.HOME
+                        }
+                    }
                 )
             }
 
@@ -1243,7 +1266,7 @@ private fun DiamondProRootHost(
 private fun computeRemainingDaysStatusLabel(startupState: AppStartupState): String {
     return when (startupState) {
         is AppStartupState.Expired -> "Expiré"
-        is AppStartupState.Loading -> "Actif — 7 jours restants"
+        is AppStartupState.Loading -> "Actif — 15 jours restants"
         is AppStartupState.Ready -> {
             when (startupState.licenseStatus) {
                 LicenseStatus.ACTIVE_LIFETIME -> "Actif — À vie"
@@ -1260,7 +1283,7 @@ private fun computeRemainingDaysStatusLabel(startupState: AppStartupState): Stri
                         if (diffMs <= 0L) 0L else ceil(diffMs / 86_400_000.0).toLong().coerceAtLeast(1L)
                     }.getOrNull() ?: Regex("""(\d+)""").find(raw)?.groupValues?.getOrNull(1)?.toLongOrNull()
 
-                    val days = parsedDays ?: if (startupState.licenseStatus == LicenseStatus.ACTIVE_YEARLY) 365L else 7L
+                    val days = parsedDays ?: if (startupState.licenseStatus == LicenseStatus.ACTIVE_YEARLY) 365L else 15L
                     if (days <= 0L) {
                         "Expiré"
                     } else {

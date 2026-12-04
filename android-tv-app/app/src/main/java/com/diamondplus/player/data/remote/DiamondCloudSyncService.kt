@@ -23,7 +23,7 @@ import javax.inject.Singleton
 data class CloudSyncResult(
     val synced: Boolean,
     val licenseStatus: LicenseStatus = LicenseStatus.TRIAL_7_DAYS,
-    val expiresAt: String = "Essai 7 jours",
+    val expiresAt: String = "Essai 15 jours",
     val parentalPin: String = "0000",
     val streamFormat: String = "ts",
     val playerEngine: String = "exoplayer_hw",
@@ -64,7 +64,7 @@ class DiamondCloudSyncService @Inject constructor(
         val isoFormatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
-        val sevenDaysLaterIso = isoFormatter.format(Date(System.currentTimeMillis() + 7L * 24L * 3600L * 1000L))
+        val fifteenDaysLaterIso = isoFormatter.format(Date(System.currentTimeMillis() + 15L * 24L * 3600L * 1000L))
 
         fun strVal(value: String): JsonObject = JsonObject().apply { addProperty("stringValue", value) }
 
@@ -75,7 +75,7 @@ class DiamondCloudSyncService @Inject constructor(
             add("ownerId", strVal("device_self"))
             add("pairedClientUid", strVal(""))
             add("licenseType", strVal("trial_7_days"))
-            add("expiresAt", strVal(sevenDaysLaterIso))
+            add("expiresAt", strVal(fifteenDaysLaterIso))
             add("parentalPin", strVal("0000"))
             add("theme", strVal("sapphire_dark"))
             add("streamFormat", strVal("ts"))
@@ -112,9 +112,9 @@ class DiamondCloudSyncService @Inject constructor(
 
         return runCatching {
             okHttpClient.newCall(request).execute().use { response ->
-                (response.isSuccessful || response.code == 409) to sevenDaysLaterIso
+                (response.isSuccessful || response.code == 409) to fifteenDaysLaterIso
             }
-        }.getOrDefault(false to sevenDaysLaterIso)
+        }.getOrDefault(false to fifteenDaysLaterIso)
     }
 
     suspend fun fetchDeviceSync(credentials: DeviceCredentials): CloudSyncResult =
@@ -175,7 +175,7 @@ class DiamondCloudSyncService @Inject constructor(
                     }
 
                     val licenseStr = fieldString("licenseType", "trial_7_days")
-                    val expiresAt = fieldString("expiresAt", "7 jours")
+                    val expiresAt = fieldString("expiresAt", "15 jours")
                     val parentalPin = fieldString("parentalPin", "0000")
                     val streamFormat = fieldString("streamFormat", "ts").ifBlank { "ts" }
                     val playerEngine = fieldString("playerEngine", "exoplayer_hw").ifBlank { "exoplayer_hw" }

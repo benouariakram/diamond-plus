@@ -203,7 +203,7 @@ export function createInitialDemoState() {
       deviceKey: DEMO_DEVICE_KEY,
       ownerId: 'demo_user',
       licenseType: 'trial_7_days',
-      expiresAt: addDaysIso(6),
+      expiresAt: addDaysIso(14),
       parentalPin: '0000',
       theme: 'sapphire_dark',
       streamFormat: 'm3u8',
@@ -456,7 +456,7 @@ export async function ensureResellerAndSeedDemoDevice(user: User): Promise<Resel
         deviceKey: DEMO_DEVICE_KEY,
         ownerId: user.uid,
         licenseType: 'trial_7_days',
-        expiresAt: addDaysIso(7),
+        expiresAt: addDaysIso(15),
         parentalPin: '0000',
         theme: 'sapphire_dark',
         streamFormat: 'm3u8',
@@ -578,7 +578,7 @@ function mapDeviceSyncDocToState(
     ownerId,
     pairedClientUid: syncData.pairedClientUid ? String(syncData.pairedClientUid) : undefined,
     licenseType: (syncData.licenseType ?? 'trial_7_days') as LicenseType,
-    expiresAt: String(syncData.expiresAt ?? addDaysIso(7)),
+    expiresAt: String(syncData.expiresAt ?? addDaysIso(15)),
     parentalPin: String(syncData.parentalPin ?? '0000'),
     theme: (syncData.theme ?? 'sapphire_dark') as AppTheme,
     streamFormat: (syncData.streamFormat ?? 'm3u8') as StreamFormat,
@@ -621,7 +621,7 @@ export async function connectDeviceByMacAndKeyPasswordless(params: {
       return { ...mapped, created: false };
     }
 
-    const expiresAt = addDaysIso(7);
+    const expiresAt = addDaysIso(15);
     await setDoc(syncRef, {
       deviceId,
       macAddress: normalizedMac,
@@ -736,6 +736,81 @@ export async function updateDeviceSyncSettingsPasswordless(
     await updateDoc(doc(db, 'deviceSync', syncId), allowed);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Customer self-service license activation using MAC Address + 6-digit Device Key.
+ * Updates or initializes `/deviceSync/{MAC}_{KEY}` in Firestore so the Android TV app
+ * unlocks immediately after customer checkout.
+ */
+export async function activateDeviceSelfServicePasswordless(params: {
+  macAddress: string;
+  deviceKey: string;
+  plan: 'active_yearly' | 'active_lifetime';
+  platform?: DevicePlatform;
+}): Promise<DiamondDevice> {
+  const normalizedMac = params.macAddress.trim().toUpperCase();
+  const normalizedKey = params.deviceKey.trim();
+  const deviceId = macToDocId(normalizedMac);
+  const syncId = buildSyncId(deviceId, normalizedKey);
+  const path = `deviceSync/${syncId}`;
+  const syncRef = doc(db, 'deviceSync', syncId);
+  const expiresAt = params.plan === 'active_lifetime' ? 'LIFETIME' : addDaysIso(365);
+
+  try {
+    const snap = await getDoc(syncRef);
+    if (snap.exists()) {
+      await updateDoc(syncRef, {
+        licenseType: params.plan,
+        expiresAt,
+        updatedAt: serverTimestamp(),
+      });
+      const existing = mapDeviceSyncDocToState(snap.data(), params.platform || 'android_tv');
+      return {
+        ...existing.device,
+        licenseType: params.plan,
+        expiresAt,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    await setDoc(syncRef, {
+      deviceId,
+      macAddress: normalizedMac,
+      deviceKey: normalizedKey,
+      ownerId: 'device_self',
+      pairedClientUid: '',
+      licenseType: params.plan,
+      expiresAt,
+      parentalPin: '0000',
+      theme: 'sapphire_dark',
+      streamFormat: 'm3u8',
+      playerEngine: 'exoplayer_hw',
+      language: 'fr',
+      playlistsJson: '[]',
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      id: deviceId,
+      macAddress: normalizedMac,
+      deviceKey: normalizedKey,
+      ownerId: 'device_self',
+      licenseType: params.plan,
+      expiresAt,
+      parentalPin: '0000',
+      theme: 'sapphire_dark',
+      streamFormat: 'm3u8',
+      playerEngine: 'exoplayer_hw',
+      language: 'fr',
+      cacheClearedAt: '',
+      platform: params.platform || 'android_tv',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -961,7 +1036,7 @@ export async function registerDeviceFirestore(
   const normalizedMac = params.macAddress.trim().toUpperCase();
   const docId = macToDocId(normalizedMac);
   const path = `devices/${docId}`;
-  const expiresAt = addDaysIso(7);
+  const expiresAt = addDaysIso(15);
   try {
     await setDoc(doc(db, 'devices', docId), {
       macAddress: normalizedMac,

@@ -33,6 +33,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
@@ -61,6 +63,8 @@ import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
+import com.diamondplus.player.ui.theme.diamondFocusable
+import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 
@@ -475,20 +479,56 @@ fun Media3FullscreenPlayer(
         }
     }
 
+    val rootFocusRequester = remember { FocusRequester() }
+    val quickZapCategoryFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { rootFocusRequester.requestFocus() }
+    }
+
+    LaunchedEffect(showQuickZap) {
+        if (showQuickZap) {
+            delay(90)
+            runCatching { quickZapCategoryFocusRequester.requestFocus() }
+        } else {
+            delay(50)
+            runCatching { rootFocusRequester.requestFocus() }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(rootFocusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp) {
-                    when (event.nativeKeyEvent.keyCode) {
+                val code = event.nativeKeyEvent.keyCode
+                // When Quick-Zap drawer or Audio/Subtitle dialog is open, ONLY intercept Back/Escape
+                // so D-Pad Up/Down/Left/Right and OK/Enter are routed directly to the focused drawer items!
+                if (showTrackDialog || showQuickZap) {
+                    if (event.type == KeyEventType.KeyUp &&
+                        (code == android.view.KeyEvent.KEYCODE_BACK ||
+                            code == android.view.KeyEvent.KEYCODE_ESCAPE)
+                    ) {
+                        if (showTrackDialog) {
+                            showTrackDialog = false
+                        } else {
+                            showQuickZap = false
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                } else if (event.type == KeyEventType.KeyUp) {
+                    when (code) {
                         android.view.KeyEvent.KEYCODE_BACK,
                         android.view.KeyEvent.KEYCODE_ESCAPE -> {
-                            when {
-                                showTrackDialog -> showTrackDialog = false
-                                showQuickZap -> showQuickZap = false
-                                else -> onExit()
+                            if (osdVisible) {
+                                osdVisible = false
+                            } else {
+                                onExit()
                             }
                             true
                         }
@@ -499,18 +539,32 @@ fun Media3FullscreenPlayer(
                                 controlsLocked = false
                                 osdVisible = true
                                 true
-                            } else if (isLiveTv && liveChannels.isNotEmpty() && !showTrackDialog) {
-                                showQuickZap = !showQuickZap
+                            } else if (isLiveTv && liveChannels.isNotEmpty() && !osdVisible) {
+                                showQuickZap = true
                                 osdVisible = false
                                 true
+                            } else if (!osdVisible) {
+                                osdVisible = true
+                                true
+                            } else {
+                                // Let focused OSD button handle OK if OSD is visible
+                                false
+                            }
+                        }
+                        android.view.KeyEvent.KEYCODE_MENU,
+                        android.view.KeyEvent.KEYCODE_GUIDE,
+                        android.view.KeyEvent.KEYCODE_INFO -> {
+                            if (isLiveTv && liveChannels.isNotEmpty()) {
+                                showQuickZap = !showQuickZap
+                                osdVisible = false
                             } else {
                                 osdVisible = !osdVisible
-                                true
                             }
+                            true
                         }
                         android.view.KeyEvent.KEYCODE_DPAD_UP,
                         android.view.KeyEvent.KEYCODE_CHANNEL_UP -> {
-                            if (!showQuickZap && !controlsLocked) {
+                            if (!controlsLocked && !osdVisible) {
                                 osdVisible = true
                                 onChannelUp()
                                 true
@@ -518,9 +572,21 @@ fun Media3FullscreenPlayer(
                         }
                         android.view.KeyEvent.KEYCODE_DPAD_DOWN,
                         android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                            if (!showQuickZap && !controlsLocked) {
+                            if (!controlsLocked && !osdVisible) {
                                 osdVisible = true
                                 onChannelDown()
+                                true
+                            } else false
+                        }
+                        android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (!controlsLocked && !osdVisible) {
+                                if (isLiveTv && liveChannels.isNotEmpty()) {
+                                    showQuickZap = true
+                                    osdVisible = false
+                                } else {
+                                    osdVisible = true
+                                }
                                 true
                             } else false
                         }
@@ -534,6 +600,23 @@ fun Media3FullscreenPlayer(
                         }
                         else -> false
                     }
+                } else false
+            }
+            .onKeyEvent { event ->
+                // Fallback bubble handler when OSD is visible but root Box itself has focus
+                val code = event.nativeKeyEvent.keyCode
+                if (!showQuickZap && !showTrackDialog && event.type == KeyEventType.KeyUp &&
+                    (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                        code == android.view.KeyEvent.KEYCODE_ENTER ||
+                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+                ) {
+                    if (isLiveTv && liveChannels.isNotEmpty()) {
+                        showQuickZap = true
+                        osdVisible = false
+                    } else {
+                        osdVisible = !osdVisible
+                    }
+                    true
                 } else false
             }
             .clickable {
@@ -552,6 +635,9 @@ fun Media3FullscreenPlayer(
                     player = exoPlayer
                     useController = false
                     keepScreenOn = true
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                     resizeMode = aspectMode.resizeMode
                 }
             },
@@ -560,6 +646,8 @@ fun Media3FullscreenPlayer(
                 if (view.resizeMode != aspectMode.resizeMode) {
                     view.resizeMode = aspectMode.resizeMode
                 }
+                view.isFocusable = false
+                view.isFocusableInTouchMode = false
                 view.keepScreenOn = true
             },
             modifier = Modifier.fillMaxSize()
@@ -675,21 +763,28 @@ fun Media3FullscreenPlayer(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
+                    val targetFocusCatId = remember(liveCategories, zapCategoryId) {
+                        liveCategories.firstOrNull { it.id == zapCategoryId }?.id
+                            ?: liveCategories.firstOrNull()?.id
+                    }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(liveCategories, key = { it.id }) { cat ->
                             val selected = cat.id == zapCategoryId
+                            val isFocusEntry = cat.id == targetFocusCatId
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(if (isFocusEntry) Modifier.focusRequester(quickZapCategoryFocusRequester) else Modifier)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (selected) DiamondProColors.GoldTint else Color(0x66161B29))
                                     .border(
-                                        1.dp,
+                                        1.5.dp,
                                         if (selected) DiamondProColors.GoldPrimary else Color.Transparent,
                                         RoundedCornerShape(8.dp)
                                     )
-                                    .focusable()
-                                    .clickable { zapCategoryId = cat.id }
+                                    .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) {
+                                        zapCategoryId = cat.id
+                                    }
                                     .padding(horizontal = 10.dp, vertical = 9.dp)
                             ) {
                                 Text(
@@ -718,12 +813,18 @@ fun Media3FullscreenPlayer(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            "Fermer ✕",
-                            color = DiamondProColors.TextSecondary,
-                            fontSize = 11.sp,
-                            modifier = Modifier.clickable { showQuickZap = false }
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .tvFocusableClickable(shape = RoundedCornerShape(6.dp)) { showQuickZap = false }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                "Fermer ✕",
+                                color = DiamondProColors.TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                     DiamondSearchBar(
                         query = zapSearch,
@@ -741,12 +842,11 @@ fun Media3FullscreenPlayer(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (active) DiamondProColors.GoldTint else Color(0x66161B29))
                                     .border(
-                                        1.dp,
+                                        1.5.dp,
                                         if (active) DiamondProColors.GoldPrimary else Color.Transparent,
                                         RoundedCornerShape(8.dp)
                                     )
-                                    .focusable()
-                                    .clickable {
+                                    .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) {
                                         onSelectChannelFromDrawer(ch)
                                         showQuickZap = false
                                     }
@@ -1016,8 +1116,7 @@ private fun OsdChipButton(
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xCC161B29))
             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
-            .focusable()
-            .clickable(onClick = onClick)
+            .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)

@@ -29,8 +29,10 @@ import com.diamondplus.player.data.local.DownloadStatus
 import com.diamondplus.player.data.local.OfflineDownloadItem
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
+import com.diamondplus.player.ui.theme.tvFocusableClickable
 import java.io.File
 import java.util.Locale
 
@@ -114,8 +116,7 @@ fun DownloadsProScreen(
                     .clip(CircleShape)
                     .background(DiamondProColors.SurfaceCard)
                     .border(1.dp, DiamondProColors.BorderSubtle, CircleShape)
-                    .focusable()
-                    .clickable(onClick = onBack),
+                    .tvFocusableClickable(shape = CircleShape, onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -174,8 +175,7 @@ fun DownloadsProScreen(
                             if (selected) Color.White else DiamondProColors.BorderSubtle,
                             RoundedCornerShape(10.dp)
                         )
-                        .focusable()
-                        .clickable { activeFilter = filter }
+                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { activeFilter = filter }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -251,7 +251,8 @@ fun DownloadsProScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -261,7 +262,8 @@ fun DownloadsProScreen(
                                 OutlinedButton(
                                     onClick = { onCancel(item.id) },
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
                                 ) {
                                     Text("Pause", color = Color.White, fontSize = 12.sp)
                                 }
@@ -270,7 +272,8 @@ fun DownloadsProScreen(
                                     onClick = { onRetry(item.id) },
                                     colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
                                 ) {
                                     Text("Réessayer", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
@@ -282,6 +285,7 @@ fun DownloadsProScreen(
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(DiamondProColors.CrimsonTint)
+                                    .diamondFocusable(RoundedCornerShape(10.dp))
                             ) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
                             }

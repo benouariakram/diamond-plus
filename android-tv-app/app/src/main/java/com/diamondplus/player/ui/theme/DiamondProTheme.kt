@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -48,6 +49,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -136,19 +140,78 @@ fun Modifier.tvOverscanSafePadding(enabled: Boolean = true): Modifier = composed
     }
 }
 
+/**
+ * High-contrast Android TV D-Pad Focus Modifier:
+ * - Scales the item when focused
+ * - Renders a warm Gold highlight tint overlay (`drawWithContent`) AND a 3dp bright Gold border
+ *   so the user always sees clearly which item, poster, or button is focused on TV.
+ * - Does NOT add a duplicate `.focusable()` before `.clickable()` so `.clickable()` receives D-Pad OK clicks.
+ */
 fun Modifier.diamondFocusable(
     shape: Shape = RoundedCornerShape(12.dp),
     focusedScale: Float = 1.04f,
-    focusedBorderColor: Color = DiamondProColors.GoldPrimary
+    focusedBorderColor: Color = DiamondProColors.GoldPrimary,
+    focusedOverlayColor: Color = Color(0x3DF5A623)
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
         .scale(if (focused) focusedScale else 1f)
-        .onFocusChanged { focused = it.isFocused }
-        .focusable()
+        .onFocusChanged { focused = it.isFocused || it.hasFocus }
+        .drawWithContent {
+            drawContent()
+            if (focused) {
+                drawRect(color = focusedOverlayColor)
+            }
+        }
         .then(
             if (focused) {
-                Modifier.border(2.5.dp, focusedBorderColor, shape)
+                Modifier.border(3.dp, focusedBorderColor, shape)
+            } else {
+                Modifier
+            }
+        )
+}
+
+/**
+ * Complete Android TV D-Pad + Touch Clickable Modifier:
+ * Combines high-contrast visual focus highlight (3dp Gold border + Gold surface tint + scale)
+ * with explicit D-Pad OK / Center / Enter key handling and touch click support.
+ */
+fun Modifier.tvFocusableClickable(
+    shape: Shape = RoundedCornerShape(12.dp),
+    focusedScale: Float = 1.04f,
+    focusedBorderColor: Color = DiamondProColors.GoldPrimary,
+    focusedOverlayColor: Color = Color(0x3DF5A623),
+    onClick: () -> Unit
+): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    this
+        .scale(if (focused) focusedScale else 1f)
+        .clip(shape)
+        .onFocusChanged { focused = it.isFocused || it.hasFocus }
+        .onPreviewKeyEvent { event ->
+            val code = event.nativeKeyEvent.keyCode
+            if (event.type == KeyEventType.KeyUp &&
+                (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                    code == android.view.KeyEvent.KEYCODE_ENTER ||
+                    code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+            ) {
+                onClick()
+                true
+            } else {
+                false
+            }
+        }
+        .clickable(onClick = onClick)
+        .drawWithContent {
+            drawContent()
+            if (focused) {
+                drawRect(color = focusedOverlayColor)
+            }
+        }
+        .then(
+            if (focused) {
+                Modifier.border(3.dp, focusedBorderColor, shape)
             } else {
                 Modifier
             }

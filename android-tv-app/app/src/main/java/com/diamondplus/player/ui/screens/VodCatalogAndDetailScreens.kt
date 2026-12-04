@@ -48,8 +48,10 @@ import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
 import com.diamondplus.player.ui.theme.DiamondSearchBar
+import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
+import com.diamondplus.player.ui.theme.tvFocusableClickable
 import java.io.File
 
 private enum class VodSortMode(val label: String) {
@@ -234,9 +236,8 @@ fun VodCatalogProScreen(
                     modifier = Modifier
                         .height(38.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .focusable()
-                        .clickable(onClick = onBack)
-                        .padding(horizontal = 4.dp)
+                        .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = onBack)
+                        .padding(horizontal = 6.dp)
                 ) {
                     Icon(Icons.Rounded.ChevronLeft, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(22.dp))
                     Text(
@@ -282,8 +283,7 @@ fun VodCatalogProScreen(
                         .clip(RoundedCornerShape(10.dp))
                         .background(DiamondProColors.SurfaceCard)
                         .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                        .focusable()
-                        .clickable(onClick = onReload),
+                        .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = onReload),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
@@ -406,7 +406,7 @@ fun VodCatalogProScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(DiamondProColors.GoldTint)
                             .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
-                            .clickable { updateSelectedCat("ALL") }
+                            .tvFocusableClickable(RoundedCornerShape(10.dp)) { updateSelectedCat("ALL") }
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -421,7 +421,7 @@ fun VodCatalogProScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(DiamondProColors.SurfaceCard)
                             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { isEditMode = true }
+                            .tvFocusableClickable(RoundedCornerShape(10.dp)) { isEditMode = true }
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -444,8 +444,7 @@ fun VodCatalogProScreen(
                             if (selectedCatId == "FAVORITES") DiamondProColors.GoldBorder else Color.Transparent,
                             RoundedCornerShape(10.dp)
                         )
-                        .focusable()
-                        .clickable { updateSelectedCat("FAVORITES") }
+                        .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) { updateSelectedCat("FAVORITES") }
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -476,8 +475,7 @@ fun VodCatalogProScreen(
                                     if (isAll) DiamondProColors.GoldBorder else Color.Transparent,
                                     RoundedCornerShape(10.dp)
                                 )
-                                .focusable()
-                                .clickable { updateSelectedCat("ALL") }
+                                .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) { updateSelectedCat("ALL") }
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -514,8 +512,7 @@ fun VodCatalogProScreen(
                                     if (selected) DiamondProColors.GoldBorder else Color.Transparent,
                                     RoundedCornerShape(10.dp)
                                 )
-                                .focusable()
-                                .clickable { updateSelectedCat(cat.id) }
+                                .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) { updateSelectedCat(cat.id) }
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -583,8 +580,7 @@ fun VodCatalogProScreen(
                                             if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
                                             RoundedCornerShape(99.dp)
                                         )
-                                        .focusable()
-                                        .clickable { sortMode = mode }
+                                        .tvFocusableClickable(RoundedCornerShape(99.dp)) { sortMode = mode }
                                         .padding(horizontal = 12.dp, vertical = 5.dp)
                                 ) {
                                     Text(
@@ -627,8 +623,7 @@ fun VodCatalogProScreen(
                                             if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
                                             RoundedCornerShape(99.dp)
                                         )
-                                        .focusable()
-                                        .clickable { sortMode = mode }
+                                        .tvFocusableClickable(RoundedCornerShape(99.dp)) { sortMode = mode }
                                         .padding(horizontal = 12.dp, vertical = 5.dp)
                                 ) {
                                     Text(
@@ -655,7 +650,8 @@ fun VodCatalogProScreen(
                         Spacer(Modifier.height(12.dp))
                         Button(
                             onClick = onOpenPlaylists,
-                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
+                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                            modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
                         ) {
                             Text("Manage Playlists", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
                         }
@@ -679,8 +675,12 @@ fun VodCatalogProScreen(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(DiamondProColors.SurfaceCard)
                                     .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
-                                    .focusable()
-                                    .clickable { selectedItemForDetail = item }
+                                    .tvFocusableClickable(
+                                        shape = RoundedCornerShape(12.dp),
+                                        focusedScale = 1.05f,
+                                        focusedOverlayColor = Color(0x45F5A623),
+                                        onClick = { selectedItemForDetail = item }
+                                    )
                             ) {
                                 AsyncImage(
                                     model = item.posterUrl,
@@ -1074,7 +1074,8 @@ fun VodFullDetailScreen(
                                 onClick = triggerPrimaryPlay,
                                 colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = if (isCompact) Modifier.weight(1f) else Modifier
+                                modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
+                                    .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = Color.White)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -1089,7 +1090,8 @@ fun VodFullDetailScreen(
                             OutlinedButton(
                                 onClick = triggerPrimaryDownload,
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = if (isCompact) Modifier.weight(1f) else Modifier
+                                modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
+                                    .diamondFocusable(RoundedCornerShape(12.dp))
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -1134,8 +1136,7 @@ fun VodFullDetailScreen(
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(0xCC161B26))
                         .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                        .focusable()
-                        .clickable(onClick = launchTrailer)
+                        .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = launchTrailer)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1178,8 +1179,11 @@ fun VodFullDetailScreen(
                                         if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
                                         RoundedCornerShape(10.dp)
                                     )
-                                    .focusable()
-                                    .clickable { selectedSeason = s }
+                                    .tvFocusableClickable(
+                                        shape = RoundedCornerShape(10.dp),
+                                        focusedBorderColor = if (active) Color.White else DiamondProColors.GoldPrimary,
+                                        onClick = { selectedSeason = s }
+                                    )
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
                             ) {
                                 Text(
@@ -1245,7 +1249,7 @@ fun VodFullDetailScreen(
                             onClick = { visibleEpisodesCap += 50 },
                             colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceCard),
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().focusable()
+                            modifier = Modifier.fillMaxWidth().diamondFocusable(RoundedCornerShape(10.dp))
                         ) {
                             Text(
                                 text = "Afficher plus d'épisodes (${seasonEpisodes.size - visibleEpisodesCap} restants)",
@@ -1373,8 +1377,7 @@ fun VodFullDetailScreen(
                             .clip(CircleShape)
                             .background(Color(0xAA161A26))
                             .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            .focusable()
-                            .clickable(onClick = onBack),
+                            .tvFocusableClickable(CircleShape, focusedScale = 1.08f, onClick = onBack),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -1394,8 +1397,7 @@ fun VodFullDetailScreen(
                                     if (isFavorite) Color(0xFFFB7185) else Color.White.copy(alpha = 0.18f),
                                     CircleShape
                                 )
-                                .focusable()
-                                .clickable(onClick = onToggleFavorite),
+                                .tvFocusableClickable(CircleShape, focusedScale = 1.08f, onClick = onToggleFavorite),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -1411,8 +1413,12 @@ fun VodFullDetailScreen(
                                 .size(50.dp)
                                 .clip(CircleShape)
                                 .background(DiamondProColors.GoldPrimary)
-                                .focusable()
-                                .clickable(onClick = triggerPrimaryPlay),
+                                .tvFocusableClickable(
+                                    shape = CircleShape,
+                                    focusedScale = 1.10f,
+                                    focusedBorderColor = Color.White,
+                                    onClick = triggerPrimaryPlay
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color(0xFF14110B), modifier = Modifier.size(28.dp))
@@ -1438,8 +1444,7 @@ fun VodFullDetailScreen(
                                     },
                                     CircleShape
                                 )
-                                .focusable()
-                                .clickable(onClick = triggerPrimaryDownload),
+                                .tvFocusableClickable(CircleShape, focusedScale = 1.08f, onClick = triggerPrimaryDownload),
                             contentAlignment = Alignment.Center
                         ) {
                             when (currentDownload?.status) {
@@ -1499,8 +1504,11 @@ private fun EpisodeCardRow(
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xCC0E121D))
             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
-            .focusable()
-            .clickable(onClick = onPlay)
+            .tvFocusableClickable(
+                shape = RoundedCornerShape(12.dp),
+                focusedScale = 1.02f,
+                onClick = onPlay
+            )
             .padding(if (isCompact) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 12.dp)
@@ -1567,7 +1575,7 @@ private fun EpisodeCardRow(
                         }
                     )
                     .border(1.dp, DiamondProColors.BorderLight, CircleShape)
-                    .clickable(onClick = onDownload),
+                    .tvFocusableClickable(CircleShape, onClick = onDownload),
                 contentAlignment = Alignment.Center
             ) {
                 when (downloadState?.status) {
@@ -1581,7 +1589,8 @@ private fun EpisodeCardRow(
                 onClick = onPlay,
                 colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = if (isCompact) 9.dp else 12.dp, vertical = 6.dp)
+                contentPadding = PaddingValues(horizontal = if (isCompact) 9.dp else 12.dp, vertical = 6.dp),
+                modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp), focusedBorderColor = Color.White)
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(15.dp))
                 if (!isCompact) {
@@ -1632,8 +1641,7 @@ fun TopQuickNavPill(
             .clip(RoundedCornerShape(10.dp))
             .background(DiamondProColors.SurfaceCard)
             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-            .focusable()
-            .clickable(onClick = onClick)
+            .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)

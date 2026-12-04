@@ -419,7 +419,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               <form onSubmit={handleRegisterSubmit} className="space-y-5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-semibold text-white">
-                    Enregistrer un nouvel appareil (Essai 7 jours)
+                    Enregistrer un nouvel appareil (Essai gratuit 15 jours)
                   </h2>
                   <button
                     type="button"
@@ -696,6 +696,37 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             </div>
           </div>
         </div>
+
+        {(connectedDevice.licenseType === 'trial_7_days' ||
+          connectedDevice.licenseType === 'expired') && (
+          <div
+            className={`rounded-xl px-5 py-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              connectedDevice.licenseType === 'expired'
+                ? 'bg-red-950/40 border-red-500/50 text-red-200'
+                : 'bg-[#08090D] border-[#F5A623]/45 text-slate-200'
+            }`}
+          >
+            <div className="space-y-1">
+              <div className="text-xs font-mono uppercase tracking-wider text-[#F5A623] font-semibold">
+                {connectedDevice.licenseType === 'expired'
+                  ? 'PÉRIODE D’ESSAI 15 JOURS EXPIRÉE — APPAREIL VERROUILLÉ'
+                  : 'PÉRIODE D’ESSAI GRATUIT 15 JOURS EN COURS'}
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300">
+                {connectedDevice.licenseType === 'expired'
+                  ? 'Votre essai de 15 jours est terminé. Activez maintenant votre licence 1 An (40 MAD / 7,99 €) ou À vie (114,99 MAD / 14,99 €) pour débloquer immédiatement votre application TV.'
+                  : 'À la fin de vos 15 jours d’essai, l’application TV demandera l’activation. Vous pouvez activer votre licence 1 An ou À vie dès maintenant sans perdre vos playlists.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('activation')}
+              className="px-4 py-2.5 bg-[#F5A623] hover:bg-[#D98E16] text-[#08090D] text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Activer ma Licence (1 An / À vie)
+            </button>
+          </div>
+        )}
       </div>
 
       {settingsFeedback && (

@@ -623,17 +623,22 @@ service cloud.firestore {
 
       function isPasswordlessSelfCreate() {
         return incoming().ownerId == 'device_self' &&
-          incoming().licenseType == 'trial_7_days' &&
+          incoming().licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime'] &&
           (!('pairedClientUid' in incoming()) || incoming().pairedClientUid == '');
       }
 
       function isPasswordlessPlaylistUpdate() {
         return incoming().ownerId == existing().ownerId &&
-          incoming().licenseType == existing().licenseType &&
-          incoming().expiresAt == existing().expiresAt &&
+          (
+            (incoming().licenseType == existing().licenseType &&
+             incoming().expiresAt == existing().expiresAt) ||
+            (incoming().licenseType in ['active_yearly', 'active_lifetime'] &&
+             incoming().expiresAt is string &&
+             incoming().expiresAt.size() >= 8)
+          ) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'playlistsJson', 'parentalPin', 'theme', 'streamFormat',
-            'playerEngine', 'language', 'updatedAt'
+            'playerEngine', 'language', 'licenseType', 'expiresAt', 'updatedAt'
           ]);
       }
 

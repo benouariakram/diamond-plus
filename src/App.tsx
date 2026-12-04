@@ -12,6 +12,7 @@ import {
 } from './lib/firebase';
 import {
   activateDeviceAtomicFirestore,
+  activateDeviceSelfServicePasswordless,
   addAdminCreditsFirestore,
   connectDeviceByMacAndKeyPasswordless,
   deletePlaylistFirestore,
@@ -486,9 +487,54 @@ function DiamondPlusWorkspace() {
       }
     }
 
-    // Demo mode activation
+    // Customer Self-Service Cloud Activation (Passwordless MAC + 6-digit Device Key)
+    const cleanKey = (params.deviceKey || existing?.deviceKey || clientDevice?.deviceKey || '').trim();
+    if (/^[0-9]{6}$/.test(cleanKey)) {
+      try {
+        const liveActivated = await activateDeviceSelfServicePasswordless({
+          macAddress: normalizedMac,
+          deviceKey: cleanKey,
+          plan: params.plan,
+          platform: existing?.platform || clientDevice?.platform || 'android_tv',
+        });
+        if (clientDevice && clientDevice.id === liveActivated.id) {
+          setClientDevice(liveActivated);
+        }
+        setRecentClientDevices(rememberRecentClientDevice(liveActivated));
+        const newActivation: ActivationRecord = {
+          id: `act_${Date.now()}`,
+          deviceId: docId,
+          macAddress: normalizedMac,
+          plan: params.plan,
+          creditsUsed: cost,
+          activatedByUid: 'self_service_client',
+          activatedByEmail: 'Activation Client Web (MAC + Key)',
+          note: params.note || 'Activation directe client après essai 15 jours',
+          createdAt: new Date().toISOString(),
+        };
+        setDemoState((prev) => ({
+          ...prev,
+          devices: prev.devices.some((d) => d.id === docId)
+            ? prev.devices.map((d) => (d.id === docId ? liveActivated : d))
+            : [liveActivated, ...prev.devices],
+          activations: [newActivation, ...prev.activations],
+        }));
+        return {
+          ok: true,
+          message: `Licence ${params.plan === 'active_lifetime' ? 'À vie (Lifetime)' : '1 An'} activée en temps réel sur le Cloud pour ${normalizedMac} (Clé ${cleanKey}). Votre application Android TV est débloquée immédiatement.`,
+        };
+      } catch (err) {
+        console.warn('Fallback local demo activation:', err);
+      }
+    }
+
+    // Demo mode activation fallback
     if (demoState.reseller.credits < cost) {
-      return { ok: false, message: 'Crédits insuffisants en mode démo. Cliquez sur +10 crédits.' };
+      return {
+        ok: false,
+        message:
+          'Veuillez saisir la Device Key à 6 chiffres affichée sur votre TV pour activer en direct, ou cliquez sur +10 crédits démo.',
+      };
     }
 
     const expires = new Date();
@@ -744,7 +790,18 @@ function DiamondPlusWorkspace() {
       {/* MAIN CONTENT VIEWPORT                                               */}
       {/* =================================================================== */}
       <main className="flex-1">
-        {activeSection === 'landing' && <LandingPage onNavigate={handleNavigate} />}
+        {activeSection === 'landing' && (
+          <LandingPage
+            onNavigate={handleNavigate}
+            onQuickDeviceAction={async (mac, key, destination) => {
+              const res = await handleConnectDevice(mac, key);
+              if (res.ok) {
+                handleNavigate(destination);
+              }
+              return res;
+            }}
+          />
+        )}
 
         {activeSection === 'portal' && (
           <ManagePlaylistPortal

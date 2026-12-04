@@ -47,8 +47,10 @@ import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
+import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
+import com.diamondplus.player.ui.theme.tvFocusableClickable
 import okhttp3.OkHttpClient
 import java.time.LocalDate
 import java.time.ZoneId
@@ -233,8 +235,7 @@ fun LiveTvThreeColumnScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .focusable()
-                        .clickable(onClick = onBack)
+                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onBack)
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
                     Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
@@ -288,8 +289,7 @@ fun LiveTvThreeColumnScreen(
                         .clip(RoundedCornerShape(10.dp))
                         .background(DiamondProColors.GoldTint)
                         .border(1.dp, DiamondProColors.GoldPrimary, RoundedCornerShape(10.dp))
-                        .focusable()
-                        .clickable(onClick = onReload)
+                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onReload)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -451,7 +451,7 @@ fun LiveTvThreeColumnScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.GoldTint)
                                 .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
-                                .clickable { onSelectCategory("ALL") }
+                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { onSelectCategory("ALL") }
                                 .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -466,7 +466,7 @@ fun LiveTvThreeColumnScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.SurfaceCard)
                                 .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                                .clickable { isEditCategories = true }
+                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { isEditCategories = true }
                                 .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -635,7 +635,7 @@ fun LiveTvThreeColumnScreen(
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
                                             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(8.dp))
-                                            .clickable { selectedReplayDayOffset = offset }
+                                            .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) { selectedReplayDayOffset = offset }
                                             .padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
                                         Text(
@@ -684,7 +684,7 @@ fun LiveTvThreeColumnScreen(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
                                                 .background(DiamondProColors.BgMidnight)
-                                                .clickable {
+                                                .tvFocusableClickable(shape = RoundedCornerShape(6.dp)) {
                                                     val nextDelta = if (epgTimeOffsetHours >= 12) -12 else 1
                                                     onAdjustEpgOffset(nextDelta)
                                                 }
@@ -745,7 +745,7 @@ fun LiveTvThreeColumnScreen(
                                     onClick = { onOpenFullscreen(previewChannel) },
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).diamondFocusable(RoundedCornerShape(10.dp))
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(5.dp))
@@ -757,7 +757,7 @@ fun LiveTvThreeColumnScreen(
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (isFav) Color(0x33FB7185) else DiamondProColors.BgMidnight)
                                         .border(1.dp, if (isFav) Color(0xFFFB7185) else DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
-                                        .clickable { onToggleFavoriteChannel(previewChannel.id) },
+                                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { onToggleFavoriteChannel(previewChannel.id) },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -834,8 +834,7 @@ fun LiveTvThreeColumnScreen(
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (key == "✓") DiamondProColors.GoldPrimary else DiamondProColors.BgMidnight)
                                         .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                                        .focusable()
-                                        .clickable {
+                                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
                                             pinError = false
                                             when (key) {
                                                 "⌫" -> if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1)
@@ -902,8 +901,7 @@ private fun HeaderPillBtn(
             .clip(RoundedCornerShape(10.dp))
             .background(DiamondProColors.SurfaceCard)
             .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
-            .focusable()
-            .clickable(onClick = onClick)
+            .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1155,14 +1153,18 @@ fun DiamondTvFocusableRow(
             .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
-                    isFocused -> DiamondProColors.GoldTint
-                    isSelected -> DiamondProColors.SurfaceCard
+                    isFocused -> Color(0x4DF5A623)
+                    isSelected -> DiamondProColors.GoldTint
                     else -> Color.Transparent
                 }
             )
             .border(
                 BorderStroke(
-                    if (isFocused || isSelected) 1.dp else 0.dp,
+                    when {
+                        isFocused -> 2.5.dp
+                        isSelected -> 1.5.dp
+                        else -> 0.dp
+                    },
                     when {
                         isFocused -> DiamondProColors.GoldPrimary
                         isSelected -> DiamondProColors.GoldBorder
@@ -1175,7 +1177,6 @@ fun DiamondTvFocusableRow(
                 isFocused = state.isFocused
                 if (state.isFocused) onFocused()
             }
-            .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 val code = keyEvent.nativeKeyEvent.keyCode
                 if (keyEvent.type == KeyEventType.KeyUp &&

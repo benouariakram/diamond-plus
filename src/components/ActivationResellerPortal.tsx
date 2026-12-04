@@ -292,58 +292,107 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
         /* END-USER SELF ACTIVATION VIEW                                     */
         /* ================================================================= */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <button
-              type="button"
-              onClick={() => setSelectedPlan('active_yearly')}
-              className={`text-left rounded-2xl p-7 border transition-colors space-y-4 cursor-pointer ${
-                selectedPlan === 'active_yearly'
-                  ? 'bg-[#12151E] border-[#38BDF8]'
-                  : 'bg-[#12151E] border-[#1F2433] hover:border-slate-600'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#38BDF8]">Licence Standard</span>
-                <Zap className="w-4 h-4 text-[#38BDF8]" />
-              </div>
-              <div>
-                <div className="text-3xl font-bold text-white font-mono tabular-nums">7,99 €</div>
-                <div className="text-xs text-slate-400 mt-1">Validité 1 An · 1 Crédit revendeur</div>
-              </div>
-              <ul className="space-y-2 text-xs text-slate-300 pt-2 border-t border-[#1F2433]">
-                <li>· Activation immédiate sur 1 adresse MAC</li>
-                <li>· Playlists M3U & Xtream Codes illimitées</li>
-                <li>· Mises à jour Android TV & EPG incluses</li>
-              </ul>
-            </button>
+          <div className="lg:col-span-7 space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <button
+                type="button"
+                onClick={() => setSelectedPlan('active_yearly')}
+                className={`text-left rounded-2xl p-7 border transition-colors space-y-4 cursor-pointer ${
+                  selectedPlan === 'active_yearly'
+                    ? 'bg-[#12151E] border-[#38BDF8]'
+                    : 'bg-[#12151E] border-[#1F2433] hover:border-slate-600'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-mono uppercase tracking-wider text-[#38BDF8]">
+                    Licence Standard 1 An
+                  </span>
+                  <Zap className="w-4 h-4 text-[#38BDF8]" />
+                </div>
+                <div>
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-3xl font-bold text-white font-mono tabular-nums">
+                      40,00 MAD
+                    </span>
+                    <span className="text-sm font-mono text-[#38BDF8] tabular-nums">(7,99 €)</span>
+                  </div>
+                  <div className="text-xs text-slate-400 mt-1">
+                    Validité 365 jours · 1 Crédit revendeur
+                  </div>
+                </div>
+                <ul className="space-y-2 text-xs text-slate-300 pt-2 border-t border-[#1F2433]">
+                  <li>· Déblocage immédiat après l’essai gratuit de 15 jours</li>
+                  <li>· Playlists M3U &amp; Xtream Codes illimitées</li>
+                  <li>· Mises à jour Android TV, Quick-Zap &amp; EPG incluses</li>
+                </ul>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setSelectedPlan('active_lifetime')}
-              className={`text-left rounded-2xl p-7 border transition-colors space-y-4 cursor-pointer ${
-                selectedPlan === 'active_lifetime'
-                  ? 'bg-[#12151E] border-[#38BDF8]'
-                  : 'bg-[#12151E] border-[#1F2433] hover:border-slate-600'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#38BDF8]">Licence À vie (Lifetime)</span>
-                <Crown className="w-4 h-4 text-[#38BDF8]" />
+              <button
+                type="button"
+                onClick={() => setSelectedPlan('active_lifetime')}
+                className={`text-left rounded-2xl p-7 border transition-colors space-y-4 cursor-pointer ${
+                  selectedPlan === 'active_lifetime'
+                    ? 'bg-[#12151E] border-[#F5A623]'
+                    : 'bg-[#12151E] border-[#1F2433] hover:border-slate-600'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-mono uppercase tracking-wider text-[#F5A623]">
+                    Licence À vie (Lifetime)
+                  </span>
+                  <Crown className="w-4 h-4 text-[#F5A623]" />
+                </div>
+                <div>
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-3xl font-bold text-white font-mono tabular-nums">
+                      114,99 MAD
+                    </span>
+                    <span className="text-sm font-mono text-[#F5A623] tabular-nums">(14,99 €)</span>
+                  </div>
+                  <div className="text-xs text-slate-400 mt-1">
+                    Paiement unique · 2 Crédits revendeur
+                  </div>
+                </div>
+                <ul className="space-y-2 text-xs text-slate-300 pt-2 border-t border-[#1F2433]">
+                  <li>· Activation permanente sans aucun renouvellement</li>
+                  <li>· Déverrouillage Cloud instantané sur votre TV</li>
+                  <li>· Priorité sur les nouvelles versions Media3 4K HDR</li>
+                </ul>
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 space-y-3">
+              <div className="text-xs font-mono uppercase tracking-wider text-[#F5A623]">
+                COMMENT ACTIVER VOTRE TV APRÈS LES 15 JOURS D’ESSAI ?
               </div>
-              <div>
-                <div className="text-3xl font-bold text-white font-mono tabular-nums">14,99 €</div>
-                <div className="text-xs text-slate-400 mt-1">Paiement unique · 2 Crédits revendeur</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-slate-300">
+                <div>
+                  <span className="font-mono text-white font-semibold">01.</span> Relevez l’Adresse
+                  MAC et la Device Key à 6 chiffres affichées sur l’écran d’activation de votre TV.
+                </div>
+                <div>
+                  <span className="font-mono text-white font-semibold">02.</span> Choisissez votre
+                  formule (1 An ou À vie) et validez l’activation ci-contre.
+                </div>
+                <div>
+                  <span className="font-mono text-white font-semibold">03.</span> Cliquez sur «
+                  Vérifier l’activation » sur votre téléviseur : l’application se débloque
+                  instantanément.
+                </div>
               </div>
-              <ul className="space-y-2 text-xs text-slate-300 pt-2 border-t border-[#1F2433]">
-                <li>· Activation permanente sans renouvellement</li>
-                <li>· Transfert d’appareil assisté par le support</li>
-                <li>· Priorité sur les nouvelles versions Media3 4K</li>
-              </ul>
-            </button>
+            </div>
           </div>
 
           <div className="lg:col-span-5 rounded-2xl bg-[#12151E] border border-[#1F2433] p-7 space-y-5">
-            <h2 className="text-lg font-bold text-white">Activer un appareil maintenant</h2>
+            <div className="space-y-1">
+              <div className="text-xs font-mono uppercase tracking-wider text-[#38BDF8]">
+                Terminal d’Activation Cloud Directe
+              </div>
+              <h2 className="text-lg font-bold text-white">
+                Activer mon appareil par MAC &amp; Device Key
+              </h2>
+            </div>
+
             <div className="space-y-2">
               <label className="text-xs font-medium text-slate-300">Adresse MAC de l’appareil</label>
               <input
@@ -366,13 +415,13 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <div className="space-y-2">
               <label className="text-xs font-medium text-slate-300">
-                Device Key (6 chiffres affichés sur l’app Android)
+                Device Key (6 chiffres affichés sur l’app Android TV)
               </label>
               <input
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
-                placeholder={matchedDevice?.deviceKey || 'Ex: 688586'}
+                placeholder={matchedDevice?.deviceKey || 'Ex: 123456'}
                 value={targetKey}
                 onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                 className="w-full px-4 py-2.5 rounded-xl bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm font-mono tracking-widest text-white tabular-nums"
@@ -381,12 +430,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <div className="space-y-2">
               <label className="text-xs font-medium text-slate-300">
-                Référence / Note (optionnelle)
+                Référence client / Note (optionnelle)
               </label>
               <input
                 type="text"
                 maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
-                placeholder="Ex: TV Salon principal"
+                placeholder="Ex: Mi Box TV Salon"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm text-white"
@@ -397,19 +446,27 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               type="button"
               disabled={busy || isBlocked}
               onClick={() => handleActivateSubmit(targetMac, selectedPlan, note)}
-              className="w-full py-3.5 px-5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+              className={`w-full py-3.5 px-5 disabled:opacity-50 text-sm font-bold rounded-xl transition-colors cursor-pointer ${
+                selectedPlan === 'active_lifetime'
+                  ? 'bg-[#F5A623] hover:bg-[#D98E16] text-[#08090D]'
+                  : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+              }`}
             >
               {busy
-                ? 'Activation en cours...'
+                ? 'Activation Cloud en cours...'
                 : isBlocked
                   ? 'Compte revendeur bloqué'
                   : selectedPlan === 'active_lifetime'
                     ? isAdmin
                       ? 'Activer la licence À vie (Admin ∞)'
-                      : 'Activer la licence À vie (2 crédits)'
+                      : authUser
+                        ? 'Activer la licence À vie (2 crédits)'
+                        : 'Payer & Activer À vie (114,99 MAD / 14,99 €)'
                     : isAdmin
                       ? 'Activer la licence 1 An (Admin ∞)'
-                      : 'Activer la licence 1 An (1 crédit)'}
+                      : authUser
+                        ? 'Activer la licence 1 An (1 crédit)'
+                        : 'Payer & Activer 1 An (40,00 MAD / 7,99 €)'}
             </button>
           </div>
         </div>
@@ -597,7 +654,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   {(
                     [
                       ['all', 'Tous'],
-                      ['trial_7_days', 'Essai'],
+                      ['trial_7_days', 'Essai 15j'],
                       ['active_yearly', '1 An'],
                       ['active_lifetime', 'À vie'],
                     ] as const

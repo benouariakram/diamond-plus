@@ -302,8 +302,7 @@ fun SettingsProScreen(
                                     color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
                                     shape = RoundedCornerShape(12.dp)
                                 )
-                                .diamondFocusable(RoundedCornerShape(12.dp))
-                                .clickable { activeTab = tab }
+                                .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) { activeTab = tab }
                                 .padding(vertical = 11.dp, horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -687,7 +686,7 @@ private fun EpgAndTmdbSettingsPane(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) DiamondProColors.GoldTint else DiamondProColors.BgMidnight)
                             .border(1.dp, if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { onUpdateDecoder(id) }
+                            .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { onUpdateDecoder(id) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -705,7 +704,7 @@ private fun EpgAndTmdbSettingsPane(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) DiamondProColors.GoldTint else DiamondProColors.BgMidnight)
                             .border(1.dp, if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { onUpdateStreamFormat(id) }
+                            .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { onUpdateStreamFormat(id) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -790,7 +789,7 @@ private fun CopyValueRow(label: String, value: String, onCopy: () -> Unit) {
                 .clip(RoundedCornerShape(10.dp))
                 .background(DiamondProColors.BgMidnight)
                 .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                .clickable(onClick = onCopy)
+                .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onCopy)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -865,7 +864,7 @@ private fun LanguageSettingsPane(
                                 if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
                                 RoundedCornerShape(12.dp)
                             )
-                            .clickable { onSelectLanguage(lang.nativeName) }
+                            .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) { onSelectLanguage(lang.nativeName) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -923,7 +922,7 @@ private fun HideCategoriesPane(
                         .clip(RoundedCornerShape(14.dp))
                         .background(DiamondProColors.SurfaceCard)
                         .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
-                        .clickable { onOpenCategoryManager(target) }
+                        .tvFocusableClickable(shape = RoundedCornerShape(14.dp)) { onOpenCategoryManager(target) }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1003,7 +1002,7 @@ private fun ParentalControlPane(
                     .clip(RoundedCornerShape(14.dp))
                     .background(DiamondProColors.SurfaceCard)
                     .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
-                    .clickable { showPinDialog = true }
+                    .tvFocusableClickable(shape = RoundedCornerShape(14.dp)) { showPinDialog = true }
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -1245,7 +1244,7 @@ private fun ClearMetricCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .background(DiamondProColors.EmeraldTint)
-                .clickable(onClick = onClick)
+                .tvFocusableClickable(shape = RoundedCornerShape(8.dp), onClick = onClick)
                 .padding(vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
