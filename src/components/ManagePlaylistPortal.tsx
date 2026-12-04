@@ -596,7 +596,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             )}
           </div>
 
-          {/* Right Panel: Bidirectional Sync + Permanent Identity Info + Recent Devices */}
+          {/* Right Panel: Bidirectional Sync + Permanent Identity Info */}
           <div className="lg:col-span-6 space-y-6">
             <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-7 space-y-5 card-interactive">
               <div className="space-y-2">
@@ -655,60 +655,6 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                   </p>
                 </div>
               </div>
-            </div>
-
-            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-7 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-extrabold text-[#0F172A]">
-                  {t(lang, 'Recent Devices', 'Appareils récents')} ({devices.length})
-                </h2>
-                <span className="text-xs font-bold text-slate-500">
-                  {t(lang, 'Quick access', 'Accès rapide')}
-                </span>
-              </div>
-
-              {devices.length === 0 ? (
-                <p className="text-sm text-slate-600 py-4">
-                  {t(
-                    lang,
-                    'No devices saved in this browser yet. Enter your MAC Address and Device Key on the left to access your synced playlists.',
-                    'Aucun appareil mémorisé sur ce navigateur. Saisissez votre Adresse MAC et votre Device Key à gauche pour accéder à vos playlists synchronisées.'
-                  )}
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-200 border-t border-slate-200">
-                  {devices.map((dev) => (
-                    <div
-                      key={dev.id}
-                      className="py-4 flex flex-wrap items-center justify-between gap-3"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="font-mono text-base font-bold text-[#0F172A] tabular-nums">
-                          {dev.macAddress}
-                        </div>
-                        <div className="text-sm text-slate-600">
-                          {t(lang, 'Key:', 'Clé :')}{' '}
-                          <span className="font-mono font-bold text-[#0F172A]">
-                            {dev.deviceKey}
-                          </span>{' '}
-                          · {getPlatformLabel(dev.platform)} · {getLicenseLabel(dev.licenseType)}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMacInput(dev.macAddress);
-                          setKeyInput(dev.deviceKey);
-                          void onConnectDevice(dev.macAddress, dev.deviceKey);
-                        }}
-                        className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-sm font-bold text-[#1D4ED8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        {t(lang, 'Open', 'Ouvrir')}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </div>

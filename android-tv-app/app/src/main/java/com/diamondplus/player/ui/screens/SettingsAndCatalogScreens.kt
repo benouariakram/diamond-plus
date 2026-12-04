@@ -575,7 +575,7 @@ private fun AccountSettingsPane(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(tr("Web Portal", "Portail Web"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                 Text(
-                    text = "diamondplus.ai.studio",
+                    text = "https://diamondplus.ai.studio/playlist",
                     color = DiamondProColors.GoldPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -583,7 +583,7 @@ private fun AccountSettingsPane(
                     modifier = Modifier.clickable {
                         openWebPortal(
                             context,
-                            "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}"
+                            "${DiamondCloudSyncService.WEB_PORTAL_URL}?mac=${credentials.macAddress}&key=${credentials.deviceKey}"
                         )
                     }
                 )

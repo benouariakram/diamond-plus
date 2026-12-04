@@ -495,10 +495,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             <div className="lg:col-span-5 bg-gradient-to-br from-[#FAD051] via-[#F5A623] to-[#E58600] p-7 flex flex-col items-center justify-between gap-4">
               <div className="flex flex-col items-center gap-2">
                 <div className="p-2.5 bg-white rounded-2xl shadow-lg">
-                  <QrCodeSvg value={`https://diamondplus.ai.studio?mac=${device.macAddress}`} size={132} />
+                  <QrCodeSvg value={`https://diamondplus.ai.studio/playlist?mac=${device.macAddress}&key=${device.deviceKey}`} size={132} />
                 </div>
                 <span className="text-xs font-semibold text-[#4A3104]">
-                  Scan to manage playlists
+                  Scan or visit https://diamondplus.ai.studio/playlist
                 </span>
               </div>
 
@@ -529,14 +529,14 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => handleCopy('URL Web Portal', 'https://diamondplus.ai.studio')}
+                    onClick={() => handleCopy('URL Web Portal', 'https://diamondplus.ai.studio/playlist')}
                     className="flex-1 py-2.5 rounded-xl bg-[#1A1408] text-[#F5A623] text-xs font-bold cursor-pointer"
                   >
-                    Web Portal
+                    https://diamondplus.ai.studio/playlist
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleCopy('URL Web Portal', 'https://diamondplus.ai.studio')}
+                    onClick={() => handleCopy('URL Web Portal', 'https://diamondplus.ai.studio/playlist')}
                     className="w-11 rounded-xl bg-[#1A1408] text-[#F5A623] flex items-center justify-center cursor-pointer"
                     aria-label="Copier"
                   >
@@ -766,11 +766,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => handleCopy('Portail Activation', 'https://diamondplus.ai.studio')}
+                  onClick={() => handleCopy('Portail Activation', 'https://diamondplus.ai.studio/playlist')}
                   className="w-full py-3.5 rounded-xl bg-[#F5A623] hover:bg-[#E59412] text-[#14110B] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Globe className="w-4 h-4" />
-                  Open on website ↗
+                  https://diamondplus.ai.studio/playlist ↗
                 </button>
 
                 <button
@@ -937,7 +937,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     <div className="flex justify-between text-xs">
                       <span className="text-slate-400">Website</span>
                       <span className="text-[#F5A623] underline font-bold">
-                        diamondplus.ai.studio
+                        https://diamondplus.ai.studio/playlist
                       </span>
                     </div>
                   </div>

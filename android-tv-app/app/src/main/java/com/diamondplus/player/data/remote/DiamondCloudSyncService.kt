@@ -37,8 +37,8 @@ class DiamondCloudSyncService @Inject constructor(
     private val okHttpClient: OkHttpClient
 ) {
     companion object {
-        const val WEB_PORTAL_URL = "https://diamondplus.ai.studio"
-        const val WEB_PORTAL_DISPLAY = "diamondplus.ai.studio"
+        const val WEB_PORTAL_URL = "https://diamondplus.ai.studio/playlist"
+        const val WEB_PORTAL_DISPLAY = "https://diamondplus.ai.studio/playlist"
 
         private const val FIREBASE_PROJECT_ID = "peppy-oven-08f9p"
         private const val FIRESTORE_DATABASE_ID =

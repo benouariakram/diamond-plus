@@ -1122,7 +1122,7 @@ fun PlaylistsQrSplitScreen(
     val context = LocalContext.current
     val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
-    val portalUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=portal"
+    val portalUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}?mac=${credentials.macAddress}&key=${credentials.deviceKey}"
     var showAddDialog by remember { mutableStateOf(false) }
 
     val goldQrPane: @Composable (Modifier) -> Unit = { modifier ->
@@ -1139,7 +1139,7 @@ fun PlaylistsQrSplitScreen(
             ) {
                 QrCodeBitmapCard(content = portalUrl, sizeDp = 132.dp)
                 Text(
-                    text = tr("Scan or visit diamondplus.ai.studio", "Scannez ou visitez diamondplus.ai.studio"),
+                    text = tr("Scan or visit https://diamondplus.ai.studio/playlist", "Scannez ou visitez https://diamondplus.ai.studio/playlist"),
                     color = Color(0xFF4A3104),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
@@ -1172,7 +1172,7 @@ fun PlaylistsQrSplitScreen(
                     ) {
                         Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("diamondplus.ai.studio", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("https://diamondplus.ai.studio/playlist", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Box(
@@ -1215,7 +1215,7 @@ fun PlaylistsQrSplitScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(tr("Get Started", "Commencer"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(tr("Scan the QR or visit diamondplus.ai.studio", "Scannez le QR ou visitez diamondplus.ai.studio"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                    Text(tr("Scan the QR or visit https://diamondplus.ai.studio/playlist", "Scannez le QR ou visitez https://diamondplus.ai.studio/playlist"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                 }
 
                 // Add Playlist + Saved Playlists List
@@ -1545,7 +1545,7 @@ fun UpgradeActivateScreen(
     val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
     var selectedPlan by remember { mutableStateOf("lifetime") }
-    val activateUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=activate"
+    val activateUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}?mac=${credentials.macAddress}&key=${credentials.deviceKey}"
 
     val leftHeroPane: @Composable (Modifier) -> Unit = { modifier ->
         Column(
@@ -1590,21 +1590,21 @@ fun UpgradeActivateScreen(
                 )
                 Text(
                     text = if (isExpiredLocked) {
-                        tr("Activate on diamondplus.ai.studio to continue.", "Activez sur diamondplus.ai.studio pour continuer.")
+                        tr("Activate on https://diamondplus.ai.studio/playlist to continue.", "Activez sur https://diamondplus.ai.studio/playlist pour continuer.")
                     } else {
                         tr("Without limits.", "Sans limites.")
                     },
                     color = DiamondProColors.GoldPrimary,
-                    fontSize = if (isExpiredLocked) 20.sp else 26.sp,
+                    fontSize = if (isExpiredLocked) 18.sp else 26.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 26.sp
+                    lineHeight = 24.sp
                 )
             }
 
             Text(
                 text = tr(
-                    "Log in on diamondplus.ai.studio with your MAC Address and Device Key below to pay and activate your device instantly.",
-                    "Connectez-vous sur diamondplus.ai.studio avec votre Adresse MAC et Device Key ci-dessous pour payer et activer votre appareil instantanément."
+                    "Log in on https://diamondplus.ai.studio/playlist with your MAC Address and Device Key below to pay and activate your device instantly.",
+                    "Connectez-vous sur https://diamondplus.ai.studio/playlist avec votre Adresse MAC et Device Key ci-dessous pour payer et activer votre appareil instantanément."
                 ),
                 color = DiamondProColors.TextSecondary,
                 fontSize = 12.sp,
@@ -1698,7 +1698,7 @@ fun UpgradeActivateScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Activate Diamond+", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    tr("Official web portal: diamondplus.ai.studio", "Activation sur le portail officiel : diamondplus.ai.studio"),
+                    tr("Official web portal: https://diamondplus.ai.studio/playlist", "Portail officiel : https://diamondplus.ai.studio/playlist"),
                     color = DiamondProColors.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -1733,9 +1733,9 @@ fun UpgradeActivateScreen(
                 Icon(Icons.Rounded.Language, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    tr("Open diamondplus.ai.studio ↗", "Se connecter sur diamondplus.ai.studio ↗"),
+                    tr("Open https://diamondplus.ai.studio/playlist ↗", "Ouvrir https://diamondplus.ai.studio/playlist ↗"),
                     color = Color(0xFF14110B),
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }

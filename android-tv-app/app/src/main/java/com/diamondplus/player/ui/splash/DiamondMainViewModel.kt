@@ -63,7 +63,7 @@ class DiamondMainViewModel @Inject constructor(
         if (sync.synced && (sync.licenseStatus == LicenseStatus.EXPIRED || isDateExpired)) {
             _startupState.value = AppStartupState.Expired(
                 credentials = credentials,
-                activationUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}/?mac=${credentials.macAddress}&key=${credentials.deviceKey}&tab=activate"
+                activationUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}?mac=${credentials.macAddress}&key=${credentials.deviceKey}"
             )
         } else {
             _startupState.value = AppStartupState.Ready(
