@@ -19,8 +19,6 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_PORTAL_SETTINGS,
-  DEMO_DEVICE_KEY,
-  DEMO_MAC,
   formatMacInput,
   isValidDeviceKey,
   isValidMac,
@@ -589,22 +587,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="lg:col-span-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <label htmlFor="quick-mac" className="text-sm font-bold text-[#0F172A]">
-                  {t(lang, 'Device MAC Address', 'Adresse MAC de l’appareil')}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuickMac(DEMO_MAC);
-                    setQuickKey(DEMO_DEVICE_KEY);
-                    setQuickError('');
-                  }}
-                  className="text-xs font-bold text-[#1D4ED8] hover:underline cursor-pointer"
-                >
-                  {t(lang, 'Fill demo', 'Remplir démo')}
-                </button>
-              </div>
+              <label htmlFor="quick-mac" className="block text-sm font-bold text-[#0F172A]">
+                {t(lang, 'Device MAC Address', 'Adresse MAC de l’appareil')}
+              </label>
               <input
                 id="quick-mac"
                 type="text"

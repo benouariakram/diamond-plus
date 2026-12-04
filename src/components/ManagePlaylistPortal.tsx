@@ -20,8 +20,6 @@ import {
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_PORTAL_SETTINGS,
-  DEMO_DEVICE_KEY,
-  DEMO_MAC,
   formatMacInput,
   generateRandomDeviceKey,
   getLicenseLabel,
@@ -146,7 +144,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
 
   // New device registration modal state
   const [showRegisterForm, setShowRegisterForm] = useState(false);
-  const [regMac, setRegMac] = useState('00:1A:79:');
+  const [regMac, setRegMac] = useState('');
   const [regKey, setRegKey] = useState(() => generateRandomDeviceKey());
   const [regPlatform, setRegPlatform] = useState<DevicePlatform>('android_tv');
 
@@ -212,28 +210,6 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               lang,
               'Device not found or incorrect Device Key.',
               'Appareil introuvable ou Device Key incorrecte.'
-            )
-        );
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleQuickDemoLogin = async () => {
-    setMacInput(DEMO_MAC);
-    setKeyInput(DEMO_DEVICE_KEY);
-    setLoginError('');
-    setSubmitting(true);
-    try {
-      const res = await onConnectDevice(DEMO_MAC, DEMO_DEVICE_KEY);
-      if (!res.ok) {
-        setLoginError(
-          res.error ||
-            t(
-              lang,
-              'Unable to load demo device.',
-              'Impossible de charger l’appareil de démonstration.'
             )
         );
       }
@@ -487,18 +463,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       )}
                 </button>
 
-                <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-200">
-                  <button
-                    type="button"
-                    onClick={handleQuickDemoLogin}
-                    className="text-sm font-bold text-[#1D4ED8] hover:underline transition-colors text-left py-2 cursor-pointer"
-                  >
-                    {t(
-                      lang,
-                      `Test with Demo MAC (${DEMO_MAC} · ${DEMO_DEVICE_KEY})`,
-                      `Tester avec la MAC de démo (${DEMO_MAC} · ${DEMO_DEVICE_KEY})`
-                    )}
-                  </button>
+                <div className="pt-3 flex items-center justify-end border-t border-slate-200">
                   <button
                     type="button"
                     onClick={() => {

@@ -6,14 +6,13 @@ import {
   Check,
   Coins,
   Crown,
+  ExternalLink,
   History,
-  Infinity as InfinityIcon,
   KeyRound,
   ListVideo,
   LogIn,
   LogOut,
   MessageCircle,
-  PlusCircle,
   Search,
   Send,
   ShieldCheck,
@@ -22,11 +21,7 @@ import {
 } from 'lucide-react';
 import {
   BLUEPRINT_LIMITS,
-  BOOTSTRAPPED_ADMIN_EMAIL,
   DEFAULT_PORTAL_SETTINGS,
-  DEMO_MAC,
-  DEMO_RESELLER_KEY,
-  DEMO_RESELLER_MAC,
   formatMacInput,
   getLicenseLabel,
   getPlatformLabel,
@@ -75,24 +70,20 @@ interface ActivationResellerPortalProps {
 
 export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> = ({
   lang = 'en',
-  authUser,
-  reseller,
   devices,
   activations,
   portalSettings = DEFAULT_PORTAL_SETTINGS,
   initialMac = '',
   initialKey = '',
-  onActivateMac,
   onDeleteDevice,
-  onRechargeAdminCredits,
   onNavigate,
   onOpenDevicePlaylists,
 }) => {
   const [viewMode, setViewMode] = useState<'activate' | 'reseller'>(
     initialMac ? 'activate' : 'reseller'
   );
-  const [targetMac, setTargetMac] = useState(initialMac || DEMO_MAC);
-  const [targetKey, setTargetKey] = useState(initialKey);
+  const [targetMac, setTargetMac] = useState(initialMac ? formatMacInput(initialMac) : '');
+  const [targetKey, setTargetKey] = useState(initialKey ? initialKey.replace(/\D/g, '').slice(0, 6) : '');
   const [selectedPlan, setSelectedPlan] = useState<'active_yearly' | 'active_lifetime'>(
     'active_yearly'
   );
@@ -107,10 +98,10 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   // =========================================================================
   const savedSession = useMemo(() => loadSavedResellerTerminalSession(), []);
   const [resellerLoginMac, setResellerLoginMac] = useState(
-    savedSession?.macAddress || DEMO_RESELLER_MAC
+    savedSession?.macAddress || ''
   );
   const [resellerLoginKey, setResellerLoginKey] = useState(
-    savedSession?.deviceKey || DEMO_RESELLER_KEY
+    savedSession?.deviceKey || ''
   );
   const [activeTerminal, setActiveTerminal] = useState<ResellerTerminal | null>(null);
   const [terminalLoading, setTerminalLoading] = useState(false);
@@ -164,101 +155,54 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   const [searchQuery, setSearchQuery] = useState('');
   const [licenseFilter, setLicenseFilter] = useState<'all' | LicenseType>('all');
 
-  const isAdmin = Boolean(
-    authUser &&
-      (reseller.role === 'admin' ||
-        authUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase())
-  );
-
-  const isBlocked = Boolean(
-    (activeTerminal && activeTerminal.isBlocked) || (authUser && !isAdmin && reseller.isBlocked)
-  );
-  const blockedReasonText =
-    (activeTerminal?.isBlocked ? activeTerminal.blockedReason : reseller.blockedReason) || '';
-
-  const effectiveCredits = activeTerminal ? activeTerminal.credits : reseller.credits;
+  const isBlocked = Boolean(activeTerminal?.isBlocked);
+  const blockedReasonText = activeTerminal?.blockedReason || '';
 
   /**
-   * STRICT RESELLER VS. ADMIN MAC VISIBILITY:
-   * - Administrator: sees ALL MAC addresses (those activated by Admin AND those activated by Resellers).
-   * - Reseller: sees ONLY the MAC addresses that were activated by that reseller!
+   * STRICT RESELLER MAC VISIBILITY:
+   * Only shows MAC addresses that were activated by the currently logged-in Reseller (MAC + Device Key).
+   * If no reseller is logged in, returns an empty list.
    */
   const visibleDevices = useMemo<DiamondDevice[]>(() => {
     void terminalDevicesVersion;
-    const byId = new Map<string, DiamondDevice>();
+    if (!activeTerminal) return [];
 
-    if (isAdmin) {
-      for (const dev of devices) {
+    const byId = new Map<string, DiamondDevice>();
+    const termSyncId = activeTerminal.syncId;
+
+    for (const termDev of loadTerminalActivatedDevices(termSyncId)) {
+      if (
+        termDev.licenseType === 'active_yearly' ||
+        termDev.licenseType === 'active_lifetime'
+      ) {
+        byId.set(termDev.id, termDev);
+      }
+    }
+    for (const dev of devices) {
+      if (
+        (dev.resellerId === termSyncId || dev.ownerId === termSyncId) &&
+        (dev.licenseType === 'active_yearly' || dev.licenseType === 'active_lifetime')
+      ) {
         byId.set(dev.id, dev);
       }
-      for (const termDev of loadTerminalActivatedDevices()) {
-        if (!byId.has(termDev.id)) {
-          byId.set(termDev.id, termDev);
-        }
-      }
-      return Array.from(byId.values());
     }
-
-    // Reseller logged in via MAC + Device Key Terminal: ONLY devices activated by this terminal
-    if (activeTerminal) {
-      const termSyncId = activeTerminal.syncId;
-      for (const termDev of loadTerminalActivatedDevices(termSyncId)) {
-        if (
-          termDev.licenseType === 'active_yearly' ||
-          termDev.licenseType === 'active_lifetime'
-        ) {
-          byId.set(termDev.id, termDev);
-        }
-      }
-      for (const dev of devices) {
-        if (
-          dev.resellerId === termSyncId &&
-          (dev.licenseType === 'active_yearly' || dev.licenseType === 'active_lifetime')
-        ) {
-          byId.set(dev.id, dev);
-        }
-      }
-      return Array.from(byId.values());
-    }
-
-    // Reseller logged in via Google account: ONLY devices activated by this reseller UID
-    if (authUser) {
-      return devices.filter(
-        (dev) =>
-          dev.resellerId === authUser.uid &&
-          (dev.licenseType === 'active_yearly' || dev.licenseType === 'active_lifetime')
-      );
-    }
-
-    // Unauthenticated demo reseller: ONLY devices activated by the demo reseller
-    return devices.filter(
-      (dev) =>
-        dev.resellerId === reseller.uid &&
-        (dev.licenseType === 'active_yearly' || dev.licenseType === 'active_lifetime')
-    );
-  }, [isAdmin, activeTerminal, authUser, devices, reseller.uid, terminalDevicesVersion]);
+    return Array.from(byId.values());
+  }, [activeTerminal, devices, terminalDevicesVersion]);
 
   const visibleActivations = useMemo<ActivationRecord[]>(() => {
     void terminalDevicesVersion;
-    if (isAdmin) {
-      const allTermActs = loadTerminalActivations();
-      const merged = [...allTermActs, ...activations];
-      const byId = new Map<string, ActivationRecord>();
-      for (const act of merged) {
-        byId.set(act.id, act);
-      }
-      return Array.from(byId.values()).sort((a, b) =>
-        (b.createdAt || '').localeCompare(a.createdAt || '')
-      );
+    if (!activeTerminal) return [];
+    const termSyncId = activeTerminal.syncId;
+    const localTermActs = loadTerminalActivations(termSyncId);
+    const firestoreTermActs = activations.filter((a) => a.activatedByUid === termSyncId);
+    const byId = new Map<string, ActivationRecord>();
+    for (const act of [...localTermActs, ...firestoreTermActs]) {
+      byId.set(act.id, act);
     }
-    if (activeTerminal) {
-      return loadTerminalActivations(activeTerminal.syncId);
-    }
-    if (authUser) {
-      return activations.filter((a) => a.activatedByUid === authUser.uid);
-    }
-    return activations.filter((a) => a.activatedByUid === reseller.uid);
-  }, [isAdmin, activeTerminal, authUser, activations, reseller.uid, terminalDevicesVersion]);
+    return Array.from(byId.values()).sort((a, b) =>
+      (b.createdAt || '').localeCompare(a.createdAt || '')
+    );
+  }, [activeTerminal, activations, terminalDevicesVersion]);
 
   const matchedDevice = useMemo(() => {
     const clean = targetMac.trim().toUpperCase();
@@ -285,6 +229,23 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
       ).length,
     [visibleDevices]
   );
+
+  const whatsappDigits = (portalSettings.supportWhatsapp || '+212600000000').replace(
+    /[^0-9]/g,
+    ''
+  );
+  const selectedPlanLabel =
+    selectedPlan === 'active_lifetime'
+      ? `${t(lang, 'Lifetime License', 'Licence À Vie')} (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur})`
+      : `${t(lang, '1-Year License', 'Licence 1 An')} (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur})`;
+
+  const whatsappActivationUrl = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
+    t(
+      lang,
+      `Hello Diamond+ Support, I would like to activate my device.\nPlan: ${selectedPlanLabel}${targetMac.trim() ? `\nMAC Address: ${targetMac.trim()}` : ''}${targetKey.trim() ? `\nDevice Key: ${targetKey.trim()}` : ''}`,
+      `Bonjour Support Diamond+, je souhaite activer mon appareil.\nFormule : ${selectedPlanLabel}${targetMac.trim() ? `\nAdresse MAC : ${targetMac.trim()}` : ''}${targetKey.trim() ? `\nDevice Key : ${targetKey.trim()}` : ''}`
+    )
+  )}`;
 
   const handleResellerMacLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -386,6 +347,17 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
     keyToUse?: string
   ) => {
     setStatusMessage(null);
+    if (!activeTerminal) {
+      setStatusMessage({
+        type: 'error',
+        text: t(
+          lang,
+          'Please log in with your Reseller MAC Address and Device Key first.',
+          'Veuillez d’abord vous connecter avec votre Adresse MAC et Device Key revendeur.'
+        ),
+      });
+      return;
+    }
     if (isBlocked) {
       setStatusMessage({
         type: 'error',
@@ -412,36 +384,26 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
     setBusy(true);
     try {
       const effectiveKey = keyToUse ?? (targetKey.trim() || matchedDevice?.deviceKey);
-
-      if (activeTerminal && !isAdmin) {
-        const res = await activateClientWithResellerTerminal({
-          terminal: activeTerminal,
-          targetMacAddress: macToUse,
-          targetDeviceKey: effectiveKey || '',
-          plan: planToUse,
-        });
-        setActiveTerminal(res.updatedTerminal);
-        setTerminalDevicesVersion((v) => v + 1);
-        setNote('');
-        setStatusMessage({
-          type: 'ok',
-          text: t(
-            lang,
-            `Device ${res.activatedDevice.macAddress} activated (${planToUse === 'active_lifetime' ? 'Lifetime License' : '1-Year License'}) · -${res.creditsUsed} credit(s) · Remaining balance: ${res.updatedTerminal.credits} cr.`,
-            `Appareil ${res.activatedDevice.macAddress} activé (${planToUse === 'active_lifetime' ? 'Licence À vie' : 'Licence 1 An'}) · -${res.creditsUsed} crédit(s) · Solde restant : ${res.updatedTerminal.credits} cr.`
-          ),
-        });
-        return;
-      }
-
-      const result = await onActivateMac({
-        macAddress: macToUse,
-        deviceKey: effectiveKey,
+      const res = await activateClientWithResellerTerminal({
+        terminal: activeTerminal,
+        targetMacAddress: macToUse,
+        targetDeviceKey: effectiveKey || '',
         plan: planToUse,
         note: noteToUse,
       });
-      setStatusMessage({ type: result.ok ? 'ok' : 'error', text: result.message });
-      if (result.ok) setNote('');
+      setActiveTerminal(res.updatedTerminal);
+      setTerminalDevicesVersion((v) => v + 1);
+      setTargetMac('');
+      setTargetKey('');
+      setNote('');
+      setStatusMessage({
+        type: 'ok',
+        text: t(
+          lang,
+          `Device ${res.activatedDevice.macAddress} activated (${planToUse === 'active_lifetime' ? 'Lifetime License' : '1-Year License'}) · -${res.creditsUsed} credit(s) · Remaining balance: ${res.updatedTerminal.credits} cr.`,
+          `Appareil ${res.activatedDevice.macAddress} activé (${planToUse === 'active_lifetime' ? 'Licence À vie' : 'Licence 1 An'}) · -${res.creditsUsed} crédit(s) · Solde restant : ${res.updatedTerminal.credits} cr.`
+        ),
+      });
     } catch (err) {
       setStatusMessage({
         type: 'error',
@@ -481,24 +443,6 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
     }
   };
 
-  const getActivatedByLabel = (dev: DiamondDevice): string => {
-    const rid = dev.resellerId || dev.ownerId || '';
-    if (!rid || rid === 'device_self') {
-      return t(lang, 'Self-Service / Trial', 'Client / Essai');
-    }
-    if (
-      authUser &&
-      rid === authUser.uid &&
-      authUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
-    ) {
-      return t(lang, 'Administrator', 'Administrateur');
-    }
-    if (rid.includes('_')) {
-      return `${t(lang, 'Reseller', 'Revendeur')} (${rid.split('_')[0]})`;
-    }
-    return t(lang, 'Reseller', 'Revendeur');
-  };
-
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 animate-fade-up">
       {/* Header & Mode Switcher */}
@@ -517,8 +461,8 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
           <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
             {t(
               lang,
-              'Activate a 1-Year or Lifetime license in one click on any Diamond+ MAC address, or log in to your Reseller portal with your MAC Address and Device Key to sell credits.',
-              'Activez une licence 1 An ou À vie (Lifetime) en un clic sur n’importe quelle adresse MAC Diamond+, ou connectez-vous à votre interface Revendeur avec votre Adresse MAC et Device Key pour vendre des crédits.'
+              'Choose your 1-Year or Lifetime license and contact Support via WhatsApp to activate your device, or log in to your Reseller portal with your MAC Address and Device Key.',
+              'Choisissez votre licence 1 An ou À vie (Lifetime) et contactez le support par WhatsApp pour activer votre appareil, ou connectez-vous à votre interface Revendeur avec votre Adresse MAC et Device Key.'
             )}
           </p>
         </div>
@@ -550,331 +494,6 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
         </div>
       </div>
 
-      {/* ================================================================= */}
-      {/* RESELLER MAC + DEVICE KEY LOGIN INTERFACE                         */}
-      {/* ================================================================= */}
-      <div className="rounded-2xl bg-white border-2 border-blue-200 shadow-sm p-5 sm:p-8 space-y-6 glow-card">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-              <KeyRound className="w-4 h-4" />
-              {t(
-                lang,
-                'Official Reseller Portal · MAC Address & Device Key Authentication',
-                'Espace Revendeur Officiel · Authentification par Adresse MAC & Device Key'
-              )}
-            </div>
-            <h2 className="text-lg sm:text-2xl font-extrabold text-[#0F172A] font-['Outfit']">
-              {activeTerminal
-                ? `${t(lang, 'Connected Reseller Terminal:', 'Terminal Revendeur Connecté :')} ${activeTerminal.displayName}`
-                : t(
-                    lang,
-                    'Reseller Login (MAC Address + Device Key)',
-                    'Connexion Revendeur (Adresse MAC + Device Key)'
-                  )}
-            </h2>
-            <p className="text-sm text-slate-600">
-              {activeTerminal
-                ? t(
-                    lang,
-                    'Your reseller terminal is synced in real time with Firestore. You can activate client MACs and sell/transfer credits.',
-                    'Votre terminal revendeur est synchronisé en temps réel avec Firestore. Vous pouvez activer des clients et vendre/transférer des crédits.'
-                  )
-                : t(
-                    lang,
-                    'Enter your reseller MAC Address and 6-digit Device Key assigned by the administrator to access your credits and sell licenses.',
-                    'Entrez votre Adresse MAC revendeur et votre Device Key à 6 chiffres attribuées par l’administrateur pour accéder à vos crédits et vendre des licences.'
-                  )}
-            </p>
-          </div>
-
-          {activeTerminal ? (
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <div className="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-right">
-                <div className="text-xs font-semibold text-slate-600">
-                  {t(lang, 'Reseller Terminal Balance', 'Solde Terminal Revendeur')}
-                </div>
-                <div className="text-xl font-extrabold font-mono text-[#2563EB] tabular-nums">
-                  {activeTerminal.credits} {t(lang, 'credits', 'crédits')}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleResellerMacLogout}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold rounded-xl transition-colors cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-                {t(lang, 'Logout', 'Déconnexion')}
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setResellerLoginMac(DEMO_RESELLER_MAC);
-                  setResellerLoginKey(DEMO_RESELLER_KEY);
-                }}
-                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-              >
-                {t(lang, 'Fill Demo', 'Remplir Démo')} ({DEMO_RESELLER_MAC} / {DEMO_RESELLER_KEY})
-              </button>
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('admin')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
-                >
-                  <ShieldCheck className="w-4 h-4 text-blue-400" />
-                  {t(lang, 'Admin Panel', 'Panel Admin')}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {!activeTerminal ? (
-          <form onSubmit={handleResellerMacLogin} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-            <div className="md:col-span-5 space-y-1.5">
-              <label className="text-sm font-bold text-[#0F172A]">
-                {t(lang, 'Reseller MAC Address', 'Adresse MAC Revendeur')}
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={17}
-                value={resellerLoginMac}
-                onChange={(e) => setResellerLoginMac(formatMacInput(e.target.value))}
-                placeholder="00:1A:79:55:66:77"
-                className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-base font-mono font-bold text-[#0F172A] tabular-nums"
-              />
-            </div>
-
-            <div className="md:col-span-4 space-y-1.5">
-              <label className="text-sm font-bold text-[#0F172A]">
-                {t(lang, 'Reseller Device Key (6 digits)', 'Device Key Revendeur (6 chiffres)')}
-              </label>
-              <input
-                type="text"
-                required
-                inputMode="numeric"
-                maxLength={6}
-                value={resellerLoginKey}
-                onChange={(e) =>
-                  setResellerLoginKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
-                }
-                placeholder="654321"
-                className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-base font-mono font-bold tracking-widest text-[#0F172A] tabular-nums"
-              />
-            </div>
-
-            <div className="md:col-span-3">
-              <button
-                type="submit"
-                disabled={terminalLoading}
-                className="w-full py-3.5 px-5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-              >
-                <LogIn className="w-4 h-4" />
-                {terminalLoading
-                  ? t(lang, 'Connecting...', 'Connexion...')
-                  : t(lang, 'Reseller Login', 'Connexion Revendeur')}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Connected Reseller Identity Card */}
-            <div className="lg:col-span-4 rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                {t(lang, 'Active Reseller Credentials', 'Identifiants Revendeur Actifs')}
-              </div>
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-600">{t(lang, 'Store:', 'Boutique :')}</span>
-                  <span className="font-bold text-[#0F172A]">{activeTerminal.displayName}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-600">{t(lang, 'MAC Address:', 'Adresse MAC :')}</span>
-                  <span className="font-mono font-bold text-[#0F172A] tabular-nums">
-                    {activeTerminal.macAddress}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-600">Device Key :</span>
-                  <span className="font-mono font-bold text-[#2563EB] tabular-nums">
-                    {activeTerminal.deviceKey}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-                  <span className="text-slate-600">{t(lang, 'Status:', 'Statut :')}</span>
-                  <span
-                    className={`font-bold ${
-                      activeTerminal.isBlocked ? 'text-red-600' : 'text-emerald-600'
-                    }`}
-                  >
-                    {activeTerminal.isBlocked
-                      ? t(lang, 'Blocked', 'Bloqué')
-                      : t(lang, 'Active & Authorized', 'Actif & Autorisé')}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Reseller Credit Selling / Transfer Box */}
-            <form
-              onSubmit={handleSellCreditsToReseller}
-              className="lg:col-span-8 rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-4"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ArrowRightLeft className="w-4 h-4 text-[#2563EB]" />
-                  <h3 className="text-base font-extrabold text-[#0F172A] font-['Outfit']">
-                    {t(
-                      lang,
-                      'Sell / Transfer Credits to a Sub-Reseller (by MAC + Device Key)',
-                      'Vendre / Transférer des Crédits à un Sous-Revendeur (par MAC + Device Key)'
-                    )}
-                  </h3>
-                </div>
-                <span className="text-xs font-semibold text-slate-500">
-                  {t(
-                    lang,
-                    `Deducted immediately from your ${activeTerminal.credits} credits`,
-                    `Débité instantanément de vos ${activeTerminal.credits} crédits`
-                  )}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                <div className="sm:col-span-4 space-y-1">
-                  <label className="text-xs font-bold text-slate-700">
-                    {t(lang, 'Recipient Reseller MAC', 'MAC du Revendeur Bénéficiaire')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={17}
-                    value={recipientMac}
-                    onChange={(e) => setRecipientMac(formatMacInput(e.target.value))}
-                    placeholder="00:1A:79:XX:XX:XX"
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
-                  />
-                </div>
-
-                <div className="sm:col-span-3 space-y-1">
-                  <label className="text-xs font-bold text-slate-700">
-                    {t(lang, 'Device Key (6 digits)', 'Device Key (6 chiffres)')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={recipientKey}
-                    onChange={(e) =>
-                      setRecipientKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
-                    }
-                    placeholder="123456"
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
-                  />
-                </div>
-
-                <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-bold text-slate-700">
-                    {t(lang, 'Credits', 'Crédits')}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={Math.max(1, activeTerminal.credits)}
-                    required
-                    value={creditsToSell}
-                    onChange={(e) => setCreditsToSell(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
-                  />
-                </div>
-
-                <div className="sm:col-span-3">
-                  <button
-                    type="submit"
-                    disabled={sellingCredits || activeTerminal.isBlocked || activeTerminal.credits < 1}
-                    className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {sellingCredits
-                      ? t(lang, 'Sending...', 'Envoi...')
-                      : t(lang, 'Sell Credits', 'Vendre les crédits')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  maxLength={BLUEPRINT_LIMITS.DISPLAY_NAME_MAX}
-                  value={recipientName}
-                  onChange={(e) => setRecipientName(e.target.value)}
-                  placeholder={t(
-                    lang,
-                    'Recipient store name (optional)',
-                    'Nom de la boutique bénéficiaire (optionnel)'
-                  )}
-                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-200 focus:border-[#2563EB] focus:outline-none text-xs text-[#0F172A]"
-                />
-                <input
-                  type="text"
-                  maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
-                  value={transferNote}
-                  onChange={(e) => setTransferNote(e.target.value)}
-                  placeholder={t(
-                    lang,
-                    'Sale note (e.g. 10-credit pack paid cash)',
-                    'Note de vente (ex: Pack 10 crédits payé Cash)'
-                  )}
-                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-200 focus:border-[#2563EB] focus:outline-none text-xs text-[#0F172A]"
-                />
-              </div>
-            </form>
-          </div>
-        )}
-      </div>
-
-      {/* Blocked Reseller Lockout Banner */}
-      {isBlocked && (
-        <div
-          role="alert"
-          className="rounded-2xl bg-red-50 border-2 border-red-300 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
-        >
-          <div className="flex items-start gap-3.5">
-            <Ban className="w-6 h-6 text-red-600 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <h2 className="text-base font-extrabold text-red-900">
-                {t(
-                  lang,
-                  'Reseller account temporarily blocked',
-                  'Compte revendeur temporairement bloqué'
-                )}
-              </h2>
-              <p className="text-sm text-red-800 leading-relaxed max-w-2xl">
-                {t(
-                  lang,
-                  'New MAC activations and credit sales are suspended for this account.',
-                  'Les nouvelles activations MAC et ventes de crédits sont suspendues pour ce compte.'
-                )}
-                {blockedReasonText ? ` (${blockedReasonText})` : ''}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('contact')}
-            className="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {t(lang, 'Contact Administrator', 'Contacter l’Administrateur')}
-          </button>
-        </div>
-      )}
-
       {statusMessage && (
         <div
           className={`rounded-xl px-5 py-4 text-sm font-medium border flex items-center gap-2.5 ${
@@ -890,7 +509,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
       {viewMode === 'activate' ? (
         /* ================================================================= */
-        /* END-USER SELF ACTIVATION VIEW                                     */
+        /* END-USER CLIENT ACTIVATION VIEW (PLANS + CONTACT SUPPORT WHATSAPP)*/
         /* ================================================================= */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7 space-y-6">
@@ -920,11 +539,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     </span>
                   </div>
                   <div className="text-xs font-medium text-slate-500 mt-1">
-                    {t(
-                      lang,
-                      'Valid for 365 days · 1 Reseller Credit',
-                      'Validité 365 jours · 1 Crédit revendeur'
-                    )}
+                    {t(lang, 'Valid for 365 days', 'Validité 365 jours')}
                   </div>
                 </div>
                 <ul className="space-y-2 text-sm text-slate-700 pt-3 border-t border-slate-200">
@@ -948,8 +563,8 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     ·{' '}
                     {t(
                       lang,
-                      'Permanent MAC Address & Device Key',
-                      'Adresse MAC & Device Key conservées à vie'
+                      'Permanent Wi-Fi MAC Address & Device Key',
+                      'Adresse MAC Wi-Fi & Device Key conservées à vie'
                     )}
                   </li>
                 </ul>
@@ -980,11 +595,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     </span>
                   </div>
                   <div className="text-xs font-medium text-slate-500 mt-1">
-                    {t(
-                      lang,
-                      'One-time payment · 2 Reseller Credits',
-                      'Paiement unique · 2 Crédits revendeur'
-                    )}
+                    {t(lang, 'One-time payment · Permanent access', 'Paiement unique · Accès permanent')}
                   </div>
                 </div>
                 <ul className="space-y-2 text-sm text-slate-700 pt-3 border-t border-slate-200">
@@ -1008,8 +619,8 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     ·{' '}
                     {t(
                       lang,
-                      `Priority updates (${portalSettings.appVersion})`,
-                      `Priorité sur les nouvelles versions ${portalSettings.appVersion}`
+                      `Priority updates (v${portalSettings.appVersion})`,
+                      `Priorité sur les nouvelles versions (v${portalSettings.appVersion})`
                     )}
                   </li>
                 </ul>
@@ -1017,153 +628,439 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
             </div>
           </div>
 
+          {/* Right Panel: Contact Support via WhatsApp to Activate */}
           <div className="lg:col-span-5 rounded-2xl bg-white border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
-            <div className="space-y-1">
-              <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#2563EB]">
-                {t(lang, 'Direct Cloud Activation Terminal', 'Terminal d’Activation Cloud Directe')}
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider text-[#16A34A]">
+                <MessageCircle className="w-4 h-4" />
+                {t(lang, 'Official Activation Support', 'Support d’Activation Officiel')}
               </div>
               <h2 className="text-xl font-extrabold text-[#0F172A] font-['Outfit']">
                 {t(
                   lang,
-                  'Activate my device by MAC & Device Key',
-                  'Activer mon appareil par MAC & Device Key'
+                  'Contact Support via WhatsApp to Activate Your Device',
+                  'Contacter le support par WhatsApp pour activer votre appareil'
                 )}
               </h2>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-[#0F172A]">
-                {t(lang, 'Device MAC Address', 'Adresse MAC de l’appareil')}
-              </label>
-              <input
-                type="text"
-                value={targetMac}
-                onChange={(e) => setTargetMac(formatMacInput(e.target.value))}
-                placeholder="00:1A:79:XX:XX:XX"
-                maxLength={17}
-                className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-[#0F172A] font-mono font-bold tabular-nums"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-[#0F172A]">
+              <p className="text-sm text-slate-600 leading-relaxed">
                 {t(
                   lang,
-                  'Device Key (6 digits shown on Android TV app)',
-                  'Device Key (6 chiffres affichés sur l’app Android TV)'
+                  'Enter your MAC Address and 6-digit Device Key displayed on your TV screen, then click below to contact our support team on WhatsApp for instant activation.',
+                  'Saisissez votre Adresse MAC et votre Device Key à 6 chiffres affichées sur l’écran de votre TV, puis cliquez ci-dessous pour contacter notre support sur WhatsApp pour une activation immédiate.'
                 )}
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder={matchedDevice?.deviceKey || 'Ex: 123456'}
-                value={targetKey}
-                onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-base font-mono font-bold tracking-widest text-[#0F172A] tabular-nums"
-              />
+              </p>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-[#0F172A]">
-                {t(lang, 'Client reference / Note (optional)', 'Référence client / Note (optionnelle)')}
-              </label>
-              <input
-                type="text"
-                maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
-                placeholder={t(lang, 'Ex: Living Room Mi Box TV', 'Ex: Mi Box TV Salon')}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
-              />
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="text-sm font-bold text-[#0F172A]">
+                  {t(lang, 'Your Device MAC Address (optional)', 'Votre Adresse MAC (optionnelle)')}
+                </label>
+                <input
+                  type="text"
+                  value={targetMac}
+                  onChange={(e) => setTargetMac(formatMacInput(e.target.value))}
+                  placeholder="00:1A:79:XX:XX:XX"
+                  maxLength={17}
+                  className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#16A34A] focus:bg-white focus:outline-none text-[#0F172A] font-mono font-bold tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-bold text-[#0F172A]">
+                  {t(lang, 'Device Key (6 digits, optional)', 'Device Key (6 chiffres, optionnelle)')}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={targetKey}
+                  onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                  className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#16A34A] focus:bg-white focus:outline-none text-base font-mono font-bold tracking-widest text-[#0F172A] tabular-nums"
+                />
+              </div>
             </div>
 
-            <button
-              type="button"
-              disabled={busy || isBlocked}
-              onClick={() => handleActivateSubmit(targetMac, selectedPlan, note)}
-              className={`w-full py-3.5 px-5 disabled:opacity-50 text-sm font-bold rounded-xl transition-colors cursor-pointer shadow-xs ${
-                selectedPlan === 'active_lifetime'
-                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
-                  : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
-              }`}
+            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-4 flex items-center justify-between text-sm">
+              <span className="font-semibold text-slate-600">
+                {t(lang, 'Selected formula:', 'Formule sélectionnée :')}
+              </span>
+              <span className="font-extrabold text-[#0F172A] font-mono">
+                {selectedPlanLabel}
+              </span>
+            </div>
+
+            <a
+              href={whatsappActivationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-4 px-5 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm sm:text-base font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-2.5 shadow-xs"
             >
-              {busy
-                ? t(lang, 'Cloud Activation in progress...', 'Activation Cloud en cours...')
-                : isBlocked
-                  ? t(lang, 'Reseller account blocked', 'Compte revendeur bloqué')
-                  : selectedPlan === 'active_lifetime'
-                    ? isAdmin
-                      ? t(lang, 'Activate Lifetime License (Admin ∞)', 'Activer la licence À vie (Admin ∞)')
-                      : activeTerminal || authUser
-                        ? t(lang, 'Activate Lifetime License (2 credits)', 'Activer la licence À vie (2 crédits)')
-                        : `${t(lang, 'Pay & Activate Lifetime', 'Payer & Activer À vie')} (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur})`
-                    : isAdmin
-                      ? t(lang, 'Activate 1-Year License (Admin ∞)', 'Activer la licence 1 An (Admin ∞)')
-                      : activeTerminal || authUser
-                        ? t(lang, 'Activate 1-Year License (1 credit)', 'Activer la licence 1 An (1 crédit)')
-                        : `${t(lang, 'Pay & Activate 1-Year', 'Payer & Activer 1 An')} (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur})`}
-            </button>
+              <MessageCircle className="w-5 h-5" />
+              <span>
+                {t(
+                  lang,
+                  'Contact Support via WhatsApp',
+                  'Contacter le support par WhatsApp'
+                )}
+              </span>
+              <ExternalLink className="w-4 h-4 opacity-85" />
+            </a>
+
+            <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+              <span>WhatsApp : {portalSettings.supportWhatsapp}</span>
+              <button
+                type="button"
+                onClick={() => onNavigate('contact')}
+                className="font-bold text-[#2563EB] hover:underline cursor-pointer"
+              >
+                {t(lang, 'More contact options', 'Autres options de contact')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : !activeTerminal ? (
+        /* ================================================================= */
+        /* RESELLER LOGIN (MAC + DEVICE KEY) — UNAUTHENTICATED VIEW          */
+        /* Shows ONLY the clean MAC Address + Device Key login interface.    */
+        /* ================================================================= */
+        <div className="max-w-xl mx-auto">
+          <div className="rounded-2xl bg-white border-2 border-blue-200 shadow-sm p-6 sm:p-8 space-y-6 glow-card">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                <KeyRound className="w-4 h-4" />
+                {t(
+                  lang,
+                  'Reseller Authentication (MAC + Device Key)',
+                  'Authentification Revendeur (MAC + Device Key)'
+                )}
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] font-['Outfit']">
+                {t(
+                  lang,
+                  'Reseller Login (MAC Address + Device Key)',
+                  'Connexion Revendeur (Adresse MAC + Device Key)'
+                )}
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {t(
+                  lang,
+                  'Log in with your reseller MAC Address and 6-digit Device Key to view your reseller information, your credit balance, and the clients you have already activated.',
+                  'Connectez-vous avec votre Adresse MAC revendeur et votre Device Key à 6 chiffres pour accéder à vos informations revendeur, votre solde de crédits et les clients que vous avez déjà activés.'
+                )}
+              </p>
+            </div>
+
+            <form onSubmit={handleResellerMacLogin} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-bold text-[#0F172A]">
+                  {t(lang, 'Reseller MAC Address', 'Adresse MAC Revendeur')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={17}
+                  value={resellerLoginMac}
+                  onChange={(e) => setResellerLoginMac(formatMacInput(e.target.value))}
+                  placeholder="00:1A:79:XX:XX:XX"
+                  className="w-full px-4 py-3.5 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-base font-mono font-bold text-[#0F172A] tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-sm font-bold text-[#0F172A]">
+                  {t(lang, 'Reseller Device Key (6 digits)', 'Device Key Revendeur (6 chiffres)')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={resellerLoginKey}
+                  onChange={(e) =>
+                    setResellerLoginKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
+                  }
+                  placeholder="123456"
+                  className="w-full px-4 py-3.5 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-base font-mono font-bold tracking-widest text-[#0F172A] tabular-nums"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={terminalLoading}
+                className="w-full py-3.5 px-5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm sm:text-base font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              >
+                <LogIn className="w-4 h-4" />
+                {terminalLoading
+                  ? t(lang, 'Connecting...', 'Connexion...')
+                  : t(lang, 'Reseller Login', 'Connexion Revendeur')}
+              </button>
+            </form>
           </div>
         </div>
       ) : (
         /* ================================================================= */
-        /* RESELLER & ADMIN PANEL                                            */
+        /* AUTHENTICATED RESELLER DASHBOARD (ONLY OWN INFO & OWN CLIENTS)    */
         /* ================================================================= */
         <div className="space-y-8">
-          {/* KPI Strip */}
+          {/* Connected Reseller Header & Credit Transfer Box */}
+          <div className="rounded-2xl bg-white border-2 border-blue-200 shadow-sm p-5 sm:p-8 space-y-6 glow-card">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                  <KeyRound className="w-4 h-4" />
+                  {t(lang, 'Connected Reseller Account', 'Compte Revendeur Connecté')}
+                </div>
+                <h2 className="text-lg sm:text-2xl font-extrabold text-[#0F172A] font-['Outfit']">
+                  {activeTerminal.displayName}
+                </h2>
+                <p className="text-sm text-slate-600">
+                  {t(
+                    lang,
+                    'Showing only your reseller account information and the client MAC addresses you have activated.',
+                    'Affichage exclusif de vos informations revendeur et des adresses MAC clients que vous avez activées.'
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <div className="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-right">
+                  <div className="text-xs font-semibold text-slate-600">
+                    {t(lang, 'Your Credit Balance', 'Votre Solde de Crédits')}
+                  </div>
+                  <div className="text-xl font-extrabold font-mono text-[#2563EB] tabular-nums">
+                    {activeTerminal.credits} {t(lang, 'credits', 'crédits')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResellerMacLogout}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold rounded-xl transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  {t(lang, 'Logout', 'Déconnexion')}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Connected Reseller Identity Card */}
+              <div className="lg:col-span-4 rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-3">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {t(lang, 'Your Reseller Information', 'Vos Informations Revendeur')}
+                </div>
+                <div className="space-y-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600">{t(lang, 'Store:', 'Boutique :')}</span>
+                    <span className="font-bold text-[#0F172A]">{activeTerminal.displayName}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600">{t(lang, 'MAC Address:', 'Adresse MAC :')}</span>
+                    <span className="font-mono font-bold text-[#0F172A] tabular-nums">
+                      {activeTerminal.macAddress}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600">Device Key :</span>
+                    <span className="font-mono font-bold text-[#2563EB] tabular-nums">
+                      {activeTerminal.deviceKey}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+                    <span className="text-slate-600">{t(lang, 'Status:', 'Statut :')}</span>
+                    <span
+                      className={`font-bold ${
+                        activeTerminal.isBlocked ? 'text-red-600' : 'text-emerald-600'
+                      }`}
+                    >
+                      {activeTerminal.isBlocked
+                        ? t(lang, 'Blocked', 'Bloqué')
+                        : t(lang, 'Active & Authorized', 'Actif & Autorisé')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Reseller Credit Selling / Transfer Box */}
+              <form
+                onSubmit={handleSellCreditsToReseller}
+                className="lg:col-span-8 rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-4"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ArrowRightLeft className="w-4 h-4 text-[#2563EB]" />
+                    <h3 className="text-base font-extrabold text-[#0F172A] font-['Outfit']">
+                      {t(
+                        lang,
+                        'Sell / Transfer Credits to a Sub-Reseller (by MAC + Device Key)',
+                        'Vendre / Transférer des Crédits à un Sous-Revendeur (par MAC + Device Key)'
+                      )}
+                    </h3>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {t(
+                      lang,
+                      `Deducted immediately from your ${activeTerminal.credits} credits`,
+                      `Débité instantanément de vos ${activeTerminal.credits} crédits`
+                    )}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                  <div className="sm:col-span-4 space-y-1">
+                    <label className="text-xs font-bold text-slate-700">
+                      {t(lang, 'Recipient Reseller MAC', 'MAC du Revendeur Bénéficiaire')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={17}
+                      value={recipientMac}
+                      onChange={(e) => setRecipientMac(formatMacInput(e.target.value))}
+                      placeholder="00:1A:79:XX:XX:XX"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3 space-y-1">
+                    <label className="text-xs font-bold text-slate-700">
+                      {t(lang, 'Device Key (6 digits)', 'Device Key (6 chiffres)')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={recipientKey}
+                      onChange={(e) =>
+                        setRecipientKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
+                      }
+                      placeholder="123456"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 space-y-1">
+                    <label className="text-xs font-bold text-slate-700">
+                      {t(lang, 'Credits', 'Crédits')}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={Math.max(1, activeTerminal.credits)}
+                      required
+                      value={creditsToSell}
+                      onChange={(e) => setCreditsToSell(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3">
+                    <button
+                      type="submit"
+                      disabled={sellingCredits || activeTerminal.isBlocked || activeTerminal.credits < 1}
+                      className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      {sellingCredits
+                        ? t(lang, 'Sending...', 'Envoi...')
+                        : t(lang, 'Sell Credits', 'Vendre les crédits')}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    maxLength={BLUEPRINT_LIMITS.DISPLAY_NAME_MAX}
+                    value={recipientName}
+                    onChange={(e) => setRecipientName(e.target.value)}
+                    placeholder={t(
+                      lang,
+                      'Recipient store name (optional)',
+                      'Nom de la boutique bénéficiaire (optionnel)'
+                    )}
+                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-200 focus:border-[#2563EB] focus:outline-none text-xs text-[#0F172A]"
+                  />
+                  <input
+                    type="text"
+                    maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
+                    value={transferNote}
+                    onChange={(e) => setTransferNote(e.target.value)}
+                    placeholder={t(
+                      lang,
+                      'Sale note (e.g. 10-credit pack paid cash)',
+                      'Note de vente (ex: Pack 10 crédits payé Cash)'
+                    )}
+                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-200 focus:border-[#2563EB] focus:outline-none text-xs text-[#0F172A]"
+                  />
+                </div>
+              </form>
+            </div>
+          </div>
+
+          {/* Blocked Reseller Lockout Banner */}
+          {isBlocked && (
+            <div
+              role="alert"
+              className="rounded-2xl bg-red-50 border-2 border-red-300 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
+            >
+              <div className="flex items-start gap-3.5">
+                <Ban className="w-6 h-6 text-red-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h2 className="text-base font-extrabold text-red-900">
+                    {t(
+                      lang,
+                      'Reseller account temporarily blocked',
+                      'Compte revendeur temporairement bloqué'
+                    )}
+                  </h2>
+                  <p className="text-sm text-red-800 leading-relaxed max-w-2xl">
+                    {t(
+                      lang,
+                      'New MAC activations and credit sales are suspended for this account.',
+                      'Les nouvelles activations MAC et ventes de crédits sont suspendues pour ce compte.'
+                    )}
+                    {blockedReasonText ? ` (${blockedReasonText})` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('contact')}
+                className="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {t(lang, 'Contact Administrator', 'Contacter l’Administrateur')}
+              </button>
+            </div>
+          )}
+
+          {/* Reseller KPI Strip (Only this reseller's metrics) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
               <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
                 <span>{t(lang, 'Credit Balance', 'Solde de crédits')}</span>
-                {isAdmin ? (
-                  <InfinityIcon className="w-4 h-4 text-[#2563EB]" />
-                ) : (
-                  <Coins className="w-4 h-4 text-[#2563EB]" />
-                )}
+                <Coins className="w-4 h-4 text-[#2563EB]" />
               </div>
               <div className="flex items-end justify-between gap-2">
-                {isAdmin ? (
-                  <div className="text-2xl font-extrabold text-[#2563EB] font-mono tabular-nums flex items-center gap-1.5">
-                    <span>∞</span>
-                    <span className="text-sm font-sans font-bold text-[#0F172A]">
-                      {t(lang, 'Unlimited', 'Illimité')}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
-                    {effectiveCredits}
-                  </div>
-                )}
-                {!authUser && !activeTerminal ? (
-                  <button
-                    type="button"
-                    onClick={() => onRechargeAdminCredits(10)}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] hover:text-blue-800 cursor-pointer"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    +10 demo
-                  </button>
-                ) : !isAdmin ? (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('contact')}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] hover:text-blue-800 cursor-pointer"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    {t(lang, 'Buy credits', 'Acheter crédits')}
-                  </button>
-                ) : null}
+                <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+                  {activeTerminal.credits}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('contact')}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] hover:text-blue-800 cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  {t(lang, 'Buy credits', 'Acheter crédits')}
+                </button>
               </div>
             </div>
 
             <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
               <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-                <span>
-                  {isAdmin
-                    ? t(lang, 'All Activated / Registered MACs', 'Toutes les MAC (Admin + Revendeurs)')
-                    : t(lang, 'MACs Activated by You', 'MAC activées par ce revendeur')}
-                </span>
+                <span>{t(lang, 'Clients Activated by You', 'Clients activés par vous')}</span>
                 <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
               </div>
               <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
@@ -1173,7 +1070,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
               <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-                <span>{t(lang, 'Active Licenses', 'Licences actives')}</span>
+                <span>{t(lang, 'Active Client Licenses', 'Licences clients actives')}</span>
                 <Crown className="w-4 h-4 text-emerald-600" />
               </div>
               <div className="text-3xl font-extrabold text-emerald-600 font-mono tabular-nums">
@@ -1183,7 +1080,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
               <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-                <span>{t(lang, 'Total Activations', 'Activations totales')}</span>
+                <span>{t(lang, 'Your Total Activations', 'Vos activations totales')}</span>
                 <History className="w-4 h-4 text-[#2563EB]" />
               </div>
               <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
@@ -1192,14 +1089,14 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
             </div>
           </div>
 
-          {/* 1-Click Quick Activation Console */}
+          {/* 1-Click Quick Activation Console for Logged-in Reseller */}
           <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 sm:p-7 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h2 className="text-xl font-extrabold text-[#0F172A] font-['Outfit']">
                 {t(
                   lang,
-                  '1-Click Client Quick Activation by MAC Address',
-                  'Activation rapide Client par Adresse MAC (1 clic)'
+                  'Activate a Client MAC Address',
+                  'Activer une Adresse MAC Client'
                 )}
               </h2>
               <span className="text-xs font-bold text-slate-500">
@@ -1236,7 +1133,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   maxLength={6}
                   value={targetKey}
                   onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                  placeholder={matchedDevice?.deviceKey || '688586'}
+                  placeholder={matchedDevice?.deviceKey || '123456'}
                   className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
                 />
               </div>
@@ -1250,7 +1147,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder={t(lang, 'Ex: Client Martin — Mi Box TV', 'Ex: Client Martin — Mi Box TV')}
+                  placeholder={t(lang, 'Ex: Client Salon TV', 'Ex: Client Salon TV')}
                   className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
                 />
               </div>
@@ -1262,9 +1159,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   onClick={() => handleActivateSubmit(targetMac, 'active_yearly', note)}
                   className="flex-1 py-2.5 px-3 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  {isAdmin
-                    ? t(lang, 'Activate 1 Year (∞)', 'Activer 1 An (∞)')
-                    : t(lang, 'Activate 1 Year (1 cr.)', 'Activer 1 An (1 cr.)')}
+                  {t(lang, 'Activate 1 Year (1 cr.)', 'Activer 1 An (1 cr.)')}
                 </button>
                 <button
                   type="button"
@@ -1272,33 +1167,30 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   onClick={() => handleActivateSubmit(targetMac, 'active_lifetime', note)}
                   className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  {isAdmin
-                    ? t(lang, 'Lifetime (∞)', 'À vie (∞)')
-                    : t(lang, 'Lifetime (2 cr.)', 'À vie (2 cr.)')}
+                  {t(lang, 'Lifetime (2 cr.)', 'À vie (2 cr.)')}
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Devices & Users Management Table (with Delete option & Reseller-scoped MAC filtering) */}
+          {/* Clients Activated by This Reseller */}
           <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
             <div className="p-5 sm:p-6 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
-                  {t(lang, 'Devices & Users', 'Appareils & Utilisateurs')} ({filteredDevices.length})
+                  {t(
+                    lang,
+                    'Your Activated Clients',
+                    'Vos Clients Activés'
+                  )}{' '}
+                  ({filteredDevices.length})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {isAdmin
-                    ? t(
-                        lang,
-                        'Administrator view: showing MAC addresses activated by Admin and by Resellers.',
-                        'Vue Administrateur : affiche les adresses MAC activées par l’administrateur et par les revendeurs.'
-                      )
-                    : t(
-                        lang,
-                        'Reseller view: showing only the MAC addresses activated by your reseller account.',
-                        'Vue Revendeur : affiche uniquement les adresses MAC activées par votre compte revendeur.'
-                      )}
+                  {t(
+                    lang,
+                    'Showing only the client MAC addresses that you have activated from your reseller account.',
+                    'Affiche uniquement les adresses MAC clients que vous avez activées depuis votre compte revendeur.'
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -1316,9 +1208,6 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   {(
                     [
                       ['all', t(lang, 'All', 'Tous')],
-                      ...(isAdmin
-                        ? ([['trial_7_days', `${t(lang, 'Trial', 'Essai')} ${portalSettings.trialDays}d`]] as const)
-                        : []),
                       ['active_yearly', t(lang, '1 Year', '1 An')],
                       ['active_lifetime', t(lang, 'Lifetime', 'À vie')],
                     ] as const
@@ -1348,9 +1237,6 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     <th className="py-3.5 px-4">Device Key</th>
                     <th className="py-3.5 px-4">{t(lang, 'Platform', 'Plateforme')}</th>
                     <th className="py-3.5 px-4">{t(lang, 'License', 'Licence')}</th>
-                    {isAdmin && (
-                      <th className="py-3.5 px-4">{t(lang, 'Activated By', 'Activé par')}</th>
-                    )}
                     <th className="py-3.5 px-4">{t(lang, 'Expiration', 'Expiration')}</th>
                     <th className="py-3.5 px-6 text-right">
                       {t(lang, 'Quick Actions', 'Actions rapides')}
@@ -1361,20 +1247,14 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   {filteredDevices.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={isAdmin ? 7 : 6}
+                        colSpan={6}
                         className="py-8 px-6 text-center text-sm text-slate-500"
                       >
-                        {isAdmin
-                          ? t(
-                              lang,
-                              'No devices match your search.',
-                              'Aucun appareil ne correspond à votre recherche.'
-                            )
-                          : t(
-                              lang,
-                              'No MAC addresses activated by this reseller yet. Use the activation form above to activate a client MAC.',
-                              'Aucune adresse MAC activée par ce revendeur pour le moment. Utilisez le formulaire ci-dessus pour activer une MAC client.'
-                            )}
+                        {t(
+                          lang,
+                          'You have not activated any client MAC addresses yet. Use the form above to activate a client MAC.',
+                          'Vous n’avez encore activé aucune adresse MAC client. Utilisez le formulaire ci-dessus pour activer un client.'
+                        )}
                       </td>
                     </tr>
                   ) : (
@@ -1390,24 +1270,10 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                           {getPlatformLabel(dev.platform)}
                         </td>
                         <td className="py-3.5 px-4 text-xs font-bold">
-                          <span
-                            className={
-                              dev.licenseType === 'active_lifetime' ||
-                              dev.licenseType === 'active_yearly'
-                                ? 'text-emerald-700'
-                                : dev.licenseType === 'trial_7_days'
-                                  ? 'text-amber-700'
-                                  : 'text-red-600'
-                            }
-                          >
+                          <span className="text-emerald-700">
                             {getLicenseLabel(dev.licenseType)}
                           </span>
                         </td>
-                        {isAdmin && (
-                          <td className="py-3.5 px-4 text-xs font-semibold text-slate-700">
-                            {getActivatedByLabel(dev)}
-                          </td>
-                        )}
                         <td className="py-3.5 px-4 text-xs font-mono text-slate-600 tabular-nums">
                           {dev.expiresAt === 'LIFETIME'
                             ? t(lang, 'Unlimited', 'Illimitée')
@@ -1485,11 +1351,11 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
             </div>
           </div>
 
-          {/* Activation History Table */}
+          {/* Activation History Table (Only this reseller's activations) */}
           <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
             <div className="p-6 border-b border-slate-200">
               <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
-                {t(lang, 'Activation History', 'Historique des activations')}
+                {t(lang, 'Your Activation History', 'Votre Historique d’Activations')}
               </h2>
             </div>
             <div className="overflow-x-auto">
@@ -1501,17 +1367,16 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     <th className="py-3 px-4">{t(lang, 'Plan', 'Formule')}</th>
                     <th className="py-3 px-4">{t(lang, 'Credits', 'Crédits')}</th>
                     <th className="py-3 px-4">Note</th>
-                    <th className="py-3 px-6 text-right">{t(lang, 'Operator', 'Opérateur')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-xs">
                   {visibleActivations.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 px-6 text-center text-slate-500">
+                      <td colSpan={5} className="py-8 px-6 text-center text-slate-500">
                         {t(
                           lang,
-                          'No activations recorded yet.',
-                          'Aucune activation enregistrée pour le moment.'
+                          'No activations recorded for your reseller account yet.',
+                          'Aucune activation enregistrée pour votre compte revendeur.'
                         )}
                       </td>
                     </tr>
@@ -1532,16 +1397,9 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                             : t(lang, '1 Year', '1 An')}
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums">
-                          {act.creditsUsed === 0 ? (
-                            <span className="text-emerald-700 font-bold">Admin (∞)</span>
-                          ) : (
-                            <span className="text-[#0F172A] font-bold">-{act.creditsUsed} cr.</span>
-                          )}
+                          <span className="text-[#0F172A] font-bold">-{act.creditsUsed} cr.</span>
                         </td>
                         <td className="py-3 px-4 text-slate-700">{act.note || '—'}</td>
-                        <td className="py-3 px-6 text-right font-mono text-slate-600">
-                          {act.activatedByEmail}
-                        </td>
                       </tr>
                     ))
                   )}

@@ -21,7 +21,7 @@
 
     <application
         android:name=".DiamondPlusApp"
-        android:allowBackup="false"
+        android:allowBackup="true"
         android:banner="@drawable/tv_banner_diamondplus"
         android:icon="@drawable/ic_diamond_logo"
         android:label="Diamond+"

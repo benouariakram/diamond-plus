@@ -49,11 +49,22 @@ import {
 } from '../types/diamond';
 
 const STORAGE_KEYS = {
-  DEVICES: 'diamondplus_demo_devices_v1',
-  PLAYLISTS: 'diamondplus_demo_playlists_v1',
-  ACTIVATIONS: 'diamondplus_demo_activations_v1',
-  RESELLER: 'diamondplus_demo_reseller_v1',
+  DEVICES: 'diamondplus_local_devices_v2',
+  PLAYLISTS: 'diamondplus_local_playlists_v2',
+  ACTIVATIONS: 'diamondplus_local_activations_v2',
+  RESELLER: 'diamondplus_local_reseller_v2',
 };
+
+const LEGACY_DEMO_MACS = new Set([
+  'AA:BB:CC:11:22:33',
+  '00:1A:79:4B:82:F0',
+  '00:1A:79:9C:14:A2',
+]);
+
+export function isLegacyDemoMac(macAddress: string | undefined | null): boolean {
+  if (!macAddress) return false;
+  return LEGACY_DEMO_MACS.has(macAddress.trim().toUpperCase());
+}
 
 function addDaysIso(days: number): string {
   const d = new Date();
@@ -194,113 +205,22 @@ function mapContactMessageDoc(id: string, data: DocumentData): ContactMessage {
 }
 
 // ============================================================================
-// Demo Local Store (Unauthenticated preview fallback)
+// Local Store (No Demo MAC Addresses)
 // ============================================================================
 export function createInitialDemoState() {
-  const demoId = macToDocId(DEMO_MAC);
-  const secondId = macToDocId('00:1A:79:4B:82:F0');
-  const thirdId = macToDocId('00:1A:79:9C:14:A2');
-
-  const devices: DiamondDevice[] = [
-    {
-      id: demoId,
-      macAddress: DEMO_MAC,
-      deviceKey: DEMO_DEVICE_KEY,
-      ownerId: 'demo_user',
-      licenseType: 'trial_7_days',
-      expiresAt: addDaysIso(14),
-      parentalPin: '0000',
-      theme: 'sapphire_dark',
-      streamFormat: 'm3u8',
-      playerEngine: 'exoplayer_hw',
-      language: 'fr',
-      cacheClearedAt: '',
-      platform: 'android_tv',
-      createdAt: addDaysIso(-1),
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: secondId,
-      macAddress: '00:1A:79:4B:82:F0',
-      deviceKey: '492817',
-      ownerId: 'demo_user',
-      resellerId: 'demo_user',
-      licenseType: 'active_lifetime',
-      expiresAt: 'LIFETIME',
-      parentalPin: '2468',
-      theme: 'obsidian_pro',
-      streamFormat: 'ts',
-      playerEngine: 'exoplayer_hw',
-      language: 'fr',
-      cacheClearedAt: addDaysIso(-2),
-      platform: 'nvidia_shield',
-      createdAt: addDaysIso(-34),
-      updatedAt: addDaysIso(-2),
-    },
-    {
-      id: thirdId,
-      macAddress: '00:1A:79:9C:14:A2',
-      deviceKey: '738291',
-      ownerId: 'demo_user',
-      resellerId: 'demo_user',
-      licenseType: 'active_yearly',
-      expiresAt: addDaysIso(312),
-      parentalPin: '0000',
-      theme: 'midnight_cinema',
-      streamFormat: 'm3u8',
-      playerEngine: 'exoplayer_hw',
-      language: 'en',
-      cacheClearedAt: '',
-      platform: 'fire_tv',
-      createdAt: addDaysIso(-53),
-      updatedAt: addDaysIso(-10),
-    },
-  ];
-
-  const playlists: Record<string, DiamondPlaylist[]> = {
-    [demoId]: [
-      {
-        id: 'pl_demo_m3u_1',
-        deviceId: demoId,
-        ownerId: 'demo_user',
-        name: 'Salon 4K — Liste Principale',
-        type: 'm3u',
-        m3uUrl: 'https://portal.example-media.net/lists/salon_uhd.m3u8',
-        epgUrl: 'https://epg.example-media.net/xmltv/fr_guide.xml.gz',
-        serverUrl: '',
-        username: '',
-        password: '',
-        isPinProtected: false,
-        isDefault: true,
-        createdAt: addDaysIso(-1),
-        updatedAt: new Date().toISOString(),
-      },
-    ],
-  };
-
-  const activations: ActivationRecord[] = [
-    {
-      id: 'act_demo_1',
-      deviceId: secondId,
-      macAddress: '00:1A:79:4B:82:F0',
-      plan: 'active_lifetime',
-      creditsUsed: 2,
-      activatedByUid: 'demo_user',
-      activatedByEmail: 'revendeur@diamondplus.demo',
-      note: 'Nvidia Shield Salon',
-      createdAt: addDaysIso(-34),
-    },
-  ];
+  const devices: DiamondDevice[] = [];
+  const playlists: Record<string, DiamondPlaylist[]> = {};
+  const activations: ActivationRecord[] = [];
 
   const reseller: ResellerProfile = {
-    uid: 'demo_user',
-    displayName: 'Espace Revendeur Démo',
-    email: 'revendeur@diamondplus.demo',
+    uid: 'local_reseller',
+    displayName: 'Espace Revendeur',
+    email: '',
     credits: 0,
     role: 'reseller',
     isBlocked: false,
     blockedReason: '',
-    createdAt: addDaysIso(-60),
+    createdAt: addDaysIso(-1),
     updatedAt: new Date().toISOString(),
   };
 
@@ -314,10 +234,16 @@ export function loadDemoState() {
     const rawActivations = localStorage.getItem(STORAGE_KEYS.ACTIVATIONS);
     const rawReseller = localStorage.getItem(STORAGE_KEYS.RESELLER);
     if (rawDevices && rawPlaylists && rawActivations && rawReseller) {
+      const parsedDevices = (JSON.parse(rawDevices) as DiamondDevice[]).filter(
+        (d) => !isLegacyDemoMac(d.macAddress)
+      );
+      const parsedActs = (JSON.parse(rawActivations) as ActivationRecord[]).filter(
+        (a) => !isLegacyDemoMac(a.macAddress)
+      );
       return {
-        devices: JSON.parse(rawDevices) as DiamondDevice[],
+        devices: parsedDevices,
         playlists: JSON.parse(rawPlaylists) as Record<string, DiamondPlaylist[]>,
-        activations: JSON.parse(rawActivations) as ActivationRecord[],
+        activations: parsedActs,
         reseller: JSON.parse(rawReseller) as ResellerProfile,
       };
     }
@@ -444,34 +370,16 @@ export async function ensureResellerAndSeedDemoDevice(user: User): Promise<Resel
       };
     }
 
-    // Seed demo device AA:BB:CC:11:22:33 for admin if not present yet
-    const demoDocId = macToDocId(DEMO_MAC);
-    const demoDeviceRef = doc(db, 'devices', demoDocId);
-    let demoExists = false;
+    // Clean up any legacy demo device AA:BB:CC:11:22:33 if previously seeded
     try {
+      const demoDocId = macToDocId(DEMO_MAC);
+      const demoDeviceRef = doc(db, 'devices', demoDocId);
       const existingDemo = await getDoc(demoDeviceRef);
-      demoExists = existingDemo.exists();
+      if (existingDemo.exists()) {
+        await deleteDoc(demoDeviceRef);
+      }
     } catch {
-      demoExists = true;
-    }
-
-    if (!demoExists) {
-      await setDoc(demoDeviceRef, {
-        macAddress: DEMO_MAC,
-        deviceKey: DEMO_DEVICE_KEY,
-        ownerId: user.uid,
-        licenseType: 'trial_7_days',
-        expiresAt: addDaysIso(15),
-        parentalPin: '0000',
-        theme: 'sapphire_dark',
-        streamFormat: 'm3u8',
-        playerEngine: 'exoplayer_hw',
-        language: 'fr',
-        cacheClearedAt: '',
-        platform: 'android_tv',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      // Ignore cleanup errors
     }
 
     return profile;
@@ -487,13 +395,15 @@ export async function fetchUserDevices(user: User): Promise<DiamondDevice[]> {
       (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
     if (isAdmin) {
       const snapshot = await getDocs(query(collection(db, 'devices')));
-      const firestoreDevices = snapshot.docs.map((d) => mapDeviceDoc(d.id, d.data()));
+      const firestoreDevices = snapshot.docs
+        .map((d) => mapDeviceDoc(d.id, d.data()))
+        .filter((d) => !isLegacyDemoMac(d.macAddress));
       const merged = new Map<string, DiamondDevice>();
       for (const dev of firestoreDevices) {
         merged.set(dev.id, dev);
       }
       for (const termDev of loadTerminalActivatedDevices()) {
-        if (!merged.has(termDev.id)) {
+        if (!isLegacyDemoMac(termDev.macAddress) && !merged.has(termDev.id)) {
           merged.set(termDev.id, termDev);
         }
       }
@@ -509,7 +419,10 @@ export async function fetchUserDevices(user: User): Promise<DiamondDevice[]> {
     const merged = new Map<string, DiamondDevice>();
     for (const snap of [ownerSnap, pairedSnap, resellerSnap]) {
       for (const d of snap.docs) {
-        merged.set(d.id, mapDeviceDoc(d.id, d.data()));
+        const mapped = mapDeviceDoc(d.id, d.data());
+        if (!isLegacyDemoMac(mapped.macAddress)) {
+          merged.set(d.id, mapped);
+        }
       }
     }
     return Array.from(merged.values()).sort((a, b) =>
@@ -873,7 +786,8 @@ export function loadRecentClientDevices(): RecentClientDevice[] {
     const raw = localStorage.getItem(RECENT_DEVICES_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as RecentClientDevice[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as RecentClientDevice[]).filter((d) => !isLegacyDemoMac(d.macAddress));
   } catch {
     return [];
   }
@@ -1293,7 +1207,9 @@ export async function fetchActivationsFirestore(user: User): Promise<ActivationR
           orderBy('createdAt', 'desc')
         );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => mapActivationDoc(d.id, d.data()));
+    return snap.docs
+      .map((d) => mapActivationDoc(d.id, d.data()))
+      .filter((a) => !isLegacyDemoMac(a.macAddress));
   } catch {
     try {
       const isAdmin =
@@ -1304,6 +1220,7 @@ export async function fetchActivationsFirestore(user: User): Promise<ActivationR
       const snap = await getDocs(fallbackQ);
       return snap.docs
         .map((d) => mapActivationDoc(d.id, d.data()))
+        .filter((a) => !isLegacyDemoMac(a.macAddress))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     } catch (innerError) {
       handleFirestoreError(innerError, OperationType.LIST, path);
@@ -2028,43 +1945,6 @@ export async function loginResellerByMacAndKey(params: {
       return terminal;
     }
 
-    // Auto-seed the official demo reseller terminal (00:1A:79:55:66:77 / 654321) with 20 credits
-    if (
-      normalizedMac === DEMO_RESELLER_MAC.toUpperCase() &&
-      normalizedKey === DEMO_RESELLER_KEY
-    ) {
-      await setDoc(ref, {
-        syncId,
-        macAddress: normalizedMac,
-        deviceKey: normalizedKey,
-        displayName: 'Revendeur Officiel Diamond+ (Terminal MAC)',
-        email: 'revendeur@diamondplus.tv',
-        phone: '+212 600 000 000',
-        credits: 20,
-        isBlocked: false,
-        blockedReason: '',
-        note: 'Terminal Revendeur MAC + Device Key',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      const seeded: ResellerTerminal = {
-        syncId,
-        macAddress: normalizedMac,
-        deviceKey: normalizedKey,
-        displayName: 'Revendeur Officiel Diamond+ (Terminal MAC)',
-        email: 'revendeur@diamondplus.tv',
-        phone: '+212 600 000 000',
-        credits: 20,
-        isBlocked: false,
-        blockedReason: '',
-        note: 'Terminal Revendeur MAC + Device Key',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      saveResellerTerminalSession(normalizedMac, normalizedKey);
-      return seeded;
-    }
-
     throw new Error(
       'Aucun compte revendeur trouvé pour cette Adresse MAC et cette Device Key. Demandez à l’administrateur de créer votre terminal revendeur.'
     );
@@ -2106,6 +1986,7 @@ export async function activateClientWithResellerTerminal(params: {
   targetDeviceKey: string;
   plan: 'active_yearly' | 'active_lifetime';
   platform?: DevicePlatform;
+  note?: string;
 }): Promise<{
   updatedTerminal: ResellerTerminal;
   activatedDevice: DiamondDevice;
@@ -2169,7 +2050,7 @@ export async function activateClientWithResellerTerminal(params: {
         theme: 'sapphire_dark',
         streamFormat: 'm3u8',
         playerEngine: 'exoplayer_hw',
-        language: 'fr',
+        language: 'en',
         playlistsJson: '[]',
         updatedAt: serverTimestamp(),
       });
@@ -2209,7 +2090,7 @@ export async function activateClientWithResellerTerminal(params: {
       creditsUsed: creditsCost,
       activatedByUid: params.terminal.syncId,
       activatedByEmail: `${params.terminal.displayName} (${params.terminal.macAddress})`,
-      note: `Activation Revendeur MAC ${params.terminal.macAddress}`,
+      note: params.note?.trim() || `Activation Revendeur MAC ${params.terminal.macAddress}`,
       createdAt: new Date().toISOString(),
     };
 
@@ -2237,7 +2118,9 @@ export function loadTerminalActivatedDevices(terminalSyncId?: string): DiamondDe
   try {
     const raw = localStorage.getItem(TERMINAL_DEVICES_STORAGE_KEY);
     const parsed: DiamondDevice[] = raw ? (JSON.parse(raw) as DiamondDevice[]) : [];
-    const list = Array.isArray(parsed) ? parsed : [];
+    const list = (Array.isArray(parsed) ? parsed : []).filter(
+      (d) => !isLegacyDemoMac(d.macAddress)
+    );
     if (!terminalSyncId) return list;
     return list.filter((d) => d.resellerId === terminalSyncId || d.ownerId === terminalSyncId);
   } catch {
@@ -2249,7 +2132,9 @@ export function loadTerminalActivations(terminalSyncId?: string): ActivationReco
   try {
     const raw = localStorage.getItem(TERMINAL_ACTIVATIONS_STORAGE_KEY);
     const parsed: ActivationRecord[] = raw ? (JSON.parse(raw) as ActivationRecord[]) : [];
-    const list = Array.isArray(parsed) ? parsed : [];
+    const list = (Array.isArray(parsed) ? parsed : []).filter(
+      (a) => !isLegacyDemoMac(a.macAddress)
+    );
     if (!terminalSyncId) return list;
     return list.filter((a) => a.activatedByUid === terminalSyncId);
   } catch {

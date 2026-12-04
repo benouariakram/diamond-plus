@@ -39,7 +39,6 @@ import {
 } from './lib/diamondService';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
-  DEMO_MAC,
   macToDocId,
   type ActivationRecord,
   type AppLanguage,
@@ -256,11 +255,7 @@ function DiamondPlusWorkspace() {
 
   const previewDevice = useMemo(() => {
     if (connectedDevice) return connectedDevice;
-    return (
-      devices.find((d) => d.macAddress === DEMO_MAC) ||
-      devices[0] ||
-      demoState.devices[0]
-    );
+    return devices[0] || demoState.devices[0];
   }, [connectedDevice, devices, demoState.devices]);
 
   const activePlaylists = useMemo(() => {
@@ -1121,9 +1116,6 @@ function DiamondPlusWorkspace() {
                 </div>
                 <div>
                   {t(lang, 'APK Version:', 'Version APK :')} v{portalSettings.appVersion}
-                </div>
-                <div>
-                  {t(lang, 'Demo MAC:', 'MAC démo :')} AA:BB:CC:11:22:33 (Key 123456)
                 </div>
               </div>
             </div>

@@ -28,8 +28,6 @@ import {
   BLUEPRINT_LIMITS,
   BOOTSTRAPPED_ADMIN_EMAIL,
   DEFAULT_PORTAL_SETTINGS,
-  DEMO_RESELLER_KEY,
-  DEMO_RESELLER_MAC,
   formatMacInput,
   generateRandomDeviceKey,
   generateRandomMacAddress,
@@ -151,8 +149,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // CREATE MAC + DEVICE KEY RESELLER TERMINAL FORM STATE
   // =========================================================================
   const [termName, setTermName] = useState('');
-  const [termMac, setTermMac] = useState(DEMO_RESELLER_MAC);
-  const [termKey, setTermKey] = useState(DEMO_RESELLER_KEY);
+  const [termMac, setTermMac] = useState('');
+  const [termKey, setTermKey] = useState('');
   const [termCredits, setTermCredits] = useState('50');
   const [termPhone, setTermPhone] = useState('');
   const [termNote, setTermNote] = useState('');
