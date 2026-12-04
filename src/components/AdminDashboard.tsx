@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Coins,
   Crown,
+  Dices,
   Infinity as InfinityIcon,
   Inbox,
   KeyRound,
@@ -13,7 +14,9 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
+  Save,
   Search,
+  Settings,
   ShieldCheck,
   Trash2,
   Unlock,
@@ -24,27 +27,41 @@ import {
 import {
   BLUEPRINT_LIMITS,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  DEFAULT_PORTAL_SETTINGS,
+  DEMO_RESELLER_KEY,
+  DEMO_RESELLER_MAC,
   formatMacInput,
+  generateRandomDeviceKey,
+  generateRandomMacAddress,
   getLicenseLabel,
   getPlatformLabel,
+  isValidDeviceKey,
   isValidMac,
   type ActivationRecord,
   type ContactMessage,
   type ContactMessageStatus,
   type CreditTransfer,
   type DiamondDevice,
+  type PortalSettings,
   type ResellerInvite,
   type ResellerProfile,
+  type ResellerTerminal,
 } from '../types/diamond';
 import {
   adjustResellerCreditsAdmin,
+  adjustResellerTerminalCreditsAdmin,
+  createOrUpdateResellerTerminalAdmin,
   createResellerAccountAdmin,
   deleteContactMessageAdmin,
   deleteResellerOrInviteAdmin,
+  deleteResellerTerminalAdmin,
+  fetchAllResellerTerminalsAdmin,
   fetchAllResellersAndInvitesAdmin,
   fetchContactMessagesAdmin,
   fetchCreditTransfersAdmin,
+  savePortalSettingsAdmin,
   setResellerBlockStatusAdmin,
+  setResellerTerminalBlockStatusAdmin,
   updateContactMessageStatusAdmin,
 } from '../lib/diamondService';
 import { GmailWorkspacePortal } from './GmailWorkspacePortal';
@@ -55,6 +72,8 @@ interface AdminDashboardProps {
   currentProfile: ResellerProfile;
   devices: DiamondDevice[];
   activations: ActivationRecord[];
+  portalSettings?: PortalSettings;
+  onPortalSettingsUpdated?: (updated: PortalSettings) => void;
   onSignInGoogle: () => Promise<void>;
   onTokenExpired: () => void;
   onActivateMac: (params: {
@@ -67,7 +86,7 @@ interface AdminDashboardProps {
   onForceSyncDevice: (device: DiamondDevice) => Promise<{ ok: boolean; message: string }>;
 }
 
-type AdminTab = 'resellers' | 'devices' | 'messages' | 'gmail' | 'history';
+type AdminTab = 'settings' | 'resellers' | 'devices' | 'messages' | 'gmail' | 'history';
 
 interface UnifiedResellerRow {
   targetType: 'reseller' | 'invite';
@@ -90,6 +109,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   currentProfile,
   devices,
   activations,
+  portalSettings = DEFAULT_PORTAL_SETTINGS,
+  onPortalSettingsUpdated,
   onSignInGoogle,
   onTokenExpired,
   onActivateMac,
@@ -101,15 +122,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     ((authUser?.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase() ||
       currentProfile.role === 'admin');
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('resellers');
+  const [activeTab, setActiveTab] = useState<AdminTab>('settings');
   const [loading, setLoading] = useState(false);
   const [resellers, setResellers] = useState<ResellerProfile[]>([]);
   const [invites, setInvites] = useState<ResellerInvite[]>([]);
+  const [resellerTerminals, setResellerTerminals] = useState<ResellerTerminal[]>([]);
   const [transfers, setTransfers] = useState<CreditTransfer[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
 
-  // Create Reseller form state
+  // =========================================================================
+  // SITE SETTINGS FORM STATE (Downloader Code, Version, Prices, Info)
+  // =========================================================================
+  const [settingsForm, setSettingsForm] = useState<PortalSettings>(portalSettings);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  useEffect(() => {
+    setSettingsForm(portalSettings);
+  }, [portalSettings]);
+
+  // =========================================================================
+  // CREATE MAC + DEVICE KEY RESELLER TERMINAL FORM STATE
+  // =========================================================================
+  const [termName, setTermName] = useState('');
+  const [termMac, setTermMac] = useState(DEMO_RESELLER_MAC);
+  const [termKey, setTermKey] = useState(DEMO_RESELLER_KEY);
+  const [termCredits, setTermCredits] = useState('50');
+  const [termPhone, setTermPhone] = useState('');
+  const [termNote, setTermNote] = useState('');
+  const [creatingTerminal, setCreatingTerminal] = useState(false);
+
+  // Create Gmail Reseller form state
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newCredits, setNewCredits] = useState('25');
@@ -145,13 +188,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (!isAdmin) return;
     setLoading(true);
     try {
-      const [resData, trData, msgData] = await Promise.all([
+      const [resData, termData, trData, msgData] = await Promise.all([
         fetchAllResellersAndInvitesAdmin(),
+        fetchAllResellerTerminalsAdmin(),
         fetchCreditTransfersAdmin(),
         fetchContactMessagesAdmin(),
       ]);
       setResellers(resData.resellers);
       setInvites(resData.invites);
+      setResellerTerminals(termData);
       setTransfers(trData);
       setMessages(msgData);
     } catch (err) {
@@ -223,7 +268,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const filteredResellers = useMemo(() => {
     const q = resellerSearch.trim().toLowerCase();
     return unifiedResellers.filter((row) => {
-      if (row.role === 'admin') return false; // Keep admin out of reseller block/sell list
+      if (row.role === 'admin') return false;
       if (resellerFilter === 'active' && row.isBlocked) return false;
       if (resellerFilter === 'blocked' && !row.isBlocked) return false;
       if (!q) return true;
@@ -235,13 +280,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [unifiedResellers, resellerSearch, resellerFilter]);
 
+  const filteredTerminals = useMemo(() => {
+    const q = resellerSearch.trim().toLowerCase();
+    return resellerTerminals.filter((term) => {
+      if (resellerFilter === 'active' && term.isBlocked) return false;
+      if (resellerFilter === 'blocked' && !term.isBlocked) return false;
+      if (!q) return true;
+      return (
+        term.displayName.toLowerCase().includes(q) ||
+        term.macAddress.toLowerCase().includes(q) ||
+        term.deviceKey.includes(q) ||
+        (term.phone || '').toLowerCase().includes(q)
+      );
+    });
+  }, [resellerTerminals, resellerSearch, resellerFilter]);
+
   const totalResellerCount = useMemo(
-    () => unifiedResellers.filter((r) => r.role !== 'admin').length,
-    [unifiedResellers]
+    () => unifiedResellers.filter((r) => r.role !== 'admin').length + resellerTerminals.length,
+    [unifiedResellers, resellerTerminals]
   );
   const blockedResellerCount = useMemo(
-    () => unifiedResellers.filter((r) => r.role !== 'admin' && r.isBlocked).length,
-    [unifiedResellers]
+    () =>
+      unifiedResellers.filter((r) => r.role !== 'admin' && r.isBlocked).length +
+      resellerTerminals.filter((t) => t.isBlocked).length,
+    [unifiedResellers, resellerTerminals]
   );
   const unreadMessagesCount = useMemo(
     () => messages.filter((m) => m.status === 'new').length,
@@ -269,32 +331,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   if (!isAdmin) {
     return (
       <section className="max-w-3xl mx-auto px-6 py-16">
-        <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-8 sm:p-10 space-y-6 text-center">
-          <div className="w-12 h-12 rounded-xl bg-[#08090D] border border-[#1F2433] flex items-center justify-center mx-auto">
-            <ShieldCheck className="w-6 h-6 text-[#38BDF8]" />
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-8 sm:p-10 space-y-6 text-center">
+          <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center mx-auto">
+            <ShieldCheck className="w-6 h-6 text-[#2563EB]" />
           </div>
           <div className="space-y-2">
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-extrabold text-[#0F172A] tracking-tight font-['Outfit']">
               Espace Administrateur Diamond+
             </h1>
-            <p className="text-sm text-slate-400 max-w-md mx-auto leading-relaxed">
+            <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
               Cet espace est strictement réservé à l’administrateur principal (
-              <span className="font-mono text-slate-200">{BOOTSTRAPPED_ADMIN_EMAIL}</span>) pour
-              créer des comptes revendeurs, vendre des crédits (solde infini), bloquer les comptes
-              impayés et gérer les appareils.
+              <span className="font-mono font-bold text-[#0F172A]">{BOOTSTRAPPED_ADMIN_EMAIL}</span>
+              ) pour modifier le code Downloader, la version de l’application, les prix, et gérer
+              les revendeurs par Adresse MAC &amp; Device Key.
             </p>
           </div>
           {authUser ? (
-            <div className="rounded-xl bg-red-950/30 border border-red-900/50 px-5 py-4 text-xs text-red-300">
-              Connecté actuellement avec <span className="font-mono">{authUser.email}</span>.
-              Déconnectez-vous puis connectez-vous avec{' '}
-              <span className="font-mono font-semibold">{BOOTSTRAPPED_ADMIN_EMAIL}</span>.
+            <div className="rounded-xl bg-red-50 border border-red-300 px-5 py-4 text-xs text-red-900">
+              Connecté actuellement avec <span className="font-mono font-bold">{authUser.email}</span>
+              . Déconnectez-vous puis connectez-vous avec{' '}
+              <span className="font-mono font-bold">{BOOTSTRAPPED_ADMIN_EMAIL}</span>.
             </div>
           ) : (
             <button
               type="button"
               onClick={() => void onSignInGoogle()}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-bold rounded-xl transition-colors cursor-pointer"
             >
               Connexion Administrateur Google
             </button>
@@ -307,6 +369,127 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // =========================================================================
   // HANDLERS
   // =========================================================================
+  const handleSavePortalSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const updated = await savePortalSettingsAdmin(settingsForm);
+      setSettingsForm(updated);
+      onPortalSettingsUpdated?.(updated);
+      notify(
+        'ok',
+        `Paramètres du site enregistrés : Code Downloader ${updated.downloaderCode} · Version ${updated.appVersion} · Prix 1 An ${updated.priceYearlyMad} / À vie ${updated.priceLifetimeMad}.`
+      );
+    } catch (err) {
+      notify(
+        'error',
+        err instanceof Error ? err.message : 'Erreur lors de la sauvegarde des paramètres.'
+      );
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleCreateOrCreditTerminal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authUser) return;
+    if (!isValidMac(termMac)) {
+      notify('error', 'Adresse MAC Revendeur invalide (format XX:XX:XX:XX:XX:XX).');
+      return;
+    }
+    if (!isValidDeviceKey(termKey)) {
+      notify('error', 'La Device Key Revendeur doit comporter exactement 6 chiffres.');
+      return;
+    }
+    if (!termName.trim()) {
+      notify('error', 'Veuillez indiquer le nom ou la boutique du revendeur.');
+      return;
+    }
+
+    const creditsNum = Math.max(0, Math.floor(Number(termCredits) || 0));
+    setCreatingTerminal(true);
+    try {
+      const terminal = await createOrUpdateResellerTerminalAdmin(authUser, {
+        macAddress: termMac,
+        deviceKey: termKey,
+        displayName: termName.trim(),
+        email: '',
+        phone: termPhone,
+        credits: creditsNum,
+        note: termNote,
+      });
+      notify(
+        'ok',
+        `Terminal revendeur enregistré : ${terminal.displayName} · MAC ${terminal.macAddress} · Device Key ${terminal.deviceKey} (Solde : ${terminal.credits} crédits).`
+      );
+      setTermName('');
+      setTermPhone('');
+      setTermNote('');
+      await refreshAdminData();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Erreur création terminal revendeur.');
+    } finally {
+      setCreatingTerminal(false);
+    }
+  };
+
+  const handleAdjustTerminalCredits = async (term: ResellerTerminal, delta: number) => {
+    if (!authUser) return;
+    setMutating(true);
+    try {
+      const newBal = await adjustResellerTerminalCreditsAdmin(authUser, {
+        terminal: term,
+        deltaCredits: delta,
+        note: delta > 0 ? 'Vente crédits Admin (MAC+Key)' : 'Retrait crédits Admin (MAC+Key)',
+      });
+      notify(
+        'ok',
+        `Solde de ${term.displayName} (${term.macAddress}) mis à jour : ${newBal} crédits.`
+      );
+      await refreshAdminData();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Erreur ajustement crédits terminal.');
+    } finally {
+      setMutating(false);
+    }
+  };
+
+  const handleToggleTerminalBlock = async (term: ResellerTerminal) => {
+    setMutating(true);
+    try {
+      const nextBlocked = !term.isBlocked;
+      await setResellerTerminalBlockStatusAdmin({
+        syncId: term.syncId,
+        isBlocked: nextBlocked,
+        blockedReason: nextBlocked ? 'Compte suspendu par l’administrateur' : '',
+      });
+      notify(
+        'ok',
+        nextBlocked
+          ? `Terminal revendeur ${term.macAddress} bloqué.`
+          : `Terminal revendeur ${term.macAddress} débloqué.`
+      );
+      await refreshAdminData();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Erreur statut terminal.');
+    } finally {
+      setMutating(false);
+    }
+  };
+
+  const handleDeleteTerminal = async (term: ResellerTerminal) => {
+    setMutating(true);
+    try {
+      await deleteResellerTerminalAdmin(term.syncId);
+      notify('ok', `Terminal revendeur ${term.macAddress} supprimé.`);
+      await refreshAdminData();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Erreur suppression terminal.');
+    } finally {
+      setMutating(false);
+    }
+  };
+
   const handleCreateReseller = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authUser) return;
@@ -337,7 +520,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         'ok',
         res.mode === 'updated_existing'
           ? `Revendeur ${res.email} mis à jour (+${creditsNum} crédits attribués depuis votre réserve infinie).`
-          : `Nouveau revendeur ${res.email} créé avec ${creditsNum} crédits. Ses crédits seront actifs dès sa connexion Google.`
+          : `Nouveau revendeur ${res.email} créé avec ${creditsNum} crédits.`
       );
       await refreshAdminData();
     } catch (err) {
@@ -378,7 +561,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleConfirmBlockToggle = async (target: UnifiedResellerRow, nextBlocked: boolean, reason: string) => {
+  const handleConfirmBlockToggle = async (
+    target: UnifiedResellerRow,
+    nextBlocked: boolean,
+    reason: string
+  ) => {
     setMutating(true);
     try {
       await setResellerBlockStatusAdmin({
@@ -390,7 +577,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       notify(
         'ok',
         nextBlocked
-          ? `Revendeur ${target.displayName} bloqué. Il ne peut plus activer d’appareils.`
+          ? `Revendeur ${target.displayName} bloqué.`
           : `Revendeur ${target.displayName} débloqué avec succès.`
       );
       setBlockModalTarget(null);
@@ -461,15 +648,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="space-y-2">
-          <div className="text-xs font-medium text-[#38BDF8]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
             Console Super-Administrateur · {authUser?.email}
           </div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">
-            Administration Diamond+ & Gestion Revendeurs
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#0F172A] tracking-tight font-['Outfit']">
+            Administration Diamond+ · Paramètres, Prix &amp; Revendeurs
           </h1>
-          <p className="text-sm text-slate-400 max-w-2xl">
-            Créez des revendeurs, attribuez ou retirez des crédits depuis votre réserve infinie,
-            bloquez instantanément les comptes impayés et synchronisez les appareils Android.
+          <p className="text-base text-slate-600 max-w-2xl leading-relaxed">
+            Modifiez le code Downloader, la version de l’application, les prix des licences et les
+            informations du site, ou créez des comptes revendeurs avec Adresse MAC &amp; Device Key.
           </p>
         </div>
 
@@ -477,66 +664,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           type="button"
           onClick={() => void refreshAdminData()}
           disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#12151E] hover:bg-[#1A1F2E] border border-[#1F2433] text-xs font-semibold text-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 shadow-xs text-xs font-bold text-[#0F172A] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <RefreshCw className={`w-3.5 h-3.5 text-[#38BDF8] ${loading ? 'animate-spin' : ''}`} />
-          Actualiser
+          <RefreshCw className={`w-4 h-4 text-[#2563EB] ${loading ? 'animate-spin' : ''}`} />
+          Actualiser Firestore
         </button>
       </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
             <span>Crédits Administrateur</span>
-            <InfinityIcon className="w-4 h-4 text-[#38BDF8]" />
+            <InfinityIcon className="w-4 h-4 text-[#2563EB]" />
           </div>
-          <div className="text-3xl font-bold text-[#38BDF8] font-mono tabular-nums flex items-baseline gap-2">
+          <div className="text-3xl font-extrabold text-[#2563EB] font-mono tabular-nums flex items-baseline gap-2">
             <span>∞</span>
-            <span className="text-sm font-sans font-medium text-slate-300">Illimité</span>
+            <span className="text-sm font-sans font-bold text-[#0F172A]">Illimité</span>
           </div>
           <div className="text-xs text-slate-500">0 crédit débité sur vos activations</div>
         </div>
 
-        <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Revendeurs</span>
-            <Users className="w-4 h-4 text-[#38BDF8]" />
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+            <span>Code Downloader &amp; Version</span>
+            <Settings className="w-4 h-4 text-[#2563EB]" />
           </div>
-          <div className="text-3xl font-bold text-white font-mono tabular-nums">
+          <div className="text-2xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+            {portalSettings.downloaderCode}{' '}
+            <span className="text-sm font-bold text-[#2563EB]">({portalSettings.appVersion})</span>
+          </div>
+          <div className="text-xs text-slate-500">
+            1 An : {portalSettings.priceYearlyMad} · À vie : {portalSettings.priceLifetimeMad}
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+            <span>Revendeurs (MAC+Key &amp; Gmail)</span>
+            <Users className="w-4 h-4 text-[#2563EB]" />
+          </div>
+          <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
             {totalResellerCount}
           </div>
-          <div className="text-xs text-slate-400">
-            {totalResellerCount - blockedResellerCount} actif(s) ·{' '}
-            <span className={blockedResellerCount > 0 ? 'text-red-400 font-medium' : ''}>
+          <div className="text-xs text-slate-500">
+            {resellerTerminals.length} terminal(aux) MAC+Key ·{' '}
+            <span className={blockedResellerCount > 0 ? 'text-red-600 font-bold' : ''}>
               {blockedResellerCount} bloqué(s)
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Appareils & Activations</span>
-            <Crown className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="text-3xl font-bold text-white font-mono tabular-nums">
-            {devices.length}
-          </div>
-          <div className="text-xs text-slate-400">
-            {activations.length} activation(s) enregistrée(s)
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
             <span>Messages Contact</span>
-            <MessageSquare className="w-4 h-4 text-[#38BDF8]" />
+            <MessageSquare className="w-4 h-4 text-[#2563EB]" />
           </div>
-          <div className="text-3xl font-bold text-white font-mono tabular-nums">
+          <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
             {messages.length}
           </div>
-          <div className="text-xs text-slate-400">
-            <span className={unreadMessagesCount > 0 ? 'text-amber-400 font-medium' : ''}>
+          <div className="text-xs text-slate-500">
+            <span className={unreadMessagesCount > 0 ? 'text-amber-700 font-bold' : ''}>
               {unreadMessagesCount} nouveau(x)
             </span>
           </div>
@@ -546,10 +734,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`rounded-xl px-5 py-3.5 text-sm border flex items-center gap-2.5 ${
+          className={`rounded-xl px-5 py-4 text-sm font-medium border flex items-center gap-2.5 ${
             feedback.type === 'ok'
-              ? 'bg-[#12151E] border-emerald-500/40 text-emerald-300'
-              : 'bg-red-950/40 border-red-900/60 text-red-300'
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+              : 'bg-red-50 border-red-300 text-red-900'
           }`}
         >
           <Check className="w-4 h-4 shrink-0" />
@@ -558,11 +746,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-[#12151E] border border-[#1F2433] rounded-xl w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-[#F8FAFC] border border-slate-200 rounded-xl w-fit">
         {(
           [
-            ['resellers', 'Revendeurs & Crédits'],
-            ['devices', 'Appareils & Sync MAC'],
+            ['settings', 'Paramètres Site, Prix & Version'],
+            ['resellers', `Revendeurs MAC+Key (${resellerTerminals.length})`],
+            ['devices', `Appareils & Sync MAC (${devices.length})`],
             ['messages', `Messages Contact (${unreadMessagesCount})`],
             ['gmail', 'Boîte Gmail'],
             ['history', 'Historique'],
@@ -572,10 +761,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             key={id}
             type="button"
             onClick={() => setActiveTab(id)}
-            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2.5 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === id
-                ? 'bg-[#2563EB] text-white'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#2563EB] text-white shadow-xs'
+                : 'text-slate-600 hover:text-[#0F172A]'
             }`}
           >
             {label}
@@ -584,103 +773,368 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </div>
 
       {/* =================================================================== */}
-      {/* TAB 1: RESELLERS, INFINITE CREDIT SALES & BLOCKING                  */}
+      {/* TAB 0: PORTAL SETTINGS (DOWNLOADER CODE, VERSION, PRICES, INFO)     */}
       {/* =================================================================== */}
-      {activeTab === 'resellers' && (
-        <div className="space-y-8">
-          {/* Create Reseller Form */}
-          <form
-            onSubmit={handleCreateReseller}
-            className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 sm:p-7 space-y-5"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <UserPlus className="w-5 h-5 text-[#38BDF8]" />
-                <h2 className="text-lg font-bold text-white">
-                  Créer un nouveau revendeur & attribuer des crédits
-                </h2>
+      {activeTab === 'settings' && (
+        <form
+          onSubmit={handleSavePortalSettings}
+          className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 sm:p-8 space-y-6"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                <Settings className="w-4 h-4" />
+                Configuration Globale du Site &amp; de l’Application
               </div>
-              <span className="text-xs text-slate-400">
-                Réserve admin : ∞ illimitée · Activé dès la connexion Google du revendeur
-              </span>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] font-['Outfit']">
+                Changer le Code Downloader, la Version APK, les Prix et les Informations
+              </h2>
+              <p className="text-sm text-slate-600">
+                Toutes les modifications enregistrées ici sont synchronisées instantanément sur
+                l’ensemble du site web (Page d’accueil, Activation, Playlists et Contact).
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              <div className="md:col-span-3 space-y-1.5">
-                <label className="text-xs text-slate-400">Nom / Boutique du revendeur</label>
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="inline-flex items-center gap-2 px-6 py-3 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+            >
+              <Save className="w-4 h-4" />
+              {savingSettings ? 'Enregistrement...' : 'Enregistrer les Paramètres'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Application & Downloader Section */}
+            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-4">
+              <h3 className="text-base font-extrabold text-[#0F172A] font-['Outfit']">
+                1. Application TV &amp; Code Downloader
+              </h3>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Code Downloader Officiel
+                </label>
                 <input
                   type="text"
                   required
-                  maxLength={BLUEPRINT_LIMITS.DISPLAY_NAME_MAX}
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Ex: Boutique Atlas TV"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm text-white"
+                  maxLength={20}
+                  value={settingsForm.downloaderCode}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, downloaderCode: e.target.value }))
+                  }
+                  placeholder="4176351"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-base font-mono font-bold text-[#0F172A] tabular-nums"
                 />
               </div>
 
-              <div className="md:col-span-3 space-y-1.5">
-                <label className="text-xs text-slate-400">Adresse Gmail du revendeur</label>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Version de l’Application (affichée sur le site)
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={32}
+                  value={settingsForm.appVersion}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, appVersion: e.target.value }))
+                  }
+                  placeholder="v4.5.0"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Lien Direct APK (URL de téléchargement)
+                </label>
+                <input
+                  type="url"
+                  required
+                  maxLength={2000}
+                  value={settingsForm.apkDownloadUrl}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, apkDownloadUrl: e.target.value }))
+                  }
+                  placeholder="https://github.com/..."
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-xs font-mono text-[#0F172A]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Jours d’Essai Gratuit (Trial Days)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  required
+                  value={settingsForm.trialDays}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({
+                      ...prev,
+                      trialDays: Math.max(1, Math.min(365, Number(e.target.value) || 15)),
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                />
+              </div>
+            </div>
+
+            {/* Pricing Section */}
+            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-4">
+              <h3 className="text-base font-extrabold text-[#0F172A] font-['Outfit']">
+                2. Prix des Licences (1 An &amp; À vie)
+              </h3>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Prix Licence 1 An (MAD / Dirhams)
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={40}
+                  value={settingsForm.priceYearlyMad}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, priceYearlyMad: e.target.value }))
+                  }
+                  placeholder="40,00 MAD"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Prix Licence 1 An (EUR / Euros)
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={40}
+                  value={settingsForm.priceYearlyEur}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, priceYearlyEur: e.target.value }))
+                  }
+                  placeholder="7,99 €"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Prix Licence À vie / Lifetime (MAD)
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={40}
+                  value={settingsForm.priceLifetimeMad}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, priceLifetimeMad: e.target.value }))
+                  }
+                  placeholder="114,99 MAD"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Prix Licence À vie / Lifetime (EUR)
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={40}
+                  value={settingsForm.priceLifetimeEur}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, priceLifetimeEur: e.target.value }))
+                  }
+                  placeholder="14,99 €"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A]"
+                />
+              </div>
+            </div>
+
+            {/* Contact & Announcement Information Section */}
+            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-4">
+              <h3 className="text-base font-extrabold text-[#0F172A] font-['Outfit']">
+                3. Informations &amp; Contact du Site
+              </h3>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Numéro WhatsApp Officiel
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={BLUEPRINT_LIMITS.PHONE_MAX}
+                  value={settingsForm.supportWhatsapp}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, supportWhatsapp: e.target.value }))
+                  }
+                  placeholder="+212 600 000 000"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Email de Contact &amp; Support
+                </label>
                 <input
                   type="email"
                   required
                   maxLength={120}
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="revendeur@gmail.com"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm text-white"
+                  value={settingsForm.supportEmail}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, supportEmail: e.target.value }))
+                  }
+                  placeholder="startime.iptv@gmail.com"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono text-[#0F172A]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Information / Annonce affichée sur l’accueil
+                </label>
+                <textarea
+                  rows={4}
+                  maxLength={500}
+                  value={settingsForm.announcementText}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({ ...prev, announcementText: e.target.value }))
+                  }
+                  placeholder="Texte d’information affiché en haut de la page d’accueil..."
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm text-[#0F172A] leading-relaxed"
+                />
+              </div>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 1: RESELLERS (MAC + DEVICE KEY TERMINALS & GMAIL RESELLERS)     */}
+      {/* =================================================================== */}
+      {activeTab === 'resellers' && (
+        <div className="space-y-8">
+          {/* Create / Recharge Reseller Terminal by MAC Address + Device Key */}
+          <form
+            onSubmit={handleCreateOrCreditTerminal}
+            className="rounded-2xl bg-white border-2 border-blue-200 shadow-xs p-6 sm:p-7 space-y-5"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <KeyRound className="w-5 h-5 text-[#2563EB]" />
+                <div>
+                  <h2 className="text-xl font-extrabold text-[#0F172A] font-['Outfit']">
+                    Créer / Recharger un Revendeur avec Adresse MAC &amp; Device Key
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    Le revendeur se connecte sur « Activation &amp; Revendeur » avec cette Adresse
+                    MAC et cette Device Key pour activer des clients et vendre des crédits.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTermMac(generateRandomMacAddress());
+                  setTermKey(generateRandomDeviceKey());
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#2563EB] text-xs font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Dices className="w-4 h-4" />
+                Générer MAC &amp; Clé aléatoires
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-3 space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Nom / Boutique du revendeur
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={BLUEPRINT_LIMITS.DISPLAY_NAME_MAX}
+                  value={termName}
+                  onChange={(e) => setTermName(e.target.value)}
+                  placeholder="Ex: Revendeur Casablanca"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-medium text-[#0F172A]"
+                />
+              </div>
+
+              <div className="md:col-span-3 space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Adresse MAC Revendeur</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={17}
+                  value={termMac}
+                  onChange={(e) => setTermMac(formatMacInput(e.target.value))}
+                  placeholder="00:1A:79:55:66:77"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
                 />
               </div>
 
               <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs text-slate-400">Crédits initiaux</label>
+                <label className="text-xs font-bold text-slate-700">Device Key (6 chiffres)</label>
+                <input
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={termKey}
+                  onChange={(e) => setTermKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                  placeholder="654321"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                />
+              </div>
+
+              <div className="md:col-span-2 space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Crédits à attribuer</label>
                 <input
                   type="number"
                   min={0}
                   max={1000000}
-                  value={newCredits}
-                  onChange={(e) => setNewCredits(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm font-mono text-white tabular-nums"
+                  value={termCredits}
+                  onChange={(e) => setTermCredits(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
                 />
               </div>
 
               <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs text-slate-400">Téléphone / WhatsApp</label>
+                <label className="text-xs font-bold text-slate-700">Téléphone / Note</label>
                 <input
                   type="text"
                   maxLength={BLUEPRINT_LIMITS.PHONE_MAX}
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
+                  value={termPhone}
+                  onChange={(e) => setTermPhone(e.target.value)}
                   placeholder="+212 6..."
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm text-white"
-                />
-              </div>
-
-              <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs text-slate-400">Note paiement</label>
-                <input
-                  type="text"
-                  maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
-                  value={newNote}
-                  onChange={(e) => setNewNote(e.target.value)}
-                  placeholder="Payé / À crédit"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm text-white"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#1F2433]">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
                 <span>Packs rapides :</span>
                 {[10, 25, 50, 100, 250].map((pack) => (
                   <button
                     key={pack}
                     type="button"
-                    onClick={() => setNewCredits(String(pack))}
-                    className={`px-2.5 py-1 rounded-md border text-xs font-mono tabular-nums cursor-pointer transition-colors ${
-                      newCredits === String(pack)
+                    onClick={() => setTermCredits(String(pack))}
+                    className={`px-2.5 py-1 rounded-md border text-xs font-mono font-bold tabular-nums cursor-pointer transition-colors ${
+                      termCredits === String(pack)
                         ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                        : 'bg-[#08090D] border-[#1F2433] text-slate-300 hover:text-white'
+                        : 'bg-[#F8FAFC] border-slate-300 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     {pack} cr.
@@ -690,38 +1144,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="submit"
-                disabled={creatingReseller}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                disabled={creatingTerminal}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-xs"
               >
                 <Plus className="w-4 h-4" />
-                {creatingReseller ? 'Création en cours...' : 'Créer / Créditer le revendeur'}
+                {creatingTerminal
+                  ? 'Enregistrement...'
+                  : 'Créer / Créditer ce Revendeur (MAC + Key)'}
               </button>
             </div>
           </form>
 
-          {/* Resellers Management Table */}
-          <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] overflow-hidden">
-            <div className="p-6 border-b border-[#1F2433] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* MAC + Device Key Reseller Terminals Table */}
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+            <div className="p-6 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h2 className="text-base font-bold text-white">
-                  Liste des revendeurs ({filteredResellers.length})
+                <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
+                  Terminaux Revendeurs par Adresse MAC &amp; Device Key ({filteredTerminals.length})
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Vendez des crédits ou bloquez immédiatement un revendeur qui ne vous paie pas.
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Ces revendeurs se connectent directement avec leur Adresse MAC et leur Device Key à
+                  6 chiffres pour vendre des crédits et activer des clients.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={resellerSearch}
                     onChange={(e) => setResellerSearch(e.target.value)}
-                    placeholder="Nom, Gmail, téléphone..."
-                    className="pl-9 pr-3.5 py-2 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-xs text-white w-56"
+                    placeholder="Rechercher MAC, clé, nom..."
+                    className="pl-9 pr-3.5 py-2 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-xs text-[#0F172A] w-56"
                   />
                 </div>
-                <div className="inline-flex items-center p-0.5 bg-[#08090D] border border-[#1F2433] rounded-lg">
+                <div className="inline-flex items-center p-1 bg-[#F8FAFC] border border-slate-200 rounded-lg">
                   {(
                     [
                       ['all', 'Tous'],
@@ -733,10 +1190,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       key={val}
                       type="button"
                       onClick={() => setResellerFilter(val)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                         resellerFilter === val
-                          ? 'bg-[#171B27] text-white'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-[#2563EB] text-white'
+                          : 'text-slate-600 hover:text-[#0F172A]'
                       }`}
                     >
                       {label}
@@ -749,101 +1206,91 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#1F2433] text-xs text-slate-400">
-                    <th className="py-3.5 px-6 font-medium">Revendeur</th>
-                    <th className="py-3.5 px-4 font-medium">Téléphone / Note</th>
-                    <th className="py-3.5 px-4 font-medium">Statut</th>
-                    <th className="py-3.5 px-4 font-medium text-right">Crédits</th>
-                    <th className="py-3.5 px-6 font-medium text-right">Actions</th>
+                  <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-bold text-slate-600">
+                    <th className="py-3.5 px-6">Boutique / Revendeur</th>
+                    <th className="py-3.5 px-4">Adresse MAC Login</th>
+                    <th className="py-3.5 px-4">Device Key Login</th>
+                    <th className="py-3.5 px-4">Statut</th>
+                    <th className="py-3.5 px-4 text-right">Solde Crédits</th>
+                    <th className="py-3.5 px-6 text-right">Actions rapides</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1F2433] text-sm">
-                  {filteredResellers.length === 0 ? (
+                <tbody className="divide-y divide-slate-200 text-sm">
+                  {filteredTerminals.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-10 px-6 text-center text-xs text-slate-400">
-                        Aucun revendeur trouvé. Utilisez le formulaire ci-dessus pour créer votre
-                        premier revendeur.
+                      <td colSpan={6} className="py-8 px-6 text-center text-sm text-slate-500">
+                        Aucun terminal revendeur MAC + Device Key trouvé.
                       </td>
                     </tr>
                   ) : (
-                    filteredResellers.map((row) => (
-                      <tr key={`${row.targetType}_${row.targetId}`} className="hover:bg-[#171B27]/50">
+                    filteredTerminals.map((term) => (
+                      <tr key={term.syncId} className="hover:bg-slate-50">
                         <td className="py-4 px-6">
-                          <div className="font-semibold text-white">{row.displayName}</div>
-                          <div className="text-xs font-mono text-slate-400">{row.email}</div>
-                        </td>
-                        <td className="py-4 px-4 text-xs text-slate-300">
-                          <div>{row.phone || '—'}</div>
-                          {row.note && <div className="text-slate-500 mt-0.5">{row.note}</div>}
-                        </td>
-                        <td className="py-4 px-4 text-xs">
-                          <div
-                            className={`font-semibold ${
-                              row.isBlocked
-                                ? 'text-red-400'
-                                : row.statusLabel === 'Actif'
-                                  ? 'text-emerald-400'
-                                  : 'text-amber-400'
-                            }`}
-                          >
-                            {row.statusLabel}
-                          </div>
-                          {row.isBlocked && row.blockedReason && (
-                            <div className="text-[11px] text-red-300/80 mt-0.5 max-w-xs truncate">
-                              {row.blockedReason}
-                            </div>
+                          <div className="font-bold text-[#0F172A]">{term.displayName}</div>
+                          {term.phone && (
+                            <div className="text-xs text-slate-500">{term.phone}</div>
                           )}
                         </td>
-                        <td className="py-4 px-4 text-right font-mono font-bold text-white tabular-nums">
-                          {row.credits}
+                        <td className="py-4 px-4 font-mono font-bold text-[#0F172A] tabular-nums">
+                          {term.macAddress}
+                        </td>
+                        <td className="py-4 px-4 font-mono font-bold text-[#2563EB] tabular-nums">
+                          {term.deviceKey}
+                        </td>
+                        <td className="py-4 px-4 text-xs font-bold">
+                          <span className={term.isBlocked ? 'text-red-600' : 'text-emerald-700'}>
+                            {term.isBlocked ? 'Bloqué' : 'Actif'}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4 text-right font-mono text-base font-extrabold text-[#0F172A] tabular-nums">
+                          {term.credits} cr.
                         </td>
                         <td className="py-4 px-6 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCreditModalTarget(row);
-                                setCreditDeltaInput('25');
-                                setCreditNoteInput('Vente pack crédits');
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              <Coins className="w-3.5 h-3.5" />
-                              Crédits
-                            </button>
-
-                            {row.isBlocked ? (
-                              <button
-                                type="button"
-                                disabled={mutating}
-                                onClick={() => void handleConfirmBlockToggle(row, false, '')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                              >
-                                <Unlock className="w-3.5 h-3.5" />
-                                Débloquer
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setBlockModalTarget(row);
-                                  setBlockReasonInput('Facture impayée — compte suspendu');
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-950/50 hover:bg-red-950 border border-red-800/60 text-red-300 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                              >
-                                <Ban className="w-3.5 h-3.5" />
-                                Bloquer
-                              </button>
-                            )}
-
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               disabled={mutating}
-                              onClick={() => void handleDeleteReseller(row)}
-                              title="Supprimer ce revendeur"
-                              className="p-1.5 bg-[#08090D] hover:bg-red-950/60 border border-[#1F2433] text-slate-400 hover:text-red-300 rounded-md transition-colors cursor-pointer"
+                              onClick={() => void handleAdjustTerminalCredits(term, 10)}
+                              className="px-2.5 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold rounded-md cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              +10 cr.
+                            </button>
+                            <button
+                              type="button"
+                              disabled={mutating}
+                              onClick={() => void handleAdjustTerminalCredits(term, 50)}
+                              className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#2563EB] text-xs font-bold rounded-md cursor-pointer"
+                            >
+                              +50 cr.
+                            </button>
+                            <button
+                              type="button"
+                              disabled={mutating}
+                              onClick={() => void handleAdjustTerminalCredits(term, -10)}
+                              className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-md cursor-pointer"
+                            >
+                              -10
+                            </button>
+                            <button
+                              type="button"
+                              disabled={mutating}
+                              onClick={() => void handleToggleTerminalBlock(term)}
+                              className={`px-2.5 py-1.5 text-xs font-bold rounded-md cursor-pointer ${
+                                term.isBlocked
+                                  ? 'bg-emerald-50 border border-emerald-300 text-emerald-800'
+                                  : 'bg-red-50 border border-red-200 text-red-700'
+                              }`}
+                            >
+                              {term.isBlocked ? 'Débloquer' : 'Bloquer'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={mutating}
+                              onClick={() => void handleDeleteTerminal(term)}
+                              className="p-1.5 bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 rounded-md cursor-pointer"
+                              title="Supprimer ce terminal revendeur"
+                            >
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         </td>
@@ -855,52 +1302,209 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
+          {/* Create Gmail Reseller Form */}
+          <form
+            onSubmit={handleCreateReseller}
+            className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 sm:p-7 space-y-5"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <UserPlus className="w-5 h-5 text-[#2563EB]" />
+                <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
+                  Créer aussi un revendeur par compte Gmail ({filteredResellers.length})
+                </h2>
+              </div>
+              <span className="text-xs text-slate-500">
+                Optionnel · Pour les revendeurs qui se connectent avec Google
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-3 space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Nom / Boutique</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={BLUEPRINT_LIMITS.DISPLAY_NAME_MAX}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Ex: Boutique Atlas TV"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
+                />
+              </div>
+
+              <div className="md:col-span-3 space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Adresse Gmail</label>
+                <input
+                  type="email"
+                  required
+                  maxLength={120}
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="revendeur@gmail.com"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
+                />
+              </div>
+
+              <div className="md:col-span-2 space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Crédits initiaux</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  value={newCredits}
+                  onChange={(e) => setNewCredits(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                />
+              </div>
+
+              <div className="md:col-span-2 space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Téléphone</label>
+                <input
+                  type="text"
+                  maxLength={BLUEPRINT_LIMITS.PHONE_MAX}
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="+212 6..."
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
+                />
+              </div>
+
+              <div className="md:col-span-2 flex items-end">
+                <button
+                  type="submit"
+                  disabled={creatingReseller}
+                  className="w-full py-2.5 px-4 bg-[#0F172A] hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                >
+                  {creatingReseller ? 'Création...' : 'Ajouter Gmail'}
+                </button>
+              </div>
+            </div>
+
+            {filteredResellers.length > 0 && (
+              <div className="overflow-x-auto pt-4 border-t border-slate-200">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs font-bold text-slate-600">
+                      <th className="py-2.5 px-4">Revendeur Gmail</th>
+                      <th className="py-2.5 px-4">Statut</th>
+                      <th className="py-2.5 px-4 text-right">Crédits</th>
+                      <th className="py-2.5 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-sm">
+                    {filteredResellers.map((row) => (
+                      <tr key={`${row.targetType}_${row.targetId}`}>
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-[#0F172A]">{row.displayName}</div>
+                          <div className="text-xs font-mono text-slate-500">{row.email}</div>
+                        </td>
+                        <td className="py-3 px-4 text-xs font-bold">
+                          <span className={row.isBlocked ? 'text-red-600' : 'text-emerald-700'}>
+                            {row.statusLabel}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-[#0F172A] tabular-nums">
+                          {row.credits}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCreditModalTarget(row);
+                                setCreditDeltaInput('25');
+                                setCreditNoteInput('Vente pack crédits');
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#2563EB] text-white text-xs font-bold rounded-md cursor-pointer"
+                            >
+                              <Coins className="w-3.5 h-3.5" />
+                              Crédits
+                            </button>
+                            {row.isBlocked ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleConfirmBlockToggle(row, false, '')}
+                                className="px-2.5 py-1 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold rounded-md cursor-pointer"
+                              >
+                                <Unlock className="w-3.5 h-3.5 inline mr-1" />
+                                Débloquer
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBlockModalTarget(row);
+                                  setBlockReasonInput('Facture impayée — compte suspendu');
+                                }}
+                                className="px-2.5 py-1 bg-red-50 border border-red-200 text-red-700 text-xs font-bold rounded-md cursor-pointer"
+                              >
+                                Bloquer
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteReseller(row)}
+                              className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </form>
+
           {/* Credit Sales Ledger */}
-          <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] overflow-hidden">
-            <div className="p-6 border-b border-[#1F2433]">
-              <h2 className="text-base font-bold text-white">
-                Journal des ventes & attributions de crédits ({transfers.length})
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+            <div className="p-6 border-b border-slate-200">
+              <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
+                Journal des ventes &amp; transferts de crédits ({transfers.length})
               </h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#1F2433] text-xs text-slate-400">
-                    <th className="py-3 px-6 font-medium">Date</th>
-                    <th className="py-3 px-4 font-medium">Revendeur</th>
-                    <th className="py-3 px-4 font-medium text-right">Variation</th>
-                    <th className="py-3 px-4 font-medium text-right">Nouveau solde</th>
-                    <th className="py-3 px-6 font-medium">Note</th>
+                  <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-bold text-slate-600">
+                    <th className="py-3 px-6">Date</th>
+                    <th className="py-3 px-4">Revendeur</th>
+                    <th className="py-3 px-4 text-right">Variation</th>
+                    <th className="py-3 px-4 text-right">Nouveau solde</th>
+                    <th className="py-3 px-6">Note</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1F2433] text-xs">
+                <tbody className="divide-y divide-slate-200 text-xs">
                   {transfers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 px-6 text-center text-slate-400">
+                      <td colSpan={5} className="py-8 px-6 text-center text-slate-500">
                         Aucune attribution de crédit enregistrée pour le moment.
                       </td>
                     </tr>
                   ) : (
                     transfers.slice(0, 25).map((tr) => (
-                      <tr key={tr.id} className="hover:bg-[#171B27]/50">
-                        <td className="py-3 px-6 font-mono text-slate-400 tabular-nums">
+                      <tr key={tr.id} className="hover:bg-slate-50">
+                        <td className="py-3 px-6 font-mono text-slate-600 tabular-nums">
                           {new Date(tr.createdAt).toLocaleString('fr-FR')}
                         </td>
                         <td className="py-3 px-4">
-                          <span className="text-white font-medium">{tr.targetName}</span>{' '}
+                          <span className="text-[#0F172A] font-bold">{tr.targetName}</span>{' '}
                           <span className="text-slate-500 font-mono">({tr.targetEmail})</span>
                         </td>
                         <td
                           className={`py-3 px-4 text-right font-mono font-bold tabular-nums ${
-                            tr.deltaCredits >= 0 ? 'text-emerald-400' : 'text-red-400'
+                            tr.deltaCredits >= 0 ? 'text-emerald-700' : 'text-red-600'
                           }`}
                         >
                           {tr.deltaCredits >= 0 ? `+${tr.deltaCredits}` : tr.deltaCredits} cr.
                         </td>
-                        <td className="py-3 px-4 text-right font-mono text-white tabular-nums">
+                        <td className="py-3 px-4 text-right font-mono font-bold text-[#0F172A] tabular-nums">
                           {tr.newBalance} cr.
                         </td>
-                        <td className="py-3 px-6 text-slate-300">{tr.note || '—'}</td>
+                        <td className="py-3 px-6 text-slate-600">{tr.note || '—'}</td>
                       </tr>
                     ))
                   )}
@@ -916,30 +1520,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* =================================================================== */}
       {activeTab === 'devices' && (
         <div className="space-y-6">
-          <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 sm:p-7 space-y-4">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 sm:p-7 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-white">
+              <h2 className="text-xl font-extrabold text-[#0F172A] font-['Outfit']">
                 Activation rapide Administrateur (Crédits ∞ Illimités)
               </h2>
-              <span className="text-xs text-[#38BDF8]">
+              <span className="text-xs font-bold text-[#2563EB]">
                 Synchronisation directe vers l’application Android (MAC + Device Key)
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div className="md:col-span-3 space-y-1.5">
-                <label className="text-xs text-slate-400">Adresse MAC</label>
+                <label className="text-xs font-bold text-slate-700">Adresse MAC</label>
                 <input
                   type="text"
                   maxLength={17}
                   value={quickMac}
                   onChange={(e) => setQuickMac(formatMacInput(e.target.value))}
                   placeholder="00:1A:79:XX:XX:XX"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm font-mono text-white tabular-nums"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
                 />
               </div>
               <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs text-slate-400">Device Key (6 chiffres)</label>
+                <label className="text-xs font-bold text-slate-700">Device Key (6 chiffres)</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -947,18 +1551,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={quickKey}
                   onChange={(e) => setQuickKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                   placeholder="688586"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm font-mono text-white tabular-nums"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
                 />
               </div>
               <div className="md:col-span-3 space-y-1.5">
-                <label className="text-xs text-slate-400">Note client</label>
+                <label className="text-xs font-bold text-slate-700">Note client</label>
                 <input
                   type="text"
                   maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
                   value={quickNote}
                   onChange={(e) => setQuickNote(e.target.value)}
                   placeholder="Ex: Client Salon VIP"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm text-white"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
                 />
               </div>
               <div className="md:col-span-4 flex items-center gap-2.5">
@@ -966,7 +1570,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="button"
                   disabled={mutating}
                   onClick={() => void handleQuickAdminActivate('active_yearly')}
-                  className="flex-1 py-2.5 px-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="flex-1 py-2.5 px-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Activer 1 An (∞)
                 </button>
@@ -974,7 +1578,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="button"
                   disabled={mutating}
                   onClick={() => void handleQuickAdminActivate('active_lifetime')}
-                  className="flex-1 py-2.5 px-3 bg-[#08090D] hover:bg-[#171B27] border border-[#38BDF8]/50 text-[#38BDF8] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Activer À vie (∞)
                 </button>
@@ -982,19 +1586,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] overflow-hidden">
-            <div className="p-6 border-b border-[#1F2433] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <h2 className="text-base font-bold text-white">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+            <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
                 Tous les appareils enregistrés ({filteredDevices.length})
               </h2>
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={deviceSearch}
                   onChange={(e) => setDeviceSearch(e.target.value)}
                   placeholder="Rechercher MAC ou Device Key..."
-                  className="pl-9 pr-3.5 py-2 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-xs text-white w-64"
+                  className="pl-9 pr-3.5 py-2 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-xs text-[#0F172A] w-64"
                 />
               </div>
             </div>
@@ -1002,38 +1606,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#1F2433] text-xs text-slate-400">
-                    <th className="py-3.5 px-6 font-medium">Adresse MAC</th>
-                    <th className="py-3.5 px-4 font-medium">Device Key</th>
-                    <th className="py-3.5 px-4 font-medium">Licence</th>
-                    <th className="py-3.5 px-4 font-medium">Expiration</th>
-                    <th className="py-3.5 px-6 font-medium text-right">Gestion & Sync</th>
+                  <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-bold text-slate-600">
+                    <th className="py-3.5 px-6">Adresse MAC</th>
+                    <th className="py-3.5 px-4">Device Key</th>
+                    <th className="py-3.5 px-4">Licence</th>
+                    <th className="py-3.5 px-4">Expiration</th>
+                    <th className="py-3.5 px-6 text-right">Gestion &amp; Sync</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1F2433] text-sm">
+                <tbody className="divide-y divide-slate-200 text-sm">
                   {filteredDevices.map((dev) => (
-                    <tr key={dev.id} className="hover:bg-[#171B27]/50">
-                      <td className="py-3.5 px-6 font-mono font-medium text-white tabular-nums">
+                    <tr key={dev.id} className="hover:bg-slate-50">
+                      <td className="py-3.5 px-6 font-mono font-bold text-[#0F172A] tabular-nums">
                         {dev.macAddress}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 tabular-nums">
+                      <td className="py-3.5 px-4 font-mono font-semibold text-slate-700 tabular-nums">
                         {dev.deviceKey}
                       </td>
-                      <td className="py-3.5 px-4 text-xs font-medium">
+                      <td className="py-3.5 px-4 text-xs font-bold">
                         <span
                           className={
                             dev.licenseType === 'active_lifetime' ||
                             dev.licenseType === 'active_yearly'
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-700'
                               : dev.licenseType === 'trial_7_days'
-                                ? 'text-amber-400'
-                                : 'text-red-400'
+                                ? 'text-amber-700'
+                                : 'text-red-600'
                           }
                         >
                           {getLicenseLabel(dev.licenseType)}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-xs font-mono text-slate-400 tabular-nums">
+                      <td className="py-3.5 px-4 text-xs font-mono text-slate-600 tabular-nums">
                         {dev.expiresAt === 'LIFETIME'
                           ? 'Illimitée'
                           : new Date(dev.expiresAt).toLocaleDateString('fr-FR')}
@@ -1043,7 +1647,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => void onOpenDevicePlaylists(dev.macAddress, dev.deviceKey)}
-                            className="px-2.5 py-1.5 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-xs font-medium text-white rounded-md whitespace-nowrap cursor-pointer"
+                            className="px-2.5 py-1.5 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-200 text-xs font-bold text-[#0F172A] rounded-md whitespace-nowrap cursor-pointer"
                           >
                             Playlists
                           </button>
@@ -1053,7 +1657,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               const r = await onForceSyncDevice(dev);
                               notify(r.ok ? 'ok' : 'error', r.message);
                             }}
-                            className="px-2.5 py-1.5 bg-[#08090D] hover:bg-[#171B27] border border-[#38BDF8]/40 text-xs font-medium text-[#38BDF8] rounded-md whitespace-nowrap cursor-pointer"
+                            className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-bold text-[#2563EB] rounded-md whitespace-nowrap cursor-pointer"
                           >
                             Sync APK
                           </button>
@@ -1069,7 +1673,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 });
                                 notify(r.ok ? 'ok' : 'error', r.message);
                               }}
-                              className="px-2.5 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-xs font-medium text-white rounded-md whitespace-nowrap cursor-pointer"
+                              className="px-2.5 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-xs font-bold text-white rounded-md whitespace-nowrap cursor-pointer"
                             >
                               À vie (∞)
                             </button>
@@ -1089,15 +1693,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* TAB 3: CONTACT MESSAGES INBOX                                       */}
       {/* =================================================================== */}
       {activeTab === 'messages' && (
-        <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] overflow-hidden">
-          <div className="p-6 border-b border-[#1F2433] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <Inbox className="w-5 h-5 text-[#38BDF8]" />
-              <h2 className="text-base font-bold text-white">
+              <Inbox className="w-5 h-5 text-[#2563EB]" />
+              <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
                 Demandes reçues via « Contactez-nous » ({filteredMessages.length})
               </h2>
             </div>
-            <div className="inline-flex items-center p-0.5 bg-[#08090D] border border-[#1F2433] rounded-lg">
+            <div className="inline-flex items-center p-1 bg-[#F8FAFC] border border-slate-200 rounded-lg">
               {(
                 [
                   ['all', 'Tous'],
@@ -1110,10 +1714,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   key={val}
                   type="button"
                   onClick={() => setMsgFilter(val)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     msgFilter === val
-                      ? 'bg-[#171B27] text-white'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[#2563EB] text-white'
+                      : 'text-slate-600 hover:text-[#0F172A]'
                   }`}
                 >
                   {label}
@@ -1123,25 +1727,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {filteredMessages.length === 0 ? (
-            <div className="p-12 text-center text-xs text-slate-400">
+            <div className="p-12 text-center text-sm text-slate-500">
               Aucun message client dans cette catégorie.
             </div>
           ) : (
-            <div className="divide-y divide-[#1F2433]">
+            <div className="divide-y divide-slate-200">
               {filteredMessages.map((msg) => (
-                <div key={msg.id} className="p-6 space-y-3 hover:bg-[#171B27]/40 transition-colors">
+                <div key={msg.id} className="p-6 space-y-3 hover:bg-slate-50 transition-colors">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="font-bold text-white">{msg.subject}</span>
-                        <span className="text-slate-500">·</span>
+                        <span className="font-extrabold text-[#0F172A]">{msg.subject}</span>
+                        <span className="text-slate-400">·</span>
                         <span
-                          className={`text-xs font-semibold ${
+                          className={`text-xs font-bold ${
                             msg.status === 'new'
-                              ? 'text-amber-400'
+                              ? 'text-amber-700'
                               : msg.status === 'replied'
-                                ? 'text-emerald-400'
-                                : 'text-slate-400'
+                                ? 'text-emerald-700'
+                                : 'text-slate-500'
                           }`}
                         >
                           {msg.status === 'new'
@@ -1151,8 +1755,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               : 'Lu'}
                         </span>
                       </div>
-                      <div className="text-xs text-slate-400">
-                        De <span className="text-slate-200 font-medium">{msg.name}</span> (
+                      <div className="text-xs text-slate-600">
+                        De <span className="text-[#0F172A] font-bold">{msg.name}</span> (
                         <span className="font-mono">{msg.email}</span>)
                         {msg.phone ? ` · Tél : ${msg.phone}` : ''}
                         {msg.macAddress ? ` · MAC : ${msg.macAddress}` : ''}
@@ -1163,7 +1767,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
 
-                  <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">
+                  <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
                     {msg.message}
                   </p>
 
@@ -1171,7 +1775,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <a
                       href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: ${msg.subject}`)}`}
                       onClick={() => void handleMessageStatus(msg.id, 'replied')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium rounded-md transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold rounded-md transition-colors"
                     >
                       <Mail className="w-3.5 h-3.5" />
                       Répondre par Email
@@ -1180,7 +1784,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleMessageStatus(msg.id, 'replied')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-xs font-medium text-emerald-300 rounded-md cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-xs font-bold text-emerald-800 rounded-md cursor-pointer"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Marquer répondu
@@ -1189,20 +1793,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        setNewName(msg.name);
-                        setNewEmail(msg.email);
-                        setNewPhone(msg.phone);
+                        setTermName(msg.name);
+                        setTermPhone(msg.phone);
+                        if (msg.macAddress && isValidMac(msg.macAddress)) {
+                          setTermMac(formatMacInput(msg.macAddress));
+                        }
                         setActiveTab('resellers');
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-xs font-medium text-[#38BDF8] rounded-md cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-bold text-[#2563EB] rounded-md cursor-pointer"
                     >
                       <UserPlus className="w-3.5 h-3.5" />
-                      Créer comme revendeur
+                      Créer comme revendeur MAC+Key
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleDeleteMessage(msg.id)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#08090D] hover:bg-red-950/60 border border-[#1F2433] text-xs text-slate-400 hover:text-red-300 rounded-md cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100 hover:bg-red-50 text-xs text-slate-600 hover:text-red-600 rounded-md cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1231,48 +1837,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* TAB 5: GLOBAL ACTIVATIONS AUDIT LOG                                 */}
       {/* =================================================================== */}
       {activeTab === 'history' && (
-        <div className="rounded-2xl bg-[#12151E] border border-[#1F2433] overflow-hidden">
-          <div className="p-6 border-b border-[#1F2433]">
-            <h2 className="text-base font-bold text-white">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-6 border-b border-slate-200">
+            <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
               Historique complet des activations ({activations.length})
             </h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#1F2433] text-xs text-slate-400">
-                  <th className="py-3 px-6 font-medium">Date</th>
-                  <th className="py-3 px-4 font-medium">Adresse MAC</th>
-                  <th className="py-3 px-4 font-medium">Formule</th>
-                  <th className="py-3 px-4 font-medium">Crédits</th>
-                  <th className="py-3 px-4 font-medium">Note</th>
-                  <th className="py-3 px-6 font-medium text-right">Opérateur</th>
+                <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-bold text-slate-600">
+                  <th className="py-3 px-6">Date</th>
+                  <th className="py-3 px-4">Adresse MAC</th>
+                  <th className="py-3 px-4">Formule</th>
+                  <th className="py-3 px-4">Crédits</th>
+                  <th className="py-3 px-4">Note</th>
+                  <th className="py-3 px-6 text-right">Opérateur</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1F2433] text-xs">
+              <tbody className="divide-y divide-slate-200 text-xs">
                 {activations.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 px-6 text-center text-slate-400">
+                    <td colSpan={6} className="py-8 px-6 text-center text-slate-500">
                       Aucune activation enregistrée.
                     </td>
                   </tr>
                 ) : (
                   activations.map((act) => (
-                    <tr key={act.id} className="hover:bg-[#171B27]/50">
-                      <td className="py-3 px-6 font-mono text-slate-400 tabular-nums">
+                    <tr key={act.id} className="hover:bg-slate-50">
+                      <td className="py-3 px-6 font-mono text-slate-600 tabular-nums">
                         {new Date(act.createdAt).toLocaleString('fr-FR')}
                       </td>
-                      <td className="py-3 px-4 font-mono text-white font-medium tabular-nums">
+                      <td className="py-3 px-4 font-mono text-[#0F172A] font-bold tabular-nums">
                         {act.macAddress}
                       </td>
-                      <td className="py-3 px-4 text-emerald-400 font-medium">
+                      <td className="py-3 px-4 text-emerald-700 font-bold">
                         {act.plan === 'active_lifetime' ? 'À vie (Lifetime)' : '1 An'}
                       </td>
-                      <td className="py-3 px-4 font-mono text-slate-200 tabular-nums">
+                      <td className="py-3 px-4 font-mono font-bold text-[#0F172A] tabular-nums">
                         {act.creditsUsed === 0 ? 'Admin (∞)' : `-${act.creditsUsed} cr.`}
                       </td>
-                      <td className="py-3 px-4 text-slate-300">{act.note || '—'}</td>
-                      <td className="py-3 px-6 text-right text-slate-400">
+                      <td className="py-3 px-4 text-slate-700">{act.note || '—'}</td>
+                      <td className="py-3 px-6 text-right font-mono text-slate-600">
                         {act.activatedByEmail}
                       </td>
                     </tr>
@@ -1285,32 +1891,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* MODAL: SELL / ADJUST CREDITS FOR A RESELLER                         */}
+      {/* MODAL: SELL / ADJUST CREDITS FOR A GMAIL RESELLER                   */}
       {/* =================================================================== */}
       {creditModalTarget && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 space-y-5">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg p-6 space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white">Vendre / Ajuster des crédits</h3>
+              <h3 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
+                Vendre / Ajuster des crédits
+              </h3>
               <button
                 type="button"
                 onClick={() => setCreditModalTarget(null)}
-                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="p-1 text-slate-500 hover:text-[#0F172A] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="rounded-xl bg-[#08090D] border border-[#1F2433] p-4 space-y-1 text-xs">
-              <div className="font-semibold text-white">{creditModalTarget.displayName}</div>
-              <div className="font-mono text-slate-400">{creditModalTarget.email}</div>
-              <div className="text-slate-300 pt-1">
+            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-4 space-y-1 text-xs">
+              <div className="font-bold text-[#0F172A]">{creditModalTarget.displayName}</div>
+              <div className="font-mono text-slate-600">{creditModalTarget.email}</div>
+              <div className="text-slate-700 pt-1">
                 Solde actuel :{' '}
-                <span className="font-mono font-bold text-[#38BDF8] tabular-nums">
+                <span className="font-mono font-bold text-[#2563EB] tabular-nums">
                   {creditModalTarget.credits} crédits
                 </span>
               </div>
@@ -1322,10 +1930,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   key={preset}
                   type="button"
                   onClick={() => setCreditDeltaInput(String(preset))}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-mono tabular-nums cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-mono font-bold tabular-nums cursor-pointer ${
                     creditDeltaInput === String(preset)
                       ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                      : 'bg-[#08090D] border-[#1F2433] text-slate-300 hover:text-white'
+                      : 'bg-[#F8FAFC] border-slate-300 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   {preset > 0 ? `+${preset}` : preset}
@@ -1335,25 +1943,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="text-xs text-slate-400">
+                <label className="text-xs font-bold text-slate-700">
                   Nombre de crédits à ajouter (ou négatif pour retirer)
                 </label>
                 <input
                   type="number"
                   value={creditDeltaInput}
                   onChange={(e) => setCreditDeltaInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm font-mono text-white tabular-nums"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-slate-400">Note / Référence paiement</label>
+                <label className="text-xs font-bold text-slate-700">Note / Référence paiement</label>
                 <input
                   type="text"
                   maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
                   value={creditNoteInput}
                   onChange={(e) => setCreditNoteInput(e.target.value)}
                   placeholder="Ex: Virement reçu — Pack 50 crédits"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-[#38BDF8] focus:outline-none text-sm text-white"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
                 />
               </div>
             </div>
@@ -1362,7 +1970,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setCreditModalTarget(null)}
-                className="px-4 py-2 text-xs text-slate-300 hover:text-white cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-[#0F172A] cursor-pointer"
               >
                 Annuler
               </button>
@@ -1370,7 +1978,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 type="button"
                 disabled={mutating}
                 onClick={() => void handleConfirmAdjustCredits()}
-                className="px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                className="px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold rounded-lg cursor-pointer"
               >
                 {mutating ? 'Mise à jour...' : 'Valider les crédits'}
               </button>
@@ -1386,38 +1994,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 space-y-5">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg p-6 space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <Ban className="w-5 h-5 text-red-400" />
+              <h3 className="text-lg font-extrabold text-[#0F172A] flex items-center gap-2 font-['Outfit']">
+                <Ban className="w-5 h-5 text-red-600" />
                 Bloquer ce revendeur
               </h3>
               <button
                 type="button"
                 onClick={() => setBlockModalTarget(null)}
-                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="p-1 text-slate-500 hover:text-[#0F172A] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Le revendeur <span className="font-semibold text-white">{blockModalTarget.displayName}</span>{' '}
-              (<span className="font-mono">{blockModalTarget.email}</span>) sera immédiatement
-              bloqué côté serveur Firestore et ne pourra plus utiliser ses crédits ni activer
-              d’appareils tant que vous ne le débloquez pas.
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Le revendeur{' '}
+              <span className="font-bold text-[#0F172A]">{blockModalTarget.displayName}</span> (
+              <span className="font-mono">{blockModalTarget.email}</span>) sera immédiatement bloqué
+              côté serveur Firestore et ne pourra plus utiliser ses crédits ni activer d’appareils.
             </p>
 
             <div className="space-y-1.5">
-              <label className="text-xs text-slate-400">Motif du blocage (affiché au revendeur)</label>
+              <label className="text-xs font-bold text-slate-700">
+                Motif du blocage (affiché au revendeur)
+              </label>
               <input
                 type="text"
                 maxLength={BLUEPRINT_LIMITS.NOTE_MAX}
                 value={blockReasonInput}
                 onChange={(e) => setBlockReasonInput(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-[#08090D] border border-[#1F2433] focus:border-red-500 focus:outline-none text-sm text-white"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-red-500 focus:bg-white focus:outline-none text-sm text-[#0F172A]"
               />
             </div>
 
@@ -1425,7 +2035,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setBlockModalTarget(null)}
-                className="px-4 py-2 text-xs text-slate-300 hover:text-white cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-[#0F172A] cursor-pointer"
               >
                 Annuler
               </button>
@@ -1435,7 +2045,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={() =>
                   void handleConfirmBlockToggle(blockModalTarget, true, blockReasonInput)
                 }
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 {mutating ? 'Blocage...' : 'Confirmer le blocage'}

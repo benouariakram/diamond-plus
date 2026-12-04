@@ -634,6 +634,156 @@
         "playlistsJson",
         "updatedAt"
       ]
+    },
+    "PortalSettings": {
+      "title": "PortalSettings",
+      "description": "Global site, application version, Downloader code, pricing, and contact settings editable from the Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "downloaderCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20
+        },
+        "appVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "apkDownloadUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 2000
+        },
+        "trialDays": {
+          "type": "number"
+        },
+        "priceYearlyMad": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "priceYearlyEur": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "priceLifetimeMad": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "priceLifetimeEur": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "supportWhatsapp": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "supportEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "announcementText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "downloaderCode",
+        "appVersion",
+        "apkDownloadUrl",
+        "trialDays",
+        "priceYearlyMad",
+        "priceYearlyEur",
+        "priceLifetimeMad",
+        "priceLifetimeEur",
+        "supportWhatsapp",
+        "supportEmail",
+        "announcementText",
+        "updatedAt"
+      ]
+    },
+    "ResellerTerminal": {
+      "title": "ResellerTerminal",
+      "description": "Capability-keyed (MAC_KEY) reseller account allowing resellers to log in with a MAC Address and 6-digit Device Key to activate clients and sell/transfer credits.",
+      "type": "object",
+      "properties": {
+        "syncId": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 24
+        },
+        "macAddress": {
+          "type": "string",
+          "minLength": 17,
+          "maxLength": 17,
+          "pattern": "^([0-9A-F]{2}:){5}[0-9A-F]{2}$"
+        },
+        "deviceKey": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[0-9]{6}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "credits": {
+          "type": "number"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedReason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "syncId",
+        "macAddress",
+        "deviceKey",
+        "displayName",
+        "email",
+        "phone",
+        "credits",
+        "isBlocked",
+        "blockedReason",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -648,6 +798,14 @@
     "/deviceSync/{syncId}": {
       "schema": { "$ref": "#/entities/DeviceSync" },
       "description": "Non-PII capability-keyed (MAC_KEY) real-time sync document shared between the email-less client web portal and the native Diamond+ multi-device app."
+    },
+    "/portalSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PortalSettings" },
+      "description": "Global portal configuration (Downloader code, APK version, license prices, contact details) managed by the administrator."
+    },
+    "/resellerTerminals/{syncId}": {
+      "schema": { "$ref": "#/entities/ResellerTerminal" },
+      "description": "MAC Address + 6-digit Device Key reseller accounts for activating client MACs and selling/transferring credits."
     },
     "/resellers/{resellerId}": {
       "schema": { "$ref": "#/entities/ResellerProfile" },

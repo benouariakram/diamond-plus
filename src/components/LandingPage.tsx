@@ -18,16 +18,18 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  DEFAULT_PORTAL_SETTINGS,
   DEMO_DEVICE_KEY,
   DEMO_MAC,
-  DOWNLOADER_CODE,
   formatMacInput,
   isValidDeviceKey,
   isValidMac,
   type AppSection,
+  type PortalSettings,
 } from '../types/diamond';
 
 interface LandingPageProps {
+  portalSettings?: PortalSettings;
   onNavigate: (section: AppSection) => void;
   onQuickDeviceAction?: (
     mac: string,
@@ -39,142 +41,49 @@ interface LandingPageProps {
 const HERO_IMAGE = '/src/assets/images/hero_tv_livingroom_1796066861848.jpg';
 const CINEMA_IMAGE = '/src/assets/images/vod_cinema_backdrop_1796066862767.jpg';
 const HARDWARE_IMAGE = '/src/assets/images/android_tv_hardware_1796066864134.jpg';
-const DIRECT_APK_URL =
-  'https://github.com/benouariakram/diamond-plus/releases/latest/download/DiamondPlus-v2.4.0.apk';
 const GITHUB_ACTIONS_URL =
   'https://github.com/benouariakram/diamond-plus/actions/workflows/build-apk.yml';
-
-const COMPATIBLE_DEVICES = [
-  { name: 'Android TV & Mi Box', detail: 'Focus D-Pad Or haute visibilité · Quick-Zap OK' },
-  { name: 'Google TV 4K', detail: 'Chromecast, Sony Bravia, TCL & Philips' },
-  { name: 'Amazon Fire TV Stick', detail: 'Fire OS · Installation directe code 849201' },
-  { name: 'Nvidia Shield TV Pro', detail: 'Décodage matériel Media3 4K HDR 60fps' },
-  { name: 'Mobile & Tablette Android', detail: 'Interface tactile adaptative & mode hors-ligne' },
-];
 
 const CORE_CAPABILITIES = [
   {
     index: '01.',
-    title: 'Navigation TV D-Pad Or & Quick-Zap Live TV (Touche OK)',
+    title: 'Identité Permanente MAC & Device Key + Playlists Conservées',
     description:
-      'Repérage visuel instantané sur Mi Box et Android TV grâce au contour lumineux Or #F5A623 sur chaque film, série et menu. En plein écran Live TV, appuyez sur OK pour ouvrir le tiroir Quick-Zap et changer de catégorie ou de chaîne avec Haut/Bas/Gauche/Droite.',
+      'Votre Adresse MAC et votre Device Key sont liées de façon permanente à l’empreinte matérielle de votre appareil. Même si votre client désinstalle et réinstalle l’application, il retrouve exactement la même MAC, la même Device Key et toutes ses playlists.',
     span: 'lg:col-span-2',
   },
   {
     index: '02.',
-    title: '15 Jours d’Essai Gratuit & Activation Cloud Instantanée',
+    title: 'Synchronisation Bidirectionnelle App TV ↔ Site Web',
     description:
-      'Chaque appareil bénéficie automatiquement de 15 jours d’essai complet dès l’installation. À l’expiration, connectez-vous simplement sur ce portail avec votre Adresse MAC et votre Device Key pour activer votre licence 1 An ou À vie.',
+      'Ajoutez une playlist M3U ou Xtream Codes directement depuis l’application Android TV ou depuis ce site web : elle est synchronisée instantanément dans les deux sens sur votre compte MAC + Device Key.',
     span: 'lg:col-span-1',
   },
   {
     index: '03.',
+    title: 'Navigation TV D-Pad Or & Quick-Zap Live TV (Touche OK)',
+    description:
+      'Repérage visuel instantané sur Mi Box et Android TV grâce au contour lumineux Or #F5A623 sur chaque film, série et menu. En plein écran Live TV, appuyez sur OK pour ouvrir le tiroir Quick-Zap et changer de catégorie ou de chaîne.',
+    span: 'lg:col-span-1',
+  },
+  {
+    index: '04.',
     title: 'Architecture Room SQLite Anti-Crash (50 000+ Séries & Films)',
     description:
       'Indexation en flux continu par lots et pagination matérielle. Même les catalogues Xtream Codes et M3U les plus volumineux s’ouvrent instantanément sans saturation mémoire ni fermeture sur boîtiers TV.',
     span: 'lg:col-span-1',
   },
   {
-    index: '04.',
-    title: 'Moteur 4K / 60fps AndroidX Media3 (ExoPlayer)',
-    description:
-      'Bascule automatique entre décodage matériel et logiciel, sélection en direct des pistes audio et sous-titres, rattrapage Replay TV et guide EPG XMLTV en temps réel.',
-    span: 'lg:col-span-1',
-  },
-  {
     index: '05.',
-    title: 'Écran d’accueil épuré & Confidentialité MAC / Clé',
+    title: 'Moteur 4K / 60fps AndroidX Media3 & Accueil Épuré',
     description:
-      'L’écran d’accueil TV met 100 % en valeur vos films, séries et chaînes en direct. Votre Adresse MAC et votre Device Key restent protégées dans les onglets Playlists, Activation et Paramètres.',
+      'Écran d’accueil TV épuré avec l’emblème diamant seul, bascule automatique décodage matériel/logiciel, pistes audio et sous-titres en direct, Replay TV et guide EPG XMLTV en temps réel.',
     span: 'lg:col-span-1',
-  },
-];
-
-const PRICING_PLANS = [
-  {
-    index: '01 · DÉCOUVERTE',
-    name: 'Essai Gratuit 15 Jours',
-    priceMad: '0 MAD',
-    priceEur: '0,00 €',
-    period: '15 jours complets · Automatique au 1er lancement',
-    highlight: false,
-    ctaLabel: 'Télécharger & Essayer 15 Jours',
-    action: 'download' as const,
-    features: [
-      'Activé automatiquement sur tout nouvel appareil Android TV / Box',
-      'Accès illimité Live TV, Films, Séries, Replay & EPG 4K',
-      'Synchronisation Web instantanée par MAC & Device Key',
-      'Verrouillage automatique après 15 jours avec QR code d’activation',
-    ],
-  },
-  {
-    index: '02 · LICENCE ANNUELLE',
-    name: 'Licence Standard 1 An',
-    priceMad: '40,00 MAD',
-    priceEur: '7,99 €',
-    period: 'Validité 365 jours · 1 Crédit Revendeur',
-    highlight: false,
-    ctaLabel: 'Activer ma MAC (1 An)',
-    action: 'activate' as const,
-    features: [
-      'Déblocage immédiat de votre téléviseur ou boîtier Android TV',
-      'Playlists M3U / M3U8 & portails Xtream Codes illimités',
-      'Contrôle parental par PIN & réglages TV à distance',
-      'Support technique prioritaire & mises à jour Media3',
-    ],
-  },
-  {
-    index: '03 · LICENCE PRESTIGE',
-    name: 'Licence À Vie (Lifetime)',
-    priceMad: '114,99 MAD',
-    priceEur: '14,99 €',
-    period: 'Paiement unique · Aucun abonnement mensuel',
-    highlight: true,
-    ctaLabel: 'Activer ma MAC À Vie',
-    action: 'activate' as const,
-    features: [
-      'Activation permanente sans aucune date d’expiration',
-      'Toutes les fonctionnalités 4K HDR, Quick-Zap & Téléchargements',
-      'Transfert de licence assisté en cas de changement de boîtier TV',
-      'Idéal pour les clients finaux et installations clés en main',
-    ],
-  },
-];
-
-const FAQ_ITEMS = [
-  {
-    question: 'Comment fonctionne la période d’essai gratuite de 15 jours ?',
-    answer:
-      'Dès que vous installez et ouvrez Diamond+ sur votre Android TV, Mi Box, Fire Stick ou smartphone, votre appareil reçoit automatiquement une licence d’essai gratuite de 15 jours. À la fin des 15 jours, l’application affiche l’écran d’activation avec votre Adresse MAC et votre Device Key pour vous permettre d’activer une licence 1 An ou À vie sur ce site.',
-  },
-  {
-    question: 'Où trouver mon Adresse MAC et ma Device Key dans l’application ?',
-    answer:
-      'Pour garder votre page d’accueil TV propre et élégante, l’Adresse MAC et la Device Key à 6 chiffres sont masquées sur l’écran d’accueil et accessibles à tout moment dans les menus « Playlists », « Activer » et « Paramètres » (ainsi que sur l’écran de fin d’essai 15 jours).',
-  },
-  {
-    question: 'Comment changer de chaîne en plein écran avec la télécommande ?',
-    answer:
-      'Pendant la lecture d’une chaîne Live TV en plein écran, appuyez sur le bouton central OK (Entrée) de votre télécommande pour afficher le tiroir Quick-Zap. Utilisez les flèches Haut/Bas/Gauche/Droite pour naviguer entre les catégories et les chaînes avec un contour Or haute visibilité, puis appuyez sur OK pour zapper instantanément.',
-  },
-  {
-    question: 'Diamond+ inclut-il des chaînes TV ou des abonnements ?',
-    answer:
-      'Non. Diamond+ est exclusivement un lecteur multimédia (Media Player) vide. Nous ne fournissons, ne vendons et n’hébergeons aucune chaîne, playlist M3U, film ou flux vidéo. Vous devez connecter vos propres listes de lecture M3U ou identifiants Xtream Codes.',
-  },
-  {
-    question: 'Comment installer Diamond+ sur Mi Box, Android TV ou Fire Stick ?',
-    answer:
-      'Installez l’application gratuite Downloader depuis le Play Store ou l’Amazon Appstore, puis saisissez le code court 849201 pour télécharger et installer directement la dernière version stable de l’APK Diamond+.',
-  },
-  {
-    question: 'Je suis revendeur, comment activer les appareils de mes clients ?',
-    answer:
-      'Rendez-vous dans l’onglet « Revendeur » pour activer n’importe quelle adresse MAC cliente en 1 clic (1 crédit = 1 An, 2 crédits = À vie). Les appareils de vos clients se débloquent en temps réel sans qu’ils aient besoin de saisir d’adresse e-mail.',
   },
 ];
 
 export const LandingPage: React.FC<LandingPageProps> = ({
+  portalSettings = DEFAULT_PORTAL_SETTINGS,
   onNavigate,
   onQuickDeviceAction,
 }) => {
@@ -190,9 +99,102 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickError, setQuickError] = useState('');
 
+  const compatibleDevices = [
+    { name: 'Android TV & Mi Box', detail: 'Focus D-Pad Or haute visibilité · Quick-Zap OK' },
+    { name: 'Google TV 4K', detail: 'Chromecast, Sony Bravia, TCL & Philips' },
+    {
+      name: 'Amazon Fire TV Stick',
+      detail: `Fire OS · Installation directe code ${portalSettings.downloaderCode}`,
+    },
+    { name: 'Nvidia Shield TV Pro', detail: 'Décodage matériel Media3 4K HDR 60fps' },
+    {
+      name: 'Mobile & Tablette Android',
+      detail: 'Interface tactile adaptative & mode hors-ligne',
+    },
+  ];
+
+  const pricingPlans = [
+    {
+      index: '01 · DÉCOUVERTE',
+      name: `Essai Gratuit ${portalSettings.trialDays} Jours`,
+      priceMad: '0 MAD',
+      priceEur: '0,00 €',
+      period: `${portalSettings.trialDays} jours complets · Automatique au 1er lancement`,
+      highlight: false,
+      ctaLabel: `Télécharger & Essayer ${portalSettings.trialDays} Jours`,
+      action: 'download' as const,
+      features: [
+        'Activé automatiquement sur tout nouvel appareil Android TV / Box',
+        'MAC Address, Device Key & playlists conservées même après réinstallation',
+        'Synchronisation bidirectionnelle Application TV ↔ Portail Web',
+        `Verrouillage automatique après ${portalSettings.trialDays} jours avec QR code d’activation`,
+      ],
+    },
+    {
+      index: '02 · LICENCE ANNUELLE',
+      name: 'Licence Standard 1 An',
+      priceMad: portalSettings.priceYearlyMad,
+      priceEur: portalSettings.priceYearlyEur,
+      period: 'Validité 365 jours · 1 Crédit Revendeur',
+      highlight: false,
+      ctaLabel: 'Activer ma MAC (1 An)',
+      action: 'activate' as const,
+      features: [
+        'Déblocage immédiat de votre téléviseur ou boîtier Android TV',
+        'Playlists M3U / M3U8 & portails Xtream Codes illimités',
+        'Contrôle parental par PIN & réglages TV à distance',
+        'Support technique prioritaire & mises à jour Media3',
+      ],
+    },
+    {
+      index: '03 · LICENCE PRESTIGE',
+      name: 'Licence À Vie (Lifetime)',
+      priceMad: portalSettings.priceLifetimeMad,
+      priceEur: portalSettings.priceLifetimeEur,
+      period: 'Paiement unique · 2 Crédits Revendeur',
+      highlight: true,
+      ctaLabel: 'Activer ma MAC À Vie',
+      action: 'activate' as const,
+      features: [
+        'Activation permanente sans aucune date d’expiration',
+        'Conservation garantie de votre MAC, Device Key et playlists',
+        'Toutes les fonctionnalités 4K HDR, Quick-Zap & Téléchargements',
+        'Idéal pour les clients finaux et installations clés en main',
+      ],
+    },
+  ];
+
+  const faqItems = [
+    {
+      question:
+        'Si je désinstalle et réinstalle l’application, est-ce que je garde ma MAC, ma Device Key et mes playlists ?',
+      answer:
+        'Oui, à 100 %. L’Adresse MAC et la Device Key sont générées de manière permanente à partir de l’identifiant matériel unique de votre téléviseur ou boîtier Android. Même après une désinstallation et une réinstallation, vous retrouvez exactement la même Adresse MAC, la même Device Key et toutes vos playlists sauvegardées dans le Cloud.',
+    },
+    {
+      question:
+        'Les playlists ajoutées depuis l’application TV sont-elles synchronisées sur le site web ?',
+      answer:
+        'Oui. La synchronisation est bidirectionnelle : toute playlist ajoutée depuis l’application Android TV est automatiquement synchronisée sur votre espace Web (MAC + Device Key), et toute playlist ajoutée sur le site Web apparaît instantanément dans l’application.',
+    },
+    {
+      question: `Comment fonctionne la période d’essai gratuite de ${portalSettings.trialDays} jours ?`,
+      answer: `Dès l’installation de Diamond+ (version v${portalSettings.appVersion}), votre appareil bénéficie automatiquement de ${portalSettings.trialDays} jours d’essai gratuit. À l’expiration, connectez-vous sur ce site avec votre Adresse MAC et votre Device Key pour activer une licence 1 An (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur}) ou À vie (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur}).`,
+    },
+    {
+      question: 'Comment installer Diamond+ sur Mi Box, Android TV ou Fire Stick ?',
+      answer: `Ouvrez l’application gratuite Downloader sur votre téléviseur ou boîtier et entrez le code ${portalSettings.downloaderCode} pour télécharger directement la version v${portalSettings.appVersion} de l’APK Diamond+.`,
+    },
+    {
+      question: 'Comment fonctionne la connexion Revendeur par Adresse MAC et Device Key ?',
+      answer:
+        'Dans l’onglet « Revendeur », chaque revendeur peut se connecter directement avec son Adresse MAC revendeur et sa Device Key à 6 chiffres pour activer les appareils de ses clients ou vendre/transférer des crédits.',
+    },
+  ];
+
   const handleCopyDownloaderCode = async () => {
     try {
-      await navigator.clipboard.writeText(DOWNLOADER_CODE);
+      await navigator.clipboard.writeText(portalSettings.downloaderCode);
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2200);
     } catch {
@@ -226,34 +228,51 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
   };
 
+  const whatsappDigits = portalSettings.supportWhatsapp.replace(/[^0-9]/g, '') || '212600000000';
+
   return (
-    <div className="space-y-24 pb-24">
+    <div className="space-y-24 pb-24 bg-white text-[#0F172A]">
       {/* =================================================================== */}
-      {/* HERO SECTION (Flagship Commercial Showcase + 15-Day Free Trial)     */}
+      {/* HERO SECTION (Clean White Background + High-Legibility Typography)  */}
       {/* =================================================================== */}
       <section className="max-w-7xl mx-auto px-6 pt-10 lg:pt-14">
+        {portalSettings.announcementText && (
+          <div className="mb-8 rounded-2xl bg-[#F8FAFC] border border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm sm:text-base font-semibold text-[#0F172A]">
+              <span className="text-[#1D4ED8] font-bold mr-2">Information :</span>
+              {portalSettings.announcementText}
+            </div>
+            <span className="text-xs font-mono font-bold text-[#D97706] tabular-nums">
+              APK v{portalSettings.appVersion} · Code Downloader {portalSettings.downloaderCode}
+            </span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-            <div className="text-xs font-mono uppercase tracking-[0.18em] text-[#F5A623]">
-              ANDROID TV · MI BOX · GOOGLE TV · FIRE STICK · ESSAI GRATUIT 15 JOURS
+            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-[0.15em] text-[#1D4ED8]">
+              ANDROID TV · MI BOX · GOOGLE TV · FIRE STICK · ESSAI GRATUIT{' '}
+              {portalSettings.trialDays} JOURS
             </div>
 
-            <h1 className="text-[clamp(2.35rem,4.2vw,3.65rem)] font-bold tracking-tight leading-[1.06] text-white">
+            <h1 className="text-[clamp(2.4rem,4.3vw,3.75rem)] font-extrabold tracking-tight leading-[1.08] text-[#0F172A]">
               L’expérience IPTV &amp; Media Player 4K ultime sur grand écran
             </h1>
 
-            <p className="text-base lg:text-lg text-slate-300 leading-relaxed max-w-xl">
+            <p className="text-lg text-slate-600 leading-relaxed max-w-xl">
               Conçu pour une réactivité immédiate à la télécommande. Profitez de{' '}
-              <span className="text-white font-semibold">15 jours d’essai gratuit</span> dès
-              l’installation, synchronisez vos playlists M3U &amp; Xtream Codes en temps réel et
-              activez votre appareil à distance en un clic.
+              <span className="text-[#0F172A] font-bold">
+                {portalSettings.trialDays} jours d’essai gratuit
+              </span>{' '}
+              dès l’installation, conservez la même Adresse MAC et Device Key même après
+              réinstallation et synchronisez vos playlists entre l’application et le site web.
             </p>
 
             <div className="flex flex-wrap items-center gap-3.5 pt-1">
               <button
                 type="button"
                 onClick={() => onNavigate('portal')}
-                className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-[#F5A623] hover:bg-[#D98E16] text-[#08090D] text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2.5 px-6 py-4 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-base font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
               >
                 Connexion MAC &amp; Playlists
                 <ArrowRight className="w-4 h-4" />
@@ -262,45 +281,49 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('activation')}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-[#D97706] hover:bg-[#B45309] text-white text-base font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
               >
                 <Zap className="w-4 h-4" />
-                Activer ma Licence TV
+                Activer Licence / Revendeur
               </button>
 
               <a
                 href="#download-section"
-                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-[#12151E] hover:bg-[#1A1F2E] text-slate-100 border border-[#1F2433] text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-4 bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] border border-slate-300 text-base font-bold rounded-xl transition-colors whitespace-nowrap shrink-0"
               >
-                <Download className="w-4 h-4 text-[#38BDF8]" />
-                APK v2.4.0
+                <Download className="w-4 h-4 text-[#1D4ED8]" />
+                APK v{portalSettings.appVersion}
               </a>
             </div>
 
-            <div className="pt-5 border-t border-[#1F2433] grid grid-cols-3 gap-6">
+            <div className="pt-6 border-t border-slate-200 grid grid-cols-3 gap-6">
               <div>
-                <div className="text-xl sm:text-2xl font-bold text-[#F5A623] font-mono tabular-nums">
-                  15 Jours
+                <div className="text-2xl sm:text-3xl font-extrabold text-[#D97706] font-mono tabular-nums">
+                  {portalSettings.trialDays} Jours
                 </div>
-                <div className="text-xs text-slate-400 mt-1">Essai gratuit automatique</div>
+                <div className="text-sm text-slate-600 mt-1 font-medium">
+                  Essai gratuit automatique
+                </div>
               </div>
               <div>
-                <div className="text-xl sm:text-2xl font-bold text-white font-mono tabular-nums">
+                <div className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
                   4K 60fps
                 </div>
-                <div className="text-xs text-slate-400 mt-1">Moteur Media3 &amp; Quick-Zap OK</div>
+                <div className="text-sm text-slate-600 mt-1 font-medium">
+                  MAC &amp; Playlists permanentes
+                </div>
               </div>
               <div>
-                <div className="text-xl sm:text-2xl font-bold text-[#38BDF8] font-mono tabular-nums">
-                  {DOWNLOADER_CODE}
+                <div className="text-2xl sm:text-3xl font-extrabold text-[#1D4ED8] font-mono tabular-nums">
+                  {portalSettings.downloaderCode}
                 </div>
-                <div className="text-xs text-slate-400 mt-1">Code Downloader TV</div>
+                <div className="text-sm text-slate-600 mt-1 font-medium">Code Downloader TV</div>
               </div>
             </div>
           </div>
 
           <div className="lg:col-span-6 flex">
-            <div className="relative w-full rounded-2xl overflow-hidden border border-[#1F2433] bg-[#12151E] min-h-[360px] lg:h-full">
+            <div className="relative w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 min-h-[380px] lg:h-full shadow-sm">
               {!heroImgFailed ? (
                 <img
                   src={HERO_IMAGE}
@@ -310,19 +333,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[#12151E] via-[#0B1224] to-[#08090D] flex items-center justify-center p-8">
-                  <Tv className="w-16 h-16 text-[#F5A623]" />
+                <div className="w-full h-full bg-slate-900 flex items-center justify-center p-8">
+                  <Tv className="w-16 h-16 text-[#F59E0B]" />
                 </div>
               )}
 
-              <div className="absolute inset-0 bg-gradient-to-t from-[#08090D] via-[#08090D]/40 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
 
               <div className="absolute bottom-0 inset-x-0 p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-xs text-[#F5A623] font-mono font-semibold uppercase tracking-wider">
-                    Interface TV 10-Foot · Focus D-Pad Or #F5A623
+                <div className="space-y-1.5">
+                  <div className="text-xs text-[#FBBF24] font-mono font-bold uppercase tracking-wider">
+                    Interface TV 10-Foot · Logo Diamant Épuré
                   </div>
-                  <p className="text-sm text-slate-200 max-w-sm">
+                  <p className="text-sm sm:text-base text-white/95 max-w-md font-medium">
                     Navigation télécommande ultra-visible sur Films, Séries et Live TV avec zapping
                     rapide des catégories par touche OK en plein écran.
                   </p>
@@ -330,9 +353,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('tv-preview')}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#08090D]/95 hover:bg-[#12151E] border border-[#F5A623]/60 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-3 bg-white hover:bg-slate-100 text-[#0F172A] text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
                 >
-                  <Play className="w-3.5 h-3.5 text-[#F5A623]" />
+                  <Play className="w-4 h-4 text-[#D97706]" />
                   Simulateur Android TV
                 </button>
               </div>
@@ -343,25 +366,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ================================================================= */}
         {/* INTERACTIVE QUICK MAC + DEVICE KEY ACCESS TERMINAL                */}
         {/* ================================================================= */}
-        <div className="mt-10 rounded-2xl bg-[#12151E] border border-[#1F2433] p-6 sm:p-8">
+        <div className="mt-12 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-8 shadow-xs">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
-            <div className="lg:col-span-4 space-y-1.5">
-              <div className="text-xs font-mono uppercase tracking-wider text-[#F5A623] flex items-center gap-2">
-                <KeyRound className="w-3.5 h-3.5" />
+            <div className="lg:col-span-4 space-y-2">
+              <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#1D4ED8] flex items-center gap-2">
+                <KeyRound className="w-4 h-4" />
                 Connexion Rapide Client (Sans e-mail)
               </div>
-              <h2 className="text-lg font-bold text-white">
-                Accédez à votre TV par Adresse MAC &amp; Clé
+              <h2 className="text-xl font-extrabold text-[#0F172A]">
+                Accédez à vos Playlists synchronisées
               </h2>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Saisissez vos identifiants affichés dans l’onglet Playlists ou sur l’écran de fin
-                d’essai 15 jours de votre téléviseur.
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Retrouvez les playlists ajoutées depuis votre application TV ou ajoutez-en de
+                nouvelles en saisissant votre Adresse MAC et votre Device Key.
               </p>
             </div>
 
-            <div className="lg:col-span-3 space-y-1.5">
+            <div className="lg:col-span-3 space-y-2">
               <div className="flex items-center justify-between">
-                <label htmlFor="quick-mac" className="text-xs font-medium text-slate-300">
+                <label htmlFor="quick-mac" className="text-sm font-bold text-[#0F172A]">
                   Adresse MAC de l’appareil
                 </label>
                 <button
@@ -371,7 +394,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     setQuickKey(DEMO_DEVICE_KEY);
                     setQuickError('');
                   }}
-                  className="text-[11px] text-[#38BDF8] hover:text-white cursor-pointer"
+                  className="text-xs font-bold text-[#1D4ED8] hover:underline cursor-pointer"
                 >
                   Remplir démo
                 </button>
@@ -383,12 +406,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onChange={(e) => setQuickMac(formatMacInput(e.target.value))}
                 placeholder="00:1A:79:XX:XX:XX"
                 maxLength={17}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#08090D] border border-[#1F2433] focus:border-[#F5A623] focus:outline-none text-sm font-mono text-white tracking-wider tabular-nums"
+                className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base font-mono font-bold text-[#0F172A] tracking-wider tabular-nums"
               />
             </div>
 
-            <div className="lg:col-span-2 space-y-1.5">
-              <label htmlFor="quick-key" className="text-xs font-medium text-slate-300">
+            <div className="lg:col-span-2 space-y-2">
+              <label htmlFor="quick-key" className="text-sm font-bold text-[#0F172A]">
                 Device Key (6 chiffres)
               </label>
               <input
@@ -399,7 +422,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onChange={(e) => setQuickKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                 placeholder="123456"
                 maxLength={6}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#08090D] border border-[#1F2433] focus:border-[#F5A623] focus:outline-none text-sm font-mono text-white tracking-[0.22em] tabular-nums"
+                className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base font-mono font-bold text-[#0F172A] tracking-[0.22em] tabular-nums"
               />
             </div>
 
@@ -408,15 +431,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 type="button"
                 disabled={quickBusy}
                 onClick={() => void handleQuickSubmit('portal')}
-                className="flex-1 py-2.5 px-4 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="flex-1 py-3 px-4 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
-                {quickBusy ? 'Ouverture...' : 'Gérer mes Playlists'}
+                {quickBusy ? 'Ouverture...' : 'Mes Playlists'}
               </button>
               <button
                 type="button"
                 disabled={quickBusy}
                 onClick={() => void handleQuickSubmit('activation')}
-                className="flex-1 py-2.5 px-4 bg-[#08090D] hover:bg-[#1A2030] border border-[#F5A623]/50 text-[#F5A623] text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="flex-1 py-3 px-4 bg-white hover:bg-slate-100 border-2 border-[#D97706] text-[#B45309] text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 Activer Licence
               </button>
@@ -424,17 +447,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {quickError && (
-            <div className="mt-4 text-xs text-red-300 bg-red-950/40 border border-red-900/60 rounded-lg px-4 py-2.5">
+            <div className="mt-4 text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
               {quickError}
             </div>
           )}
         </div>
 
         {/* Mandatory Legal Disclaimer Banner */}
-        <div className="mt-6 rounded-xl bg-[#12151E] border border-[#1F2433] px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-4">
-          <ShieldAlert className="w-5 h-5 text-[#38BDF8] shrink-0" />
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            <span className="font-semibold text-white">Avertissement légal :</span> Diamond+ est
+        <div className="mt-6 rounded-xl bg-[#F8FAFC] border border-slate-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-4">
+          <ShieldAlert className="w-5 h-5 text-[#1D4ED8] shrink-0" />
+          <p className="text-sm text-slate-600 leading-relaxed">
+            <span className="font-bold text-[#0F172A]">Avertissement légal :</span> Diamond+ est
             strictement un lecteur multimédia (Media Player). Diamond+ ne fournit, ne vend, ne
             recommande ni n’héberge aucune chaîne TV, playlist M3U, film, série ou contenu
             multimédia. Les utilisateurs doivent fournir leurs propres contenus.
@@ -443,35 +466,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* =================================================================== */}
-      {/* COMPATIBILITY STRIP (Clean Typographic Grid, Zero Pill Clutter)     */}
+      {/* COMPATIBILITY STRIP                                                 */}
       {/* =================================================================== */}
-      <section className="border-y border-[#1F2433] bg-[#0B0D14]">
-        <div className="max-w-7xl mx-auto px-6 py-12">
+      <section className="border-y border-slate-200 bg-[#F8FAFC]">
+        <div className="max-w-7xl mx-auto px-6 py-14">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
             <div>
-              <h2 className="text-2xl font-bold text-white tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
                 Compatibilité native sur tous les appareils Android &amp; TV
               </h2>
-              <p className="text-sm text-slate-400 mt-1">
+              <p className="text-base text-slate-600 mt-1">
                 Un seul APK universel optimisé pour les télécommandes D-Pad (Mi Box, Sony, TCL,
                 Fire TV) et les écrans tactiles.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('contact')}
-              className="text-sm font-medium text-[#38BDF8] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => onNavigate('activation')}
+              className="text-base font-bold text-[#1D4ED8] hover:text-[#1E40AF] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Devenir revendeur officiel Diamond+
+              Accéder à l’interface Revendeur (Login MAC + Key)
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#1F2433] border border-[#1F2433] rounded-xl bg-[#12151E]">
-            {COMPATIBLE_DEVICES.map((device) => (
-              <div key={device.name} className="p-5 flex flex-col justify-between gap-2">
-                <div className="text-sm font-semibold text-white">{device.name}</div>
-                <div className="text-xs text-slate-400 leading-relaxed">{device.detail}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border border-slate-200 rounded-2xl bg-white shadow-xs">
+            {compatibleDevices.map((device) => (
+              <div key={device.name} className="p-6 flex flex-col justify-between gap-2">
+                <div className="text-base font-bold text-[#0F172A]">{device.name}</div>
+                <div className="text-sm text-slate-600 leading-relaxed">{device.detail}</div>
               </div>
             ))}
           </div>
@@ -479,28 +502,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* =================================================================== */}
-      {/* CORE CAPABILITIES (Asymmetric Bento Grid + Editorial Numbering)     */}
+      {/* CORE CAPABILITIES                                                   */}
       {/* =================================================================== */}
       <section className="max-w-7xl mx-auto px-6 space-y-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
           <div className="lg:col-span-7 space-y-3">
-            <div className="text-xs font-mono uppercase tracking-wider text-[#38BDF8]">
-              INGÉNIERIE ANDROID TV &amp; CLOUD FIRESTORE
+            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+              INGÉNIERIE ANDROID TV &amp; SYNCHRONISATION CLOUD
             </div>
-            <h2 className="text-3xl lg:text-4xl font-bold text-white tracking-tight">
-              Conçu pour la rapidité, la visibilité D-Pad et la stabilité sur boîtiers TV
+            <h2 className="text-3xl lg:text-4xl font-extrabold text-[#0F172A] tracking-tight">
+              MAC et Device Key permanentes, playlists synchronisées et stabilité totale
             </h2>
-            <p className="text-slate-400 text-base leading-relaxed max-w-2xl">
-              Chaque détail a été pensé pour les téléviseurs et boîtiers Android TV : contour de
-              sélection Or haute visibilité, zapping rapide par touche OK en plein écran et base de
-              données Room paginée ultra-rapide.
+            <p className="text-slate-600 text-base sm:text-lg leading-relaxed max-w-2xl">
+              Chaque détail est conçu pour une expérience commerciale irréprochable : identifiants
+              matériels fixes après réinstallation, synchronisation bidirectionnelle des playlists
+              et navigation D-Pad ultra-fluide.
             </p>
           </div>
           <div className="lg:col-span-5 flex lg:justify-end">
             <button
               type="button"
               onClick={() => onNavigate('activation')}
-              className="inline-flex items-center gap-2 text-sm font-medium text-[#F5A623] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 text-base font-bold text-[#D97706] hover:text-[#B45309] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Consulter les tarifs &amp; activer une MAC
               <ArrowRight className="w-4 h-4" />
@@ -512,19 +535,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {CORE_CAPABILITIES.map((cap) => (
             <div
               key={cap.index}
-              className={`${cap.span} rounded-2xl bg-[#12151E] border border-[#1F2433] p-7 flex flex-col justify-between space-y-4`}
+              className={`${cap.span} rounded-2xl bg-[#F8FAFC] border border-slate-200 p-7 flex flex-col justify-between space-y-4`}
             >
               <div className="space-y-3">
-                <div className="text-xs font-mono text-[#F5A623] tabular-nums">{cap.index}</div>
-                <h3 className="text-xl font-semibold text-white tracking-tight">{cap.title}</h3>
-                <p className="text-sm text-slate-300 leading-relaxed">{cap.description}</p>
+                <div className="text-sm font-mono font-bold text-[#D97706] tabular-nums">
+                  {cap.index}
+                </div>
+                <h3 className="text-xl font-extrabold text-[#0F172A] tracking-tight">
+                  {cap.title}
+                </h3>
+                <p className="text-base text-slate-600 leading-relaxed">{cap.description}</p>
               </div>
             </div>
           ))}
         </div>
 
         {/* Visual rest showcase banner */}
-        <div className="relative rounded-2xl overflow-hidden border border-[#1F2433] bg-[#12151E] h-64 sm:h-72">
+        <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 h-72 sm:h-80 shadow-sm">
           {!cinemaImgFailed ? (
             <img
               src={CINEMA_IMAGE}
@@ -534,25 +561,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="w-full h-full object-cover"
             />
           ) : (
-            <div className="w-full h-full bg-gradient-to-r from-[#12151E] to-[#0B1224]" />
+            <div className="w-full h-full bg-slate-900" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#08090D] via-[#08090D]/80 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-transparent" />
           <div className="absolute inset-0 p-8 sm:p-10 flex flex-col justify-center max-w-xl space-y-4">
-            <div className="text-xs font-mono uppercase tracking-wider text-[#F5A623]">
-              SYNCHRONISATION CLOUD INSTANTANÉE
+            <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#FBBF24]">
+              SYNCHRONISATION BIDIRECTIONNELLE APPLICATION ↔ SITE WEB
             </div>
-            <h3 className="text-2xl font-bold text-white tracking-tight">
-              Gérez vos playlists et votre licence sans jamais taper d’URL à la télécommande
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              Ajoutez vos playlists sur la TV ou sur le Web : tout est synchronisé
             </h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Saisissez votre Adresse MAC et votre Device Key sur votre téléphone ou ordinateur. Vos
-              chaînes, films et séries apparaissent immédiatement sur votre téléviseur.
+            <p className="text-base text-slate-200 leading-relaxed">
+              Que le client ajoute sa playlist dans l’application Android TV ou depuis ce portail
+              web, il la retrouve automatiquement synchronisée sur son compte MAC + Device Key.
             </p>
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() => onNavigate('portal')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Ouvrir Manage Playlist
                 <ArrowRight className="w-4 h-4" />
@@ -560,7 +587,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('activation')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#08090D]/90 hover:bg-[#171B27] border border-[#1F2433] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3 bg-white hover:bg-slate-100 text-[#0F172A] text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Espace Activation &amp; Revendeurs
               </button>
@@ -570,72 +597,72 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* =================================================================== */}
-      {/* COMMERCIAL PRICING & 15-DAY TRIAL COMPARISON                        */}
+      {/* COMMERCIAL PRICING & TRIAL COMPARISON                               */}
       {/* =================================================================== */}
       <section className="max-w-7xl mx-auto px-6 space-y-10">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-3">
-            <div className="text-xs font-mono uppercase tracking-wider text-[#F5A623]">
-              TARIFS OFFICIELS &amp; ESSAI GRATUIT 15 JOURS
+            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#D97706]">
+              TARIFS OFFICIELS &amp; ESSAI GRATUIT {portalSettings.trialDays} JOURS
             </div>
-            <h2 className="text-3xl lg:text-4xl font-bold text-white tracking-tight">
-              Testez gratuitement pendant 15 jours, activez en 1 clic ensuite
+            <h2 className="text-3xl lg:text-4xl font-extrabold text-[#0F172A] tracking-tight">
+              Testez gratuitement pendant {portalSettings.trialDays} jours, activez en 1 clic
             </h2>
-            <p className="text-sm sm:text-base text-slate-400 max-w-2xl leading-relaxed">
-              Aucune carte bancaire n’est demandée pendant vos 15 jours d’essai. Lorsque votre
-              période d’essai arrive à expiration, connectez-vous sur ce site avec votre MAC et
-              votre Device Key pour débloquer votre appareil.
+            <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
+              Aucune carte bancaire n’est demandée pendant vos {portalSettings.trialDays} jours
+              d’essai. Lorsque votre période d’essai arrive à expiration, connectez-vous sur ce site
+              avec votre MAC et votre Device Key pour débloquer votre appareil.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('contact')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#12151E] hover:bg-[#1A2030] border border-[#1F2433] text-xs font-semibold text-[#38BDF8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => onNavigate('activation')}
+            className="inline-flex items-center gap-2 px-5 py-3 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-sm font-bold text-[#1D4ED8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Layers className="w-4 h-4" />
-            Tarifs de gros &amp; Packs Crédits Revendeurs
+            Connexion Revendeur (MAC + Device Key)
           </button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-          {PRICING_PLANS.map((plan) => (
+          {pricingPlans.map((plan) => (
             <div
               key={plan.name}
               className={`rounded-2xl p-8 flex flex-col justify-between space-y-8 border ${
                 plan.highlight
-                  ? 'bg-gradient-to-b from-[#161B29] to-[#12151E] border-[#F5A623]'
-                  : 'bg-[#12151E] border-[#1F2433]'
+                  ? 'bg-[#F8FAFC] border-2 border-[#D97706] shadow-sm'
+                  : 'bg-white border-slate-200 shadow-xs'
               }`}
             >
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono uppercase tracking-wider text-[#38BDF8]">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
                     {plan.index}
                   </span>
                   {plan.highlight ? (
-                    <Crown className="w-5 h-5 text-[#F5A623]" />
+                    <Crown className="w-5 h-5 text-[#D97706]" />
                   ) : (
-                    <Sparkles className="w-4 h-4 text-slate-500" />
+                    <Sparkles className="w-4 h-4 text-slate-400" />
                   )}
                 </div>
 
                 <div>
-                  <h3 className="text-xl font-bold text-white">{plan.name}</h3>
+                  <h3 className="text-2xl font-extrabold text-[#0F172A]">{plan.name}</h3>
                   <div className="mt-3 flex items-baseline gap-3">
-                    <span className="text-3xl sm:text-4xl font-bold text-white font-mono tabular-nums">
+                    <span className="text-3xl sm:text-4xl font-extrabold text-[#0F172A] font-mono tabular-nums">
                       {plan.priceMad}
                     </span>
-                    <span className="text-sm font-mono text-[#F5A623] tabular-nums">
+                    <span className="text-base font-mono font-bold text-[#D97706] tabular-nums">
                       ({plan.priceEur})
                     </span>
                   </div>
-                  <div className="text-xs text-slate-400 mt-1.5">{plan.period}</div>
+                  <div className="text-sm text-slate-600 mt-1.5 font-medium">{plan.period}</div>
                 </div>
 
-                <ul className="space-y-3 pt-4 border-t border-[#1F2433] text-xs sm:text-sm text-slate-300">
+                <ul className="space-y-3.5 pt-5 border-t border-slate-200 text-sm sm:text-base text-slate-700">
                   {plan.features.map((feat) => (
                     <li key={feat} className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-[#F5A623] shrink-0 mt-0.5" />
+                      <Check className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
                       <span>{feat}</span>
                     </li>
                   ))}
@@ -645,7 +672,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {plan.action === 'download' ? (
                 <a
                   href="#download-section"
-                  className="w-full py-3.5 px-5 bg-[#08090D] hover:bg-[#171B27] border border-[#1F2433] text-white text-sm font-semibold rounded-xl transition-colors text-center"
+                  className="w-full py-4 px-5 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-[#0F172A] text-base font-bold rounded-xl transition-colors text-center"
                 >
                   {plan.ctaLabel}
                 </a>
@@ -653,10 +680,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('activation')}
-                  className={`w-full py-3.5 px-5 text-sm font-bold rounded-xl transition-colors cursor-pointer ${
+                  className={`w-full py-4 px-5 text-base font-bold rounded-xl transition-colors cursor-pointer ${
                     plan.highlight
-                      ? 'bg-[#F5A623] hover:bg-[#D98E16] text-[#08090D]'
-                      : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+                      ? 'bg-[#D97706] hover:bg-[#B45309] text-white'
+                      : 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white'
                   }`}
                 >
                   {plan.ctaLabel}
@@ -672,40 +699,43 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* =================================================================== */}
       <section id="download-section" className="max-w-7xl mx-auto px-6 scroll-mt-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-7 rounded-2xl bg-[#12151E] border border-[#1F2433] p-8 sm:p-10 flex flex-col justify-between space-y-8">
+          <div className="lg:col-span-7 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-8 sm:p-10 flex flex-col justify-between space-y-8">
             <div className="space-y-4">
-              <div className="text-xs font-mono uppercase tracking-wider text-[#38BDF8]">
-                TÉLÉCHARGEMENT OFFICIEL · VERSION 2.4.0 (ANDROID TV &amp; MOBILE)
+              <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+                TÉLÉCHARGEMENT OFFICIEL · VERSION {portalSettings.appVersion} (ANDROID TV &amp;
+                MOBILE)
               </div>
-              <h2 className="text-3xl font-bold text-white tracking-tight">
-                Installez Diamond+ et démarrez vos 15 jours d’essai gratuit
+              <h2 className="text-3xl font-extrabold text-[#0F172A] tracking-tight">
+                Installez Diamond+ et démarrez vos {portalSettings.trialDays} jours d’essai gratuit
               </h2>
-              <p className="text-sm text-slate-300 leading-relaxed">
+              <p className="text-base text-slate-600 leading-relaxed">
                 Téléchargez directement l’APK universel Android TV / Mobile ou saisissez le code
                 Downloader sur votre Mi Box, Google TV ou Amazon Fire Stick.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-xl bg-[#08090D] border border-[#1F2433] p-5 space-y-3">
-                <div className="text-xs text-slate-400">Code Downloader (Android TV / Fire TV)</div>
+              <div className="rounded-xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xs">
+                <div className="text-sm font-bold text-slate-600">
+                  Code Downloader (Android TV / Fire TV)
+                </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-3xl font-bold font-mono tracking-wider text-[#F5A623] tabular-nums">
-                    {DOWNLOADER_CODE}
+                  <span className="text-3xl font-extrabold font-mono tracking-wider text-[#D97706] tabular-nums">
+                    {portalSettings.downloaderCode}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyDownloaderCode}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#12151E] hover:bg-[#1A1F2E] border border-[#1F2433] text-xs font-medium text-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-xs font-bold text-[#0F172A] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {copiedCode ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check className="w-4 h-4 text-emerald-600" />
                         Copié
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5 text-[#38BDF8]" />
+                        <Copy className="w-4 h-4 text-[#1D4ED8]" />
                         Copier
                       </>
                     )}
@@ -713,55 +743,63 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl bg-[#08090D] border border-[#1F2433] p-5 flex flex-col justify-between space-y-3">
-                <div className="text-xs text-slate-400">Installation directe Android / Clé USB</div>
+              <div className="rounded-xl bg-white border border-slate-200 p-5 flex flex-col justify-between space-y-3 shadow-2xs">
+                <div className="text-sm font-bold text-slate-600">
+                  Installation directe Android / Clé USB
+                </div>
                 <a
-                  href={DIRECT_APK_URL}
+                  href={portalSettings.apkDownloadUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-lg transition-colors whitespace-nowrap"
                 >
                   <Download className="w-4 h-4" />
-                  Télécharger l’APK (.apk)
+                  Télécharger l’APK v{portalSettings.appVersion}
                 </a>
                 <a
                   href={GITHUB_ACTIONS_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#38BDF8] hover:text-white transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#1D4ED8] hover:underline transition-colors"
                 >
                   Vérifier la compilation GitHub Actions
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-[#1F2433] grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-5">
               <div className="space-y-1.5">
-                <div className="text-xs font-mono text-[#F5A623]">01. Essai 15 Jours</div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Installez l’APK via le code {DOWNLOADER_CODE} : vos 15 jours d’essai gratuit
-                  s’activent immédiatement.
+                <div className="text-sm font-mono font-bold text-[#D97706]">
+                  01. Essai {portalSettings.trialDays} Jours
+                </div>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Installez l’APK via le code {portalSettings.downloaderCode} : vos{' '}
+                  {portalSettings.trialDays} jours d’essai gratuit s’activent immédiatement.
                 </p>
               </div>
               <div className="space-y-1.5">
-                <div className="text-xs font-mono text-[#F5A623]">02. Onglet Playlists</div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Ouvrez l’onglet Playlists sur la TV pour relever votre Adresse MAC et votre Device
-                  Key à 6 chiffres.
+                <div className="text-sm font-mono font-bold text-[#D97706]">
+                  02. MAC Permanente
+                </div>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Votre Adresse MAC et votre Device Key ne changent jamais, même si vous
+                  réinstallez l’application.
                 </p>
               </div>
               <div className="space-y-1.5">
-                <div className="text-xs font-mono text-[#F5A623]">03. Activation Web</div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Ajoutez vos listes M3U/Xtream et activez votre licence 1 An ou À vie à tout
-                  moment depuis ce site.
+                <div className="text-sm font-mono font-bold text-[#D97706]">
+                  03. Playlists Synchronisées
+                </div>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Ajoutez vos listes depuis l’application TV ou depuis ce site web : tout est
+                  synchronisé automatiquement.
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-[#1F2433] bg-[#12151E] flex flex-col">
+          <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-slate-200 bg-[#F8FAFC] flex flex-col">
             <div className="relative flex-1 min-h-[260px]">
               {!hardwareImgFailed ? (
                 <img
@@ -772,20 +810,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full bg-[#0B0D14] flex items-center justify-center">
-                  <Smartphone className="w-12 h-12 text-[#38BDF8]" />
+                <div className="w-full h-full bg-slate-100 flex items-center justify-center">
+                  <Smartphone className="w-12 h-12 text-[#1D4ED8]" />
                 </div>
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#12151E] via-transparent to-transparent" />
             </div>
-            <div className="p-6 space-y-2 border-t border-[#1F2433]">
-              <div className="text-sm font-semibold text-white">
+            <div className="p-6 space-y-2 border-t border-slate-200 bg-white">
+              <div className="text-base font-extrabold text-[#0F172A]">
                 Télécommande D-Pad 100 % prise en charge
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed">
+              <p className="text-sm text-slate-600 leading-relaxed">
                 Contour de sélection Or #F5A623 ultra-visible sur chaque carte Film/Série, tiroir
-                Quick-Zap des catégories en plein écran avec la touche OK et navigation fluide
-                Haut/Bas/Gauche/Droite.
+                Quick-Zap des catégories en plein écran avec la touche OK et logo diamant épuré sur
+                la page d’accueil.
               </p>
             </div>
           </div>
@@ -798,32 +835,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
           <div className="lg:col-span-4 space-y-5">
-            <h2 className="text-3xl font-bold text-white tracking-tight">Questions fréquentes</h2>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Tout savoir sur l’essai gratuit de 15 jours, la navigation télécommande Android TV,
-              l’activation MAC et le programme revendeur.
+            <h2 className="text-3xl font-extrabold text-[#0F172A] tracking-tight">
+              Questions fréquentes
+            </h2>
+            <p className="text-base text-slate-600 leading-relaxed">
+              Tout savoir sur la conservation permanente de la MAC et des playlists, la
+              synchronisation TV ↔ Web et l’espace revendeur.
             </p>
 
-            <div className="rounded-xl bg-[#12151E] border border-[#1F2433] p-6 space-y-4">
-              <div className="text-sm font-semibold text-white">Support Client &amp; Revendeurs</div>
-              <p className="text-xs text-slate-400 leading-relaxed">
+            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 space-y-4">
+              <div className="text-base font-extrabold text-[#0F172A]">
+                Support Client &amp; Revendeurs
+              </div>
+              <p className="text-sm text-slate-600 leading-relaxed">
                 Notre équipe vous accompagne pour l’activation de votre téléviseur ou l’ouverture
-                d’un compte revendeur avec pack de crédits.
+                d’un terminal revendeur MAC + Device Key avec pack de crédits.
               </p>
               <div className="space-y-2.5">
                 <button
                   type="button"
                   onClick={() => onNavigate('contact')}
-                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Nous contacter / Devenir Revendeur
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <a
-                  href="https://wa.me/33600000000?text=Bonjour%2C%20je%20souhaite%20activer%20mon%20appareil%20ou%20obtenir%20un%20pack%20revendeur%20Diamond%2B."
+                  href={`https://wa.me/${whatsappDigits}?text=Bonjour%2C%20je%20souhaite%20activer%20mon%20appareil%20ou%20obtenir%20un%20pack%20revendeur%20Diamond%2B.`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-3 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap"
                 >
                   <MessageCircle className="w-4 h-4" />
                   Assistance WhatsApp Directe
@@ -833,8 +874,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-8 divide-y divide-[#1F2433] border border-[#1F2433] rounded-2xl bg-[#12151E] overflow-hidden">
-            {FAQ_ITEMS.map((item, idx) => {
+          <div className="lg:col-span-8 divide-y divide-slate-200 border border-slate-200 rounded-2xl bg-white overflow-hidden shadow-xs">
+            {faqItems.map((item, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
                 <div key={item.question}>
@@ -842,19 +883,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     type="button"
                     onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                     aria-expanded={isOpen}
-                    className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#171B27] transition-colors cursor-pointer"
+                    className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#F8FAFC] transition-colors cursor-pointer"
                   >
-                    <span className="text-sm sm:text-base font-medium text-white">
+                    <span className="text-base sm:text-lg font-bold text-[#0F172A]">
                       {item.question}
                     </span>
                     <ChevronDown
-                      className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-180 text-[#F5A623]' : ''
+                      className={`w-5 h-5 text-slate-500 shrink-0 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-[#1D4ED8]' : ''
                       }`}
                     />
                   </button>
                   {isOpen && (
-                    <div className="px-6 pb-5 text-sm text-slate-300 leading-relaxed">
+                    <div className="px-6 pb-6 text-base text-slate-600 leading-relaxed">
                       {item.answer}
                     </div>
                   )}

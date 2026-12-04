@@ -254,14 +254,15 @@ object DiamondProColors {
 fun DiamondProLogo(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    showProBadge: Boolean = true
+    showProBadge: Boolean = true,
+    showText: Boolean = true
 ) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
     ) {
-        Canvas(modifier = Modifier.size(if (compact) 26.dp else 34.dp)) {
+        Canvas(modifier = Modifier.size(if (compact) 28.dp else 34.dp)) {
             val w = size.width
             val h = size.height
             val outer = Path().apply {
@@ -285,29 +286,31 @@ fun DiamondProLogo(
             drawPath(path = inner, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = w * 0.045f))
         }
 
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Diamond+",
-                    color = Color.White,
-                    fontSize = if (compact) 15.sp else 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp
-                )
-                if (showProBadge) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(DiamondProColors.GoldPrimary.copy(alpha = 0.18f))
-                            .border(1.dp, DiamondProColors.GoldPrimary.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "PRO",
-                            color = DiamondProColors.GoldPrimary,
-                            fontSize = if (compact) 9.sp else 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+        if (showText) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Diamond+",
+                        color = Color.White,
+                        fontSize = if (compact) 15.sp else 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp
+                    )
+                    if (showProBadge) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(DiamondProColors.GoldPrimary.copy(alpha = 0.18f))
+                                .border(1.dp, DiamondProColors.GoldPrimary.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "PRO",
+                                color = DiamondProColors.GoldPrimary,
+                                fontSize = if (compact) 9.sp else 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }

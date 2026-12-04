@@ -185,13 +185,15 @@ private fun mergeCloudAndLocalPlaylists(
     cloudSynced: Boolean
 ): List<SavedPlaylistConfig> {
     if (!cloudSynced) return local
-    val cloudKeys = cloud.map { "${it.type}|${it.m3uUrl}|${it.serverUrl}|${it.username}" }.toSet()
-    // Keep only locally-created playlists (not web-portal 'pl_*' entries) while mirroring web edits/deletions accurately
-    val localOnly = local.filterNot { item ->
-        item.id.startsWith("pl_") ||
-            "${item.type}|${item.m3uUrl}|${item.serverUrl}|${item.username}" in cloudKeys
-    }
-    val combined = cloud + localOnly
+    if (local.isEmpty()) return cloud
+    if (cloud.isEmpty()) return local
+
+    fun keyOf(p: SavedPlaylistConfig) =
+        "${p.type.lowercase()}|${p.m3uUrl.trim()}|${p.serverUrl.trim()}|${p.username.trim()}"
+
+    val cloudKeys = cloud.map { keyOf(it) }.toSet()
+    val localUnpushed = local.filterNot { keyOf(it) in cloudKeys }
+    val combined = cloud + localUnpushed
     if (combined.isEmpty()) return emptyList()
     val hasActive = combined.any { it.isActive }
     return if (hasActive) {
@@ -523,6 +525,10 @@ private fun DiamondProRootHost(
         localSettings = effectiveSettings
         localPlaylistStore.saveSettings(effectiveSettings)
 
+        if (cloudResult.synced && playlistListSignature(mergedPlaylists) != playlistListSignature(cloudResult.playlists)) {
+            runCatching { viewModel.pushPlaylistsToCloud(mergedPlaylists) }
+        }
+
         setupStep = 1
         setupProgress = 26
 
@@ -730,15 +736,18 @@ private fun DiamondProRootHost(
                     },
                     onAddPlaylist = { newPl ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = false) } + newPl
-                        Toast.makeText(context, "Playlist ajoutée — chargement illimité en cours...", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Playlist ajoutée et synchronisée avec le portail web...", Toast.LENGTH_SHORT).show()
+                        scope.launch { runCatching { viewModel.pushPlaylistsToCloud(updatedList) } }
                         persistSettingsAndReload(localSettings.copy(playlists = updatedList, cachedPlaylistSignature = ""))
                     },
                     onSelectPlaylist = { targetId ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = it.id == targetId) }
+                        scope.launch { runCatching { viewModel.pushPlaylistsToCloud(updatedList) } }
                         persistSettingsAndReload(localSettings.copy(playlists = updatedList))
                     },
                     onDeletePlaylist = { targetId ->
                         val updatedList = localSettings.playlists.filterNot { it.id == targetId }
+                        scope.launch { runCatching { viewModel.pushPlaylistsToCloud(updatedList) } }
                         persistSettingsOnly(localSettings.copy(playlists = updatedList, cachedPlaylistSignature = ""))
                     },
                     onReloadPlaylists = { triggerManualRefresh() },

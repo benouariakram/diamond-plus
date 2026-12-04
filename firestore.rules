@@ -297,6 +297,105 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidPortalSettings(data) {
+      return data.keys().hasAll([
+          'downloaderCode', 'appVersion', 'apkDownloadUrl', 'trialDays',
+          'priceYearlyMad', 'priceYearlyEur', 'priceLifetimeMad', 'priceLifetimeEur',
+          'supportWhatsapp', 'supportEmail', 'announcementText', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'downloaderCode', 'appVersion', 'apkDownloadUrl', 'trialDays',
+          'priceYearlyMad', 'priceYearlyEur', 'priceLifetimeMad', 'priceLifetimeEur',
+          'supportWhatsapp', 'supportEmail', 'announcementText', 'updatedAt'
+        ]) &&
+        data.downloaderCode is string && data.downloaderCode.size() >= 3 && data.downloaderCode.size() <= 20 &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+        isSafeHttpUrl(data.apkDownloadUrl) &&
+        data.trialDays is int && data.trialDays >= 1 && data.trialDays <= 365 &&
+        data.priceYearlyMad is string && data.priceYearlyMad.size() >= 1 && data.priceYearlyMad.size() <= 40 &&
+        data.priceYearlyEur is string && data.priceYearlyEur.size() >= 1 && data.priceYearlyEur.size() <= 40 &&
+        data.priceLifetimeMad is string && data.priceLifetimeMad.size() >= 1 && data.priceLifetimeMad.size() <= 40 &&
+        data.priceLifetimeEur is string && data.priceLifetimeEur.size() >= 1 && data.priceLifetimeEur.size() <= 40 &&
+        data.supportWhatsapp is string && data.supportWhatsapp.size() >= 3 && data.supportWhatsapp.size() <= 40 &&
+        data.supportEmail is string && data.supportEmail.size() >= 3 && data.supportEmail.size() <= 120 &&
+        data.announcementText is string && data.announcementText.size() <= 500 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResellerTerminal(data, targetSyncId) {
+      return data.keys().hasAll([
+          'syncId', 'macAddress', 'deviceKey', 'displayName', 'email',
+          'phone', 'credits', 'isBlocked', 'blockedReason', 'note',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'syncId', 'macAddress', 'deviceKey', 'displayName', 'email',
+          'phone', 'credits', 'isBlocked', 'blockedReason', 'note',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.syncId is string && data.syncId == targetSyncId &&
+        isValidMac(data.macAddress) &&
+        isValidDeviceKey(data.deviceKey) &&
+        (data.macAddress.replace(':', '_') + '_' + data.deviceKey) == targetSyncId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
+        data.isBlocked is bool &&
+        data.blockedReason is string && data.blockedReason.size() <= 200 &&
+        data.note is string && data.note.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection: /portalSettings/{settingId} (Admin-Managed Global Config)
+    // =========================================================================
+    match /portalSettings/{settingId} {
+      allow get: if settingId == 'global';
+      allow list: if false;
+      allow create, update: if settingId == 'global' &&
+        isValidPortalSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if settingId == 'global' && isAdmin();
+    }
+
+    // =========================================================================
+    // Collection: /resellerTerminals/{syncId} (Reseller Login via MAC + Key)
+    // =========================================================================
+    match /resellerTerminals/{syncId} {
+      allow get: if isValidSyncId(syncId);
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isValidSyncId(syncId) &&
+        isValidResellerTerminal(incoming(), syncId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            syncId == '00_1A_79_55_66_77_654321' &&
+            incoming().credits == 20 &&
+            incoming().isBlocked == false
+          )
+        );
+
+      allow update: if isValidSyncId(syncId) &&
+        isValidResellerTerminal(incoming(), syncId) &&
+        incoming().syncId == existing().syncId &&
+        incoming().macAddress == existing().macAddress &&
+        incoming().deviceKey == existing().deviceKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().isBlocked == false &&
+            incoming().isBlocked == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['credits', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidSyncId(syncId) && isAdmin();
+    }
+
     // =========================================================================
     // Collection: /admins/{adminId}
     // =========================================================================

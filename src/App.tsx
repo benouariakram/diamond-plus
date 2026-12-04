@@ -19,8 +19,10 @@ import {
   ensureResellerAndSeedDemoDevice,
   fetchActivationsFirestore,
   fetchDevicePlaylistsFirestore,
+  fetchPortalSettings,
   fetchUserDevices,
   loadDemoState,
+  loadPortalSettingsLocal,
   loadRecentClientDevices,
   publishDeviceSyncFirestore,
   rememberRecentClientDevice,
@@ -28,6 +30,7 @@ import {
   savePlaylistFirestore,
   setDefaultPlaylistFirestore,
   subscribeDeviceSyncLive,
+  subscribePortalSettings,
   updateDeviceSettingsFirestore,
   updateDeviceSyncPlaylistsPasswordless,
   updateDeviceSyncSettingsPasswordless,
@@ -45,6 +48,7 @@ import {
   type DiamondDevice,
   type DiamondPlaylist,
   type PlayerEngine,
+  type PortalSettings,
   type ResellerProfile,
   type StreamFormat,
 } from './types/diamond';
@@ -74,6 +78,11 @@ function DiamondPlusWorkspace() {
   const [activeSection, setActiveSection] = useState<AppSection>(initialQuery.section);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // Global Portal Settings (Downloader Code, App Version, Prices, Contact Info)
+  const [portalSettings, setPortalSettings] = useState<PortalSettings>(() =>
+    loadPortalSettingsLocal()
+  );
+
   // Firebase Auth & in-memory Gmail OAuth access token state
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [gmailAccessToken, setGmailAccessToken] = useState<string | null>(() =>
@@ -96,9 +105,12 @@ function DiamondPlusWorkspace() {
   const lastAuthUidRef = React.useRef<string | null>(null);
   const autoConnectRanRef = React.useRef(false);
 
-  // Startup Firestore connectivity validation
+  // Startup Firestore connectivity validation + global portalSettings subscription
   useEffect(() => {
     void testFirestoreConnection();
+    void fetchPortalSettings().then((s) => setPortalSettings(s));
+    const unsubSettings = subscribePortalSettings((s) => setPortalSettings(s));
+    return () => unsubSettings();
   }, []);
 
   // Load authenticated Admin/Reseller Firestore workspace
@@ -665,37 +677,37 @@ function DiamondPlusWorkspace() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#08090D] text-[#F1F5F9] flex flex-col">
+    <div className="min-h-screen bg-white text-[#0F172A] flex flex-col">
       {/* =================================================================== */}
       {/* TOP BAR CONTRACT (Strictly 3 zones separated by gap-8)              */}
       {/* =================================================================== */}
-      <header className="sticky top-0 z-40 bg-[#08090D]/90 backdrop-blur-md border-b border-[#1F2433]">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
             onClick={() => handleNavigate('landing')}
-            className="inline-flex items-center gap-2.5 text-lg font-display font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-3 text-xl font-display font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true">
               <path
                 d="M18 3L32 14L18 33L4 14L18 3Z"
-                stroke="#F5A623"
-                strokeWidth="2.4"
-                fill="#F5A623"
-                fillOpacity="0.22"
+                stroke="#D97706"
+                strokeWidth="2.5"
+                fill="#F59E0B"
+                fillOpacity="0.18"
               />
-              <path d="M4 14H32M18 3L12.5 14L18 33L23.5 14L18 3Z" stroke="#FDE68A" strokeWidth="1.5" />
+              <path d="M4 14H32M18 3L12.5 14L18 33L23.5 14L18 3Z" stroke="#D97706" strokeWidth="1.6" />
             </svg>
             <span>
-              Diamond<span className="text-[#F5A623]">+</span>
+              Diamond<span className="text-[#D97706]">+</span>
             </span>
           </button>
 
           {/* Zone 2: 5 Concise Single-Line Navigation Links */}
           <nav
             aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
+            className="hidden md:flex items-center gap-8 text-base font-semibold"
           >
             {navItems.map((item) => {
               const active = activeSection === item.id;
@@ -704,10 +716,10 @@ function DiamondPlusWorkspace() {
                   key={item.id}
                   type="button"
                   onClick={() => handleNavigate(item.id)}
-                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'text-white border-[#38BDF8]'
-                      : 'text-slate-400 border-transparent hover:text-white'
+                      ? 'text-[#1D4ED8] border-[#1D4ED8]'
+                      : 'text-slate-600 border-transparent hover:text-[#0F172A]'
                   }`}
                 >
                   {item.label}
@@ -722,7 +734,7 @@ function DiamondPlusWorkspace() {
               <button
                 type="button"
                 onClick={() => void signOutUser()}
-                className="px-4 py-2 bg-[#12151E] hover:bg-[#1A1F2E] border border-[#1F2433] text-xs font-semibold text-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Déconnexion
               </button>
@@ -730,7 +742,7 @@ function DiamondPlusWorkspace() {
               <button
                 type="button"
                 onClick={() => handleNavigate('portal')}
-                className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-5 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Gérer ma Playlist
               </button>
@@ -742,33 +754,33 @@ function DiamondPlusWorkspace() {
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label="Menu"
-            className="md:hidden p-2 text-slate-300 hover:text-white cursor-pointer"
+            className="md:hidden p-2 text-slate-700 hover:text-[#0F172A] cursor-pointer"
           >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
         </div>
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-[#1F2433] bg-[#0B0D14] px-6 py-4 space-y-2">
+          <div className="md:hidden border-t border-slate-200 bg-white px-6 py-4 space-y-2 shadow-lg">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleNavigate(item.id)}
-                className={`block w-full text-left py-2.5 text-sm font-medium ${
-                  activeSection === item.id ? 'text-[#38BDF8]' : 'text-slate-300'
+                className={`block w-full text-left py-3 text-base font-bold ${
+                  activeSection === item.id ? 'text-[#1D4ED8]' : 'text-slate-700'
                 }`}
               >
                 {item.label}
               </button>
             ))}
-            <div className="pt-3 border-t border-[#1F2433]">
+            <div className="pt-3 border-t border-slate-200">
               {authUser ? (
                 <button
                   type="button"
                   onClick={() => void signOutUser()}
-                  className="w-full py-2.5 bg-[#12151E] border border-[#1F2433] text-xs font-semibold text-white rounded-lg"
+                  className="w-full py-3 bg-slate-100 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-xl"
                 >
                   Déconnexion ({authUser.email})
                 </button>
@@ -776,7 +788,7 @@ function DiamondPlusWorkspace() {
                 <button
                   type="button"
                   onClick={() => handleNavigate('portal')}
-                  className="w-full py-2.5 bg-[#2563EB] text-white text-xs font-semibold rounded-lg"
+                  className="w-full py-3 bg-[#1D4ED8] text-white text-sm font-bold rounded-xl"
                 >
                   Gérer ma Playlist
                 </button>
@@ -789,9 +801,10 @@ function DiamondPlusWorkspace() {
       {/* =================================================================== */}
       {/* MAIN CONTENT VIEWPORT                                               */}
       {/* =================================================================== */}
-      <main className="flex-1">
+      <main className="flex-1 bg-white">
         {activeSection === 'landing' && (
           <LandingPage
+            portalSettings={portalSettings}
             onNavigate={handleNavigate}
             onQuickDeviceAction={async (mac, key, destination) => {
               const res = await handleConnectDevice(mac, key);
@@ -809,6 +822,7 @@ function DiamondPlusWorkspace() {
             devices={portalQuickDevices}
             connectedDevice={connectedDevice}
             playlists={activePlaylists}
+            portalSettings={portalSettings}
             isLoading={isLoadingData}
             initialMac={initialQuery.mac}
             initialKey={initialQuery.key}
@@ -834,6 +848,7 @@ function DiamondPlusWorkspace() {
             reseller={reseller}
             devices={devices}
             activations={activations}
+            portalSettings={portalSettings}
             initialMac={initialQuery.mac}
             initialKey={initialQuery.key}
             onSignInGoogle={handleSignInGoogle}
@@ -851,6 +866,8 @@ function DiamondPlusWorkspace() {
             currentProfile={reseller}
             devices={devices}
             activations={activations}
+            portalSettings={portalSettings}
+            onPortalSettingsUpdated={(updated) => setPortalSettings(updated)}
             onSignInGoogle={handleSignInGoogle}
             onTokenExpired={() => {
               clearCachedAccessToken();
@@ -863,7 +880,11 @@ function DiamondPlusWorkspace() {
         )}
 
         {activeSection === 'contact' && (
-          <ContactPage authUser={authUser} onSignInGoogle={handleSignInGoogle} />
+          <ContactPage
+            authUser={authUser}
+            portalSettings={portalSettings}
+            onSignInGoogle={handleSignInGoogle}
+          />
         )}
 
         {activeSection === 'tv-preview' && previewDevice && (
@@ -878,26 +899,26 @@ function DiamondPlusWorkspace() {
       {/* =================================================================== */}
       {/* QUIET FOOTER WITH MANDATORY LEGAL DISCLAIMER                        */}
       {/* =================================================================== */}
-      <footer className="border-t border-[#1F2433] bg-[#0B0D14]">
+      <footer className="border-t border-slate-200 bg-[#F8FAFC]">
         <div className="max-w-7xl mx-auto px-6 py-12 space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-3">
-              <div className="inline-flex items-center gap-2 text-lg font-display font-bold text-white">
-                <svg width="22" height="22" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+              <div className="inline-flex items-center gap-2.5 text-xl font-display font-extrabold text-[#0F172A]">
+                <svg width="24" height="24" viewBox="0 0 36 36" fill="none" aria-hidden="true">
                   <path
                     d="M18 3L32 14L18 33L4 14L18 3Z"
-                    stroke="#F5A623"
-                    strokeWidth="2.4"
-                    fill="#F5A623"
-                    fillOpacity="0.22"
+                    stroke="#D97706"
+                    strokeWidth="2.5"
+                    fill="#F59E0B"
+                    fillOpacity="0.18"
                   />
-                  <path d="M4 14H32M18 3L12.5 14L18 33L23.5 14L18 3Z" stroke="#FDE68A" strokeWidth="1.5" />
+                  <path d="M4 14H32M18 3L12.5 14L18 33L23.5 14L18 3Z" stroke="#D97706" strokeWidth="1.6" />
                 </svg>
                 <span>
-                  Diamond<span className="text-[#F5A623]">+</span>
+                  Diamond<span className="text-[#D97706]">+</span>
                 </span>
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed max-w-md">
+              <p className="text-sm text-slate-600 leading-relaxed max-w-md">
                 Avertissement légal obligatoire : Diamond+ est uniquement un lecteur multimédia
                 (Media Player). Diamond+ ne fournit, ne vend, ne distribue et n’héberge aucune
                 chaîne de télévision, playlist M3U, identifiant Xtream ou contenu audiovisuel.
@@ -905,14 +926,14 @@ function DiamondPlusWorkspace() {
             </div>
 
             <div className="lg:col-span-4 space-y-2.5">
-              <div className="text-xs font-semibold text-white">Navigation</div>
-              <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-400">
+              <div className="text-sm font-bold text-[#0F172A]">Navigation</div>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-slate-600">
                 {navItems.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => handleNavigate(item.id)}
-                    className="hover:text-white transition-colors cursor-pointer"
+                    className="hover:text-[#1D4ED8] transition-colors cursor-pointer"
                   >
                     {item.label}
                   </button>
@@ -921,15 +942,16 @@ function DiamondPlusWorkspace() {
             </div>
 
             <div className="lg:col-span-3 space-y-2.5">
-              <div className="text-xs font-semibold text-white">Support & Documentation</div>
-              <div className="text-xs text-slate-400 space-y-1">
-                <div>Code Downloader TV : 849201</div>
-                <div>MAC de démo : AA:BB:CC:11:22:33 (Clé 123456)</div>
+              <div className="text-sm font-bold text-[#0F172A]">Support &amp; Application</div>
+              <div className="text-sm text-slate-600 space-y-1.5 font-mono tabular-nums">
+                <div>Code Downloader TV : {portalSettings.downloaderCode}</div>
+                <div>Version APK : v{portalSettings.appVersion}</div>
+                <div>MAC démo : AA:BB:CC:11:22:33 (Clé 123456)</div>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 border-t border-[#1F2433] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm text-slate-500">
             <span>© {new Date().getFullYear()} Diamond+ Media Player. Tous droits réservés.</span>
             <span>Aucun contenu multimédia n’est fourni avec l’application.</span>
           </div>

@@ -2,6 +2,7 @@ package com.diamondplus.player.core.identity
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.provider.Settings
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -9,7 +10,6 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import java.io.File
-import java.net.NetworkInterface
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,90 +32,77 @@ class DeviceIdentityManager @Inject constructor(
         val DEVICE_KEY = stringPreferencesKey("device_pairing_key")
     }
 
+    /**
+     * Generates a 100% deterministic, hardware-bound MAC Address and 6-digit Device Key.
+     * Even if the client uninstalls the application and reinstalls it later, `getStableHardwareSeed()`
+     * returns the exact same device identifier (`Settings.Secure.ANDROID_ID` + hardware eth0/board seed),
+     * producing the exact same MAC address and 6-digit Device Key so all cloud playlists and
+     * license activations are automatically recovered on reinstall.
+     */
     suspend fun getOrCreateCredentials(): DeviceCredentials {
+        val stableSeed = getStableHardwareSeed()
+        val fixedEth0Mac = resolveStaticEth0MacAddress()
+        val deterministicMac = fixedEth0Mac ?: generateDeterministicVirtualMac(stableSeed)
+        val deterministicKey = generateDeterministicSixDigitKey("$stableSeed:$deterministicMac")
+
         val prefs = context.identityDataStore.data.first()
         val storedMac = prefs[Keys.VIRTUAL_MAC]
         val storedKey = prefs[Keys.DEVICE_KEY]
 
-        if (!storedMac.isNullOrBlank() && !storedKey.isNullOrBlank()) {
-            return DeviceCredentials(
-                macAddress = storedMac,
-                deviceKey = storedKey,
-                documentId = storedMac.replace(":", "_")
-            )
-        }
-
-        val androidId = getStableAndroidId()
-        val hardwareMac = resolveHardwareMacAddress()
-        val resolvedMac = hardwareMac ?: generateDeterministicVirtualMac(androidId)
-        val generatedKey = generateDeterministicSixDigitKey("$androidId:$resolvedMac")
-
-        context.identityDataStore.edit { mutablePrefs ->
-            mutablePrefs[Keys.VIRTUAL_MAC] = resolvedMac
-            mutablePrefs[Keys.DEVICE_KEY] = generatedKey
+        if (storedMac != deterministicMac || storedKey != deterministicKey) {
+            context.identityDataStore.edit { mutablePrefs ->
+                mutablePrefs[Keys.VIRTUAL_MAC] = deterministicMac
+                mutablePrefs[Keys.DEVICE_KEY] = deterministicKey
+            }
         }
 
         return DeviceCredentials(
-            macAddress = resolvedMac,
-            deviceKey = generatedKey,
-            documentId = resolvedMac.replace(":", "_")
+            macAddress = deterministicMac,
+            deviceKey = deterministicKey,
+            documentId = deterministicMac.replace(":", "_")
         )
     }
 
     /**
-     * Reads the genuine hardware MAC from wlan0 / eth0 when exposed by the TV/box kernel,
-     * rejecting Android's 02:00:00:00:00:00 privacy placeholder so it stays 100% consistent
-     * between the OS network screen and Diamond+. Falls back deterministically to ANDROID_ID.
+     * Reads only the fixed physical Ethernet MAC (`/sys/class/net/eth0/address`) if permanently
+     * exposed by the Android TV box kernel. Avoids volatile/randomized Wi-Fi interfaces so the MAC
+     * never changes between Wi-Fi/Ethernet switches or app reinstalls.
      */
-    private fun resolveHardwareMacAddress(): String? {
+    private fun resolveStaticEth0MacAddress(): String? {
         val macRegex = Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
         val invalidSet = setOf("02:00:00:00:00:00", "00:00:00:00:00:00", "FF:FF:FF:FF:FF:FF")
 
-        runCatching {
-            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-                .sortedBy { iface ->
-                    when {
-                        iface.name.equals("eth0", ignoreCase = true) -> 0
-                        iface.name.equals("wlan0", ignoreCase = true) -> 1
-                        else -> 2
-                    }
-                }
-            for (iface in interfaces) {
-                val hw = iface.hardwareAddress ?: continue
-                if (hw.size == 6) {
-                    val formatted = hw.joinToString(":") { b -> "%02X".format(b.toInt() and 0xFF) }
-                    if (macRegex.matches(formatted) && formatted !in invalidSet) {
-                        return formatted
-                    }
-                }
-            }
-        }
+        val candidate = runCatching {
+            File("/sys/class/net/eth0/address")
+                .takeIf { it.exists() && it.canRead() }
+                ?.readText(Charsets.UTF_8)
+                ?.trim()
+                ?.uppercase()
+        }.getOrNull()
 
-        for (ifacePath in listOf("/sys/class/net/eth0/address", "/sys/class/net/wlan0/address")) {
-            val candidate = runCatching {
-                File(ifacePath).takeIf { it.exists() && it.canRead() }
-                    ?.readText(Charsets.UTF_8)
-                    ?.trim()
-                    ?.uppercase()
-            }.getOrNull()
-            if (candidate != null && macRegex.matches(candidate) && candidate !in invalidSet) {
-                return candidate
-            }
+        return if (candidate != null && macRegex.matches(candidate) && candidate !in invalidSet) {
+            candidate
+        } else {
+            null
         }
-        return null
     }
 
     @SuppressLint("HardwareIds")
-    private fun getStableAndroidId(): String {
-        return Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ANDROID_ID
-        ) ?: "diamond_fallback_device"
+    private fun getStableHardwareSeed(): String {
+        val androidId = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull()?.trim().orEmpty()
+
+        if (androidId.isNotBlank() && androidId != "9774d56d682e549c") {
+            return androidId
+        }
+
+        return "${Build.BOARD}:${Build.BRAND}:${Build.DEVICE}:${Build.HARDWARE}:${Build.MODEL}"
     }
 
-    private fun generateDeterministicVirtualMac(androidId: String): String {
+    private fun generateDeterministicVirtualMac(seed: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("DIAMOND_PLUS_V1:$androidId".toByteArray(Charsets.UTF_8))
+            .digest("DIAMOND_PLUS_V1:$seed".toByteArray(Charsets.UTF_8))
 
         val macBytes = ByteArray(6)
         macBytes[0] = ((digest[0].toInt() and 0xFE) or 0x02).toByte()

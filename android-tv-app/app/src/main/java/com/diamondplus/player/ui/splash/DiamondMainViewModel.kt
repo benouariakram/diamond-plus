@@ -84,4 +84,9 @@ class DiamondMainViewModel @Inject constructor(
             syncNow()
         }
     }
+
+    suspend fun pushPlaylistsToCloud(playlists: List<SavedPlaylistConfig>): Boolean {
+        val credentials = identityManager.getOrCreateCredentials()
+        return cloudSyncService.pushPlaylistsToCloud(credentials, playlists)
+    }
 }

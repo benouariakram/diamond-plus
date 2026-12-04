@@ -38,9 +38,57 @@ export const BLUEPRINT_LIMITS = {
 
 export const DEMO_MAC = 'AA:BB:CC:11:22:33';
 export const DEMO_DEVICE_KEY = '123456';
+export const DEMO_RESELLER_MAC = '00:1A:79:55:66:77';
+export const DEMO_RESELLER_KEY = '654321';
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'startime.iptv@gmail.com';
 export const DOWNLOADER_CODE = '849201';
 export const ADMIN_INFINITE_CREDITS = 999999;
+
+export interface PortalSettings {
+  downloaderCode: string;
+  appVersion: string;
+  apkDownloadUrl: string;
+  trialDays: number;
+  priceYearlyMad: string;
+  priceYearlyEur: string;
+  priceLifetimeMad: string;
+  priceLifetimeEur: string;
+  supportWhatsapp: string;
+  supportEmail: string;
+  announcementText: string;
+  updatedAt?: string;
+}
+
+export const DEFAULT_PORTAL_SETTINGS: PortalSettings = {
+  downloaderCode: '849201',
+  appVersion: '2.4.0',
+  apkDownloadUrl:
+    'https://github.com/benouariakram/diamond-plus/releases/latest/download/DiamondPlus-v2.4.0.apk',
+  trialDays: 15,
+  priceYearlyMad: '40,00 MAD',
+  priceYearlyEur: '7,99 €',
+  priceLifetimeMad: '114,99 MAD',
+  priceLifetimeEur: '14,99 €',
+  supportWhatsapp: '+212600000000',
+  supportEmail: 'startime.iptv@gmail.com',
+  announcementText:
+    'Essai gratuit de 15 jours inclus automatiquement sur chaque nouvel appareil Android TV, Mi Box et Fire Stick.',
+};
+
+export interface ResellerTerminal {
+  syncId: string;
+  macAddress: string;
+  deviceKey: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  credits: number;
+  isBlocked: boolean;
+  blockedReason: string;
+  note: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 export interface DiamondDevice {
   id: string;
@@ -86,6 +134,8 @@ export interface ResellerProfile {
   email: string;
   credits: number;
   role: ResellerRole;
+  macAddress?: string;
+  deviceKey?: string;
   isBlocked?: boolean;
   blockedReason?: string;
   phone?: string;
@@ -194,6 +244,15 @@ export function isValidPin(pin: string): boolean {
 
 export function generateRandomDeviceKey(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export function generateRandomMacAddress(): string {
+  const hex = () =>
+    Math.floor(Math.random() * 256)
+      .toString(16)
+      .toUpperCase()
+      .padStart(2, '0');
+  return `00:1A:79:${hex()}:${hex()}:${hex()}`;
 }
 
 export function getLicenseLabel(licenseType: LicenseType): string {

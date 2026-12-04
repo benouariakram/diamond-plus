@@ -22,8 +22,11 @@ import {
   ADMIN_INFINITE_CREDITS,
   BLUEPRINT_LIMITS,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  DEFAULT_PORTAL_SETTINGS,
   DEMO_DEVICE_KEY,
   DEMO_MAC,
+  DEMO_RESELLER_KEY,
+  DEMO_RESELLER_MAC,
   emailToInviteId,
   macToDocId,
   type ActivationRecord,
@@ -38,8 +41,10 @@ import {
   type LicenseType,
   type PlayerEngine,
   type PlaylistType,
+  type PortalSettings,
   type ResellerInvite,
   type ResellerProfile,
+  type ResellerTerminal,
   type StreamFormat,
 } from '../types/diamond';
 
@@ -1771,5 +1776,670 @@ export async function deleteContactMessageAdmin(messageId: string): Promise<void
     await deleteDoc(doc(db, 'contactMessages', messageId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `contactMessages/${messageId}`);
+  }
+}
+
+// ============================================================================
+// Global Portal Settings (Downloader Code, App Version, Prices, Contact Info)
+// ============================================================================
+
+const PORTAL_SETTINGS_STORAGE_KEY = 'diamondplus_portal_settings_v1';
+
+function mapPortalSettingsDoc(data: DocumentData): PortalSettings {
+  return {
+    downloaderCode: String(data.downloaderCode ?? DEFAULT_PORTAL_SETTINGS.downloaderCode),
+    appVersion: String(data.appVersion ?? DEFAULT_PORTAL_SETTINGS.appVersion),
+    apkDownloadUrl: String(data.apkDownloadUrl ?? DEFAULT_PORTAL_SETTINGS.apkDownloadUrl),
+    trialDays: Number(data.trialDays ?? DEFAULT_PORTAL_SETTINGS.trialDays),
+    priceYearlyMad: String(data.priceYearlyMad ?? DEFAULT_PORTAL_SETTINGS.priceYearlyMad),
+    priceYearlyEur: String(data.priceYearlyEur ?? DEFAULT_PORTAL_SETTINGS.priceYearlyEur),
+    priceLifetimeMad: String(data.priceLifetimeMad ?? DEFAULT_PORTAL_SETTINGS.priceLifetimeMad),
+    priceLifetimeEur: String(data.priceLifetimeEur ?? DEFAULT_PORTAL_SETTINGS.priceLifetimeEur),
+    supportWhatsapp: String(data.supportWhatsapp ?? DEFAULT_PORTAL_SETTINGS.supportWhatsapp),
+    supportEmail: String(data.supportEmail ?? DEFAULT_PORTAL_SETTINGS.supportEmail),
+    announcementText: String(data.announcementText ?? DEFAULT_PORTAL_SETTINGS.announcementText),
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+  };
+}
+
+export function loadPortalSettingsLocal(): PortalSettings {
+  try {
+    const raw = localStorage.getItem(PORTAL_SETTINGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PortalSettings>;
+      return {
+        ...DEFAULT_PORTAL_SETTINGS,
+        ...parsed,
+      };
+    }
+  } catch {
+    // Fallback to defaults
+  }
+  return { ...DEFAULT_PORTAL_SETTINGS };
+}
+
+export function savePortalSettingsLocal(settings: PortalSettings): void {
+  try {
+    localStorage.setItem(PORTAL_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore local storage errors
+  }
+}
+
+export async function fetchPortalSettings(): Promise<PortalSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'portalSettings', 'global'));
+    if (snap.exists()) {
+      const mapped = mapPortalSettingsDoc(snap.data());
+      savePortalSettingsLocal(mapped);
+      return mapped;
+    }
+  } catch {
+    // Fallback to local settings
+  }
+  return loadPortalSettingsLocal();
+}
+
+export function subscribePortalSettings(
+  onUpdate: (settings: PortalSettings) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'portalSettings', 'global'),
+    (snap) => {
+      if (snap.exists()) {
+        const mapped = mapPortalSettingsDoc(snap.data());
+        savePortalSettingsLocal(mapped);
+        onUpdate(mapped);
+      }
+    },
+    () => {
+      // Fallback to local
+    }
+  );
+}
+
+export async function savePortalSettingsAdmin(
+  settings: PortalSettings
+): Promise<PortalSettings> {
+  const clean: PortalSettings = {
+    downloaderCode: settings.downloaderCode.trim().slice(0, 20) || DEFAULT_PORTAL_SETTINGS.downloaderCode,
+    appVersion: settings.appVersion.trim().slice(0, 32) || DEFAULT_PORTAL_SETTINGS.appVersion,
+    apkDownloadUrl:
+      settings.apkDownloadUrl.trim().slice(0, 2000) || DEFAULT_PORTAL_SETTINGS.apkDownloadUrl,
+    trialDays: Math.min(365, Math.max(1, Math.floor(Number(settings.trialDays) || 15))),
+    priceYearlyMad:
+      settings.priceYearlyMad.trim().slice(0, 40) || DEFAULT_PORTAL_SETTINGS.priceYearlyMad,
+    priceYearlyEur:
+      settings.priceYearlyEur.trim().slice(0, 40) || DEFAULT_PORTAL_SETTINGS.priceYearlyEur,
+    priceLifetimeMad:
+      settings.priceLifetimeMad.trim().slice(0, 40) || DEFAULT_PORTAL_SETTINGS.priceLifetimeMad,
+    priceLifetimeEur:
+      settings.priceLifetimeEur.trim().slice(0, 40) || DEFAULT_PORTAL_SETTINGS.priceLifetimeEur,
+    supportWhatsapp:
+      settings.supportWhatsapp.trim().slice(0, 40) || DEFAULT_PORTAL_SETTINGS.supportWhatsapp,
+    supportEmail:
+      settings.supportEmail.trim().slice(0, 120) || DEFAULT_PORTAL_SETTINGS.supportEmail,
+    announcementText: settings.announcementText.trim().slice(0, 500),
+    updatedAt: new Date().toISOString(),
+  };
+
+  savePortalSettingsLocal(clean);
+
+  try {
+    await setDoc(doc(db, 'portalSettings', 'global'), {
+      downloaderCode: clean.downloaderCode,
+      appVersion: clean.appVersion,
+      apkDownloadUrl: clean.apkDownloadUrl,
+      trialDays: clean.trialDays,
+      priceYearlyMad: clean.priceYearlyMad,
+      priceYearlyEur: clean.priceYearlyEur,
+      priceLifetimeMad: clean.priceLifetimeMad,
+      priceLifetimeEur: clean.priceLifetimeEur,
+      supportWhatsapp: clean.supportWhatsapp,
+      supportEmail: clean.supportEmail,
+      announcementText: clean.announcementText,
+      updatedAt: serverTimestamp(),
+    });
+    return clean;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'portalSettings/global');
+  }
+}
+
+// ============================================================================
+// Reseller Terminal Operations (Login with MAC Address & 6-Digit Device Key)
+// ============================================================================
+
+const RESELLER_TERMINAL_SESSION_KEY = 'diamondplus_reseller_terminal_session_v1';
+
+function mapResellerTerminalDoc(id: string, data: DocumentData): ResellerTerminal {
+  return {
+    syncId: String(data.syncId ?? id),
+    macAddress: String(data.macAddress ?? '').toUpperCase(),
+    deviceKey: String(data.deviceKey ?? ''),
+    displayName: String(data.displayName ?? 'Revendeur Diamond+'),
+    email: String(data.email ?? ''),
+    phone: String(data.phone ?? ''),
+    credits: Number(data.credits ?? 0),
+    isBlocked: Boolean(data.isBlocked ?? false),
+    blockedReason: String(data.blockedReason ?? ''),
+    note: String(data.note ?? ''),
+    createdAt: data.createdAt ? toIsoString(data.createdAt) : undefined,
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+  };
+}
+
+export function loadSavedResellerTerminalSession(): {
+  macAddress: string;
+  deviceKey: string;
+} | null {
+  try {
+    const raw = localStorage.getItem(RESELLER_TERMINAL_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { macAddress?: string; deviceKey?: string };
+    if (parsed.macAddress && parsed.deviceKey) {
+      return {
+        macAddress: parsed.macAddress.toUpperCase(),
+        deviceKey: parsed.deviceKey,
+      };
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return null;
+}
+
+export function saveResellerTerminalSession(macAddress: string, deviceKey: string): void {
+  try {
+    localStorage.setItem(
+      RESELLER_TERMINAL_SESSION_KEY,
+      JSON.stringify({
+        macAddress: macAddress.trim().toUpperCase(),
+        deviceKey: deviceKey.trim(),
+      })
+    );
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export function clearResellerTerminalSession(): void {
+  try {
+    localStorage.removeItem(RESELLER_TERMINAL_SESSION_KEY);
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export async function loginResellerByMacAndKey(params: {
+  macAddress: string;
+  deviceKey: string;
+}): Promise<ResellerTerminal> {
+  const normalizedMac = params.macAddress.trim().toUpperCase();
+  const normalizedKey = params.deviceKey.trim();
+  const syncId = buildSyncId(macToDocId(normalizedMac), normalizedKey);
+  const path = `resellerTerminals/${syncId}`;
+  const ref = doc(db, 'resellerTerminals', syncId);
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const terminal = mapResellerTerminalDoc(snap.id, snap.data());
+      saveResellerTerminalSession(normalizedMac, normalizedKey);
+      return terminal;
+    }
+
+    // Auto-seed the official demo reseller terminal (00:1A:79:55:66:77 / 654321) with 20 credits
+    if (
+      normalizedMac === DEMO_RESELLER_MAC.toUpperCase() &&
+      normalizedKey === DEMO_RESELLER_KEY
+    ) {
+      await setDoc(ref, {
+        syncId,
+        macAddress: normalizedMac,
+        deviceKey: normalizedKey,
+        displayName: 'Revendeur Officiel Diamond+ (Terminal MAC)',
+        email: 'revendeur@diamondplus.tv',
+        phone: '+212 600 000 000',
+        credits: 20,
+        isBlocked: false,
+        blockedReason: '',
+        note: 'Terminal Revendeur MAC + Device Key',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const seeded: ResellerTerminal = {
+        syncId,
+        macAddress: normalizedMac,
+        deviceKey: normalizedKey,
+        displayName: 'Revendeur Officiel Diamond+ (Terminal MAC)',
+        email: 'revendeur@diamondplus.tv',
+        phone: '+212 600 000 000',
+        credits: 20,
+        isBlocked: false,
+        blockedReason: '',
+        note: 'Terminal Revendeur MAC + Device Key',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      saveResellerTerminalSession(normalizedMac, normalizedKey);
+      return seeded;
+    }
+
+    throw new Error(
+      'Aucun compte revendeur trouvé pour cette Adresse MAC et cette Device Key. Demandez à l’administrateur de créer votre terminal revendeur.'
+    );
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Aucun compte revendeur')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeResellerTerminalLive(
+  macAddress: string,
+  deviceKey: string,
+  onUpdate: (terminal: ResellerTerminal) => void
+): Unsubscribe {
+  const syncId = buildSyncId(macToDocId(macAddress), deviceKey.trim());
+  return onSnapshot(
+    doc(db, 'resellerTerminals', syncId),
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate(mapResellerTerminalDoc(snap.id, snap.data()));
+      }
+    },
+    () => {
+      // Ignore snapshot listener error
+    }
+  );
+}
+
+/**
+ * Allows a reseller logged in via MAC Address + Device Key to activate any client MAC address
+ * (1 credit = 1 Year, 2 credits = Lifetime). Atomically deducts credits from `/resellerTerminals/{syncId}`
+ * and updates/creates `/deviceSync/{CLIENT_MAC}_{CLIENT_KEY}` so the client's Android TV app unlocks immediately.
+ */
+export async function activateClientWithResellerTerminal(params: {
+  terminal: ResellerTerminal;
+  targetMacAddress: string;
+  targetDeviceKey: string;
+  plan: 'active_yearly' | 'active_lifetime';
+  platform?: DevicePlatform;
+}): Promise<{
+  updatedTerminal: ResellerTerminal;
+  activatedDevice: DiamondDevice;
+  creditsUsed: 1 | 2;
+}> {
+  if (params.terminal.isBlocked) {
+    throw new Error(
+      params.terminal.blockedReason
+        ? `Votre terminal revendeur est bloqué : ${params.terminal.blockedReason}`
+        : 'Votre terminal revendeur est bloqué par l’administrateur.'
+    );
+  }
+
+  const creditsCost: 1 | 2 = params.plan === 'active_lifetime' ? 2 : 1;
+  if (params.terminal.credits < creditsCost) {
+    throw new Error(
+      `Solde insuffisant (${params.terminal.credits} crédit(s)). Il faut ${creditsCost} crédit(s) pour cette activation.`
+    );
+  }
+
+  const cleanTargetMac = params.targetMacAddress.trim().toUpperCase();
+  const cleanTargetKey =
+    params.targetDeviceKey && /^[0-9]{6}$/.test(params.targetDeviceKey.trim())
+      ? params.targetDeviceKey.trim()
+      : String(Math.floor(100000 + Math.random() * 900000));
+
+  const targetDeviceId = macToDocId(cleanTargetMac);
+  const targetSyncId = buildSyncId(targetDeviceId, cleanTargetKey);
+  const expiresAt = params.plan === 'active_lifetime' ? 'LIFETIME' : addDaysIso(365);
+  const remainingCredits = params.terminal.credits - creditsCost;
+
+  const terminalRef = doc(db, 'resellerTerminals', params.terminal.syncId);
+  const targetSyncRef = doc(db, 'deviceSync', targetSyncId);
+
+  try {
+    const existingSyncSnap = await getDoc(targetSyncRef);
+    const batch = writeBatch(db);
+
+    batch.update(terminalRef, {
+      credits: remainingCredits,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (existingSyncSnap.exists()) {
+      batch.update(targetSyncRef, {
+        licenseType: params.plan,
+        expiresAt,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(targetSyncRef, {
+        deviceId: targetDeviceId,
+        macAddress: cleanTargetMac,
+        deviceKey: cleanTargetKey,
+        ownerId: 'device_self',
+        pairedClientUid: '',
+        licenseType: params.plan,
+        expiresAt,
+        parentalPin: '0000',
+        theme: 'sapphire_dark',
+        streamFormat: 'm3u8',
+        playerEngine: 'exoplayer_hw',
+        language: 'fr',
+        playlistsJson: '[]',
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+
+    const updatedTerminal: ResellerTerminal = {
+      ...params.terminal,
+      credits: remainingCredits,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const activatedDevice: DiamondDevice = {
+      id: targetDeviceId,
+      macAddress: cleanTargetMac,
+      deviceKey: cleanTargetKey,
+      ownerId: 'device_self',
+      licenseType: params.plan,
+      expiresAt,
+      parentalPin: '0000',
+      theme: 'sapphire_dark',
+      streamFormat: 'm3u8',
+      playerEngine: 'exoplayer_hw',
+      language: 'fr',
+      cacheClearedAt: '',
+      platform: params.platform || 'android_tv',
+      updatedAt: new Date().toISOString(),
+    };
+
+    return {
+      updatedTerminal,
+      activatedDevice,
+      creditsUsed: creditsCost,
+    };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `resellerTerminals/${params.terminal.syncId}`
+    );
+  }
+}
+
+/**
+ * Allows a reseller logged in via MAC Address + Device Key to sell/transfer credits
+ * directly to another reseller's MAC Address + Device Key terminal.
+ */
+export async function transferCreditsWithResellerTerminal(params: {
+  senderTerminal: ResellerTerminal;
+  targetMacAddress: string;
+  targetDeviceKey: string;
+  creditsToSell: number;
+}): Promise<{
+  updatedSender: ResellerTerminal;
+  recipientName: string;
+  newRecipientBalance: number;
+}> {
+  if (params.senderTerminal.isBlocked) {
+    throw new Error('Votre terminal revendeur est bloqué.');
+  }
+
+  const amount = Math.floor(Number(params.creditsToSell));
+  if (!Number.isFinite(amount) || amount < 1) {
+    throw new Error('Veuillez saisir un nombre de crédits valide (minimum 1 crédit).');
+  }
+  if (params.senderTerminal.credits < amount) {
+    throw new Error(
+      `Crédits insuffisants (${params.senderTerminal.credits} disponible(s)) pour vendre ${amount} crédit(s).`
+    );
+  }
+
+  const targetMac = params.targetMacAddress.trim().toUpperCase();
+  const targetKey = params.targetDeviceKey.trim();
+  const targetSyncId = buildSyncId(macToDocId(targetMac), targetKey);
+
+  if (targetSyncId === params.senderTerminal.syncId) {
+    throw new Error('Vous ne pouvez pas transférer des crédits vers votre propre terminal.');
+  }
+
+  const senderRef = doc(db, 'resellerTerminals', params.senderTerminal.syncId);
+  const recipientRef = doc(db, 'resellerTerminals', targetSyncId);
+
+  try {
+    const recipientSnap = await getDoc(recipientRef);
+    if (!recipientSnap.exists()) {
+      throw new Error(
+        'Aucun terminal revendeur trouvé pour cette Adresse MAC et cette Device Key destinataire.'
+      );
+    }
+
+    const recipient = mapResellerTerminalDoc(recipientSnap.id, recipientSnap.data());
+    if (recipient.isBlocked) {
+      throw new Error('Le terminal revendeur destinataire est actuellement suspendu.');
+    }
+
+    const senderNewBalance = params.senderTerminal.credits - amount;
+    const recipientNewBalance = Math.min(1000000, recipient.credits + amount);
+
+    const batch = writeBatch(db);
+    batch.update(senderRef, {
+      credits: senderNewBalance,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(recipientRef, {
+      credits: recipientNewBalance,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    return {
+      updatedSender: {
+        ...params.senderTerminal,
+        credits: senderNewBalance,
+        updatedAt: new Date().toISOString(),
+      },
+      recipientName: recipient.displayName,
+      newRecipientBalance: recipientNewBalance,
+    };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Aucun terminal') ||
+        error.message.includes('suspendu') ||
+        error.message.includes('propre terminal'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `resellerTerminals/${targetSyncId}`);
+  }
+}
+
+export async function fetchAllResellerTerminalsAdmin(): Promise<ResellerTerminal[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'resellerTerminals')));
+    return snap.docs
+      .map((d) => mapResellerTerminalDoc(d.id, d.data()))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'resellerTerminals');
+  }
+}
+
+export async function createOrUpdateResellerTerminalAdmin(
+  adminUser: User,
+  params: {
+    macAddress: string;
+    deviceKey: string;
+    displayName: string;
+    email: string;
+    phone: string;
+    credits: number;
+    note: string;
+  }
+): Promise<ResellerTerminal> {
+  const cleanMac = params.macAddress.trim().toUpperCase();
+  const cleanKey = params.deviceKey.trim();
+  const syncId = buildSyncId(macToDocId(cleanMac), cleanKey);
+  const cleanName =
+    params.displayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX) || 'Revendeur Diamond+';
+  const cleanEmail = params.email.trim().toLowerCase().slice(0, 120);
+  const cleanPhone = params.phone.trim().slice(0, BLUEPRINT_LIMITS.PHONE_MAX);
+  const cleanNote = params.note.trim().slice(0, BLUEPRINT_LIMITS.NOTE_MAX);
+  const safeCredits = Math.min(1000000, Math.max(0, Math.floor(params.credits)));
+
+  const ref = doc(db, 'resellerTerminals', syncId);
+  try {
+    const existingSnap = await getDoc(ref);
+    const batch = writeBatch(db);
+    let finalCredits = safeCredits;
+
+    if (existingSnap.exists()) {
+      const prev = mapResellerTerminalDoc(existingSnap.id, existingSnap.data());
+      finalCredits = Math.min(1000000, prev.credits + safeCredits);
+      batch.update(ref, {
+        displayName: cleanName || prev.displayName,
+        email: cleanEmail || prev.email,
+        phone: cleanPhone || prev.phone,
+        note: cleanNote || prev.note,
+        credits: finalCredits,
+        isBlocked: false,
+        blockedReason: '',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(ref, {
+        syncId,
+        macAddress: cleanMac,
+        deviceKey: cleanKey,
+        displayName: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        credits: finalCredits,
+        isBlocked: false,
+        blockedReason: '',
+        note: cleanNote,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (safeCredits > 0) {
+      const transferId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      batch.set(doc(db, 'creditTransfers', transferId), {
+        targetType: 'reseller',
+        targetId: syncId,
+        targetEmail: cleanEmail || `${cleanMac} (${cleanKey})`,
+        targetName: cleanName,
+        deltaCredits: safeCredits,
+        newBalance: finalCredits,
+        note: cleanNote || `Terminal MAC ${cleanMac} / Key ${cleanKey}`,
+        performedByUid: adminUser.uid,
+        performedByEmail: (adminUser.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 120),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+    return {
+      syncId,
+      macAddress: cleanMac,
+      deviceKey: cleanKey,
+      displayName: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      credits: finalCredits,
+      isBlocked: false,
+      blockedReason: '',
+      note: cleanNote,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `resellerTerminals/${syncId}`);
+  }
+}
+
+export async function adjustResellerTerminalCreditsAdmin(
+  adminUser: User,
+  params: {
+    terminal: ResellerTerminal;
+    deltaCredits: number;
+    note: string;
+  }
+): Promise<number> {
+  const newBalance = Math.min(
+    1000000,
+    Math.max(0, Math.floor(params.terminal.credits + params.deltaCredits))
+  );
+  const transferId = `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'resellerTerminals', params.terminal.syncId), {
+      credits: newBalance,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'creditTransfers', transferId), {
+      targetType: 'reseller',
+      targetId: params.terminal.syncId,
+      targetEmail: (
+        params.terminal.email || `${params.terminal.macAddress} (${params.terminal.deviceKey})`
+      ).slice(0, 120),
+      targetName: params.terminal.displayName.slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
+      deltaCredits: Math.floor(params.deltaCredits),
+      newBalance,
+      note: (params.note || `Ajustement crédits MAC ${params.terminal.macAddress}`).slice(
+        0,
+        BLUEPRINT_LIMITS.NOTE_MAX
+      ),
+      performedByUid: adminUser.uid,
+      performedByEmail: (adminUser.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 120),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return newBalance;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `resellerTerminals/${params.terminal.syncId}`
+    );
+  }
+}
+
+export async function setResellerTerminalBlockStatusAdmin(params: {
+  syncId: string;
+  isBlocked: boolean;
+  blockedReason: string;
+}): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'resellerTerminals', params.syncId), {
+      isBlocked: params.isBlocked,
+      blockedReason: params.isBlocked
+        ? (params.blockedReason.trim() || 'Terminal suspendu par l’administrateur').slice(
+            0,
+            BLUEPRINT_LIMITS.NOTE_MAX
+          )
+        : '',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `resellerTerminals/${params.syncId}`);
+  }
+}
+
+export async function deleteResellerTerminalAdmin(syncId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'resellerTerminals', syncId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `resellerTerminals/${syncId}`);
   }
 }

@@ -51,9 +51,12 @@ class DiamondCloudSyncService @Inject constructor(
     /**
      * Automatically registers this device's permanent MAC + 6-digit Device Key in Firestore
      * on first launch (`/deviceSync/{MAC}_{KEY}`) so the client can immediately connect on
-     * the web portal without email and push playlists in real time.
+     * the web portal without email and push/pull playlists in real time.
      */
-    private fun registerDeviceIfMissing(credentials: DeviceCredentials): Pair<Boolean, String> {
+    private fun registerDeviceIfMissing(
+        credentials: DeviceCredentials,
+        initialPlaylistsJson: String = "[]"
+    ): Pair<Boolean, String> {
         val syncDocId = "${credentials.documentId}_${credentials.deviceKey}"
         val documentName =
             "projects/$FIREBASE_PROJECT_ID/databases/$FIRESTORE_DATABASE_ID/documents/deviceSync/$syncDocId"
@@ -81,7 +84,7 @@ class DiamondCloudSyncService @Inject constructor(
             add("streamFormat", strVal("ts"))
             add("playerEngine", strVal("exoplayer_hw"))
             add("language", strVal("fr"))
-            add("playlistsJson", strVal("[]"))
+            add("playlistsJson", strVal(initialPlaylistsJson))
         }
 
         val updateObj = JsonObject().apply {
@@ -115,6 +118,77 @@ class DiamondCloudSyncService @Inject constructor(
                 (response.isSuccessful || response.code == 409) to fifteenDaysLaterIso
             }
         }.getOrDefault(false to fifteenDaysLaterIso)
+    }
+
+    /**
+     * Pushes playlists added or modified inside the Android/TV application directly to Firestore
+     * `/deviceSync/{MAC}_{KEY}` so that:
+     * 1. When the client logs into the website with their MAC + Device Key, they immediately see
+     *    all playlists added from the application.
+     * 2. If the client uninstalls and reinstalls the application, all playlists are automatically
+     *    restored from the cloud on startup.
+     */
+    suspend fun pushPlaylistsToCloud(
+        credentials: DeviceCredentials,
+        playlists: List<SavedPlaylistConfig>
+    ): Boolean = withContext(Dispatchers.IO) {
+        val playlistsJson = serializePlaylistsToJson(playlists)
+        val syncDocId = "${credentials.documentId}_${credentials.deviceKey}"
+        val documentName =
+            "projects/$FIREBASE_PROJECT_ID/databases/$FIRESTORE_DATABASE_ID/documents/deviceSync/$syncDocId"
+        val commitUrl =
+            "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID" +
+                "/databases/$FIRESTORE_DATABASE_ID/documents:commit?key=$FIREBASE_API_KEY"
+
+        fun strVal(value: String): JsonObject = JsonObject().apply { addProperty("stringValue", value) }
+
+        val fieldsObj = JsonObject().apply {
+            add("playlistsJson", strVal(playlistsJson))
+        }
+
+        val updateObj = JsonObject().apply {
+            addProperty("name", documentName)
+            add("fields", fieldsObj)
+        }
+
+        val updateMaskObj = JsonObject().apply {
+            add("fieldPaths", JsonArray().apply { add("playlistsJson") })
+        }
+
+        val updatedAtTransform = JsonObject().apply {
+            addProperty("fieldPath", "updatedAt")
+            addProperty("setToServerValue", "REQUEST_TIME")
+        }
+
+        val writeObj = JsonObject().apply {
+            add("update", updateObj)
+            add("updateMask", updateMaskObj)
+            add("updateTransforms", JsonArray().apply { add(updatedAtTransform) })
+            add("currentDocument", JsonObject().apply { addProperty("exists", true) })
+        }
+
+        val rootBody = JsonObject().apply {
+            add("writes", JsonArray().apply { add(writeObj) })
+        }
+
+        val request = Request.Builder()
+            .url(commitUrl)
+            .post(rootBody.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .build()
+
+        runCatching {
+            okHttpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    true
+                } else if (response.code == 404 || response.code == 400) {
+                    val (created, _) = registerDeviceIfMissing(credentials, playlistsJson)
+                    created
+                } else {
+                    false
+                }
+            }
+        }.getOrDefault(false)
     }
 
     suspend fun fetchDeviceSync(credentials: DeviceCredentials): CloudSyncResult =
@@ -210,6 +284,26 @@ class DiamondCloudSyncService @Inject constructor(
                 )
             }
         }
+
+    private fun serializePlaylistsToJson(playlists: List<SavedPlaylistConfig>): String {
+        val arr = JsonArray()
+        playlists.take(20).forEach { pl ->
+            val obj = JsonObject().apply {
+                addProperty("id", pl.id)
+                addProperty("name", pl.name.take(80))
+                addProperty("type", pl.type)
+                addProperty("m3uUrl", pl.m3uUrl.take(2000))
+                addProperty("epgUrl", pl.epgUrl.take(2000))
+                addProperty("serverUrl", pl.serverUrl.take(500))
+                addProperty("username", pl.username.take(120))
+                addProperty("password", pl.password.take(120))
+                addProperty("isPinProtected", false)
+                addProperty("isActive", pl.isActive)
+            }
+            arr.add(obj)
+        }
+        return arr.toString()
+    }
 
     private fun parsePlaylistsJson(raw: String): List<SavedPlaylistConfig> {
         return runCatching {

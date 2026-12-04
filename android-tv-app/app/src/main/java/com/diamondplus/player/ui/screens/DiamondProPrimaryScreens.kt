@@ -450,7 +450,7 @@ fun HomeBrowseScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DiamondProLogo(compact = true, showProBadge = true)
+                    DiamondProLogo(compact = true, showProBadge = false, showText = false)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!isLifetime) {
                             Box(
@@ -627,7 +627,7 @@ fun HomeBrowseScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (isShortHeight) 6.dp else 10.dp)
             ) {
-                DiamondProLogo(compact = true, showProBadge = false)
+                DiamondProLogo(compact = true, showProBadge = false, showText = false)
 
                 Column(
                     modifier = Modifier
