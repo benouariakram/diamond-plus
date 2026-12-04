@@ -59,14 +59,17 @@ import {
   fetchAllResellersAndInvitesAdmin,
   fetchContactMessagesAdmin,
   fetchCreditTransfersAdmin,
+  loadTerminalActivatedDevices,
   savePortalSettingsAdmin,
   setResellerBlockStatusAdmin,
   setResellerTerminalBlockStatusAdmin,
   updateContactMessageStatusAdmin,
 } from '../lib/diamondService';
 import { GmailWorkspacePortal } from './GmailWorkspacePortal';
+import { t, type WebLanguage } from '../lib/i18n';
 
 interface AdminDashboardProps {
+  lang?: WebLanguage;
   authUser: User | null;
   gmailAccessToken: string | null;
   currentProfile: ResellerProfile;
@@ -82,6 +85,7 @@ interface AdminDashboardProps {
     plan: 'active_yearly' | 'active_lifetime';
     note: string;
   }) => Promise<{ ok: boolean; message: string }>;
+  onDeleteDevice: (device: DiamondDevice) => Promise<void>;
   onOpenDevicePlaylists: (mac: string, key: string) => Promise<void>;
   onForceSyncDevice: (device: DiamondDevice) => Promise<{ ok: boolean; message: string }>;
 }
@@ -104,6 +108,7 @@ interface UnifiedResellerRow {
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  lang = 'en',
   authUser,
   gmailAccessToken,
   currentProfile,
@@ -114,6 +119,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onSignInGoogle,
   onTokenExpired,
   onActivateMac,
+  onDeleteDevice,
   onOpenDevicePlaylists,
   onForceSyncDevice,
 }) => {
@@ -310,16 +316,51 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     [messages]
   );
 
+  const allAdminDevices = useMemo<DiamondDevice[]>(() => {
+    const byId = new Map<string, DiamondDevice>();
+    for (const dev of devices) {
+      byId.set(dev.id, dev);
+    }
+    for (const termDev of loadTerminalActivatedDevices()) {
+      if (!byId.has(termDev.id)) {
+        byId.set(termDev.id, termDev);
+      }
+    }
+    return Array.from(byId.values());
+  }, [devices]);
+
   const filteredDevices = useMemo(() => {
     const q = deviceSearch.trim().toLowerCase();
-    return devices.filter(
+    return allAdminDevices.filter(
       (d) =>
         !q ||
         d.macAddress.toLowerCase().includes(q) ||
         d.deviceKey.includes(q) ||
         getPlatformLabel(d.platform).toLowerCase().includes(q)
     );
-  }, [devices, deviceSearch]);
+  }, [allAdminDevices, deviceSearch]);
+
+  const getActivatedByLabel = (dev: DiamondDevice): string => {
+    const rid = dev.resellerId || dev.ownerId || '';
+    if (!rid || rid === 'device_self') {
+      return t(lang, 'Self-Service / Trial', 'Client / Essai');
+    }
+    if (authUser && rid === authUser.uid) {
+      return t(lang, 'Administrator', 'Administrateur');
+    }
+    const matchingReseller = resellers.find((r) => r.uid === rid);
+    if (matchingReseller) {
+      return `${t(lang, 'Reseller:', 'Revendeur :')} ${matchingReseller.displayName}`;
+    }
+    const matchingTerminal = resellerTerminals.find((term) => term.syncId === rid);
+    if (matchingTerminal) {
+      return `${t(lang, 'Reseller:', 'Revendeur :')} ${matchingTerminal.displayName} (${matchingTerminal.macAddress})`;
+    }
+    if (rid.includes('_')) {
+      return `${t(lang, 'Reseller', 'Revendeur')} (${rid.split('_')[0]})`;
+    }
+    return t(lang, 'Reseller', 'Revendeur');
+  };
 
   const filteredMessages = useMemo(() => {
     return messages.filter((m) => msgFilter === 'all' || m.status === msgFilter);
@@ -330,26 +371,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // =========================================================================
   if (!isAdmin) {
     return (
-      <section className="max-w-3xl mx-auto px-6 py-16">
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-8 sm:p-10 space-y-6 text-center">
+      <section className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16 animate-fade-up">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 sm:p-10 space-y-6 text-center">
           <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center mx-auto">
             <ShieldCheck className="w-6 h-6 text-[#2563EB]" />
           </div>
           <div className="space-y-2">
             <h1 className="text-2xl font-extrabold text-[#0F172A] tracking-tight font-['Outfit']">
-              Espace Administrateur Diamond+
+              {t(lang, 'Diamond+ Administrator Portal', 'Espace Administrateur Diamond+')}
             </h1>
             <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-              Cet espace est strictement réservé à l’administrateur principal (
-              <span className="font-mono font-bold text-[#0F172A]">{BOOTSTRAPPED_ADMIN_EMAIL}</span>
-              ) pour modifier le code Downloader, la version de l’application, les prix, et gérer
-              les revendeurs par Adresse MAC &amp; Device Key.
+              {t(
+                lang,
+                `This portal is strictly reserved for the primary administrator (${BOOTSTRAPPED_ADMIN_EMAIL}) to edit the Downloader code, app version, pricing, and manage resellers by MAC Address & Device Key.`,
+                `Cet espace est strictement réservé à l’administrateur principal (${BOOTSTRAPPED_ADMIN_EMAIL}) pour modifier le code Downloader, la version de l’application, les prix, et gérer les revendeurs par Adresse MAC & Device Key.`
+              )}
             </p>
           </div>
           {authUser ? (
             <div className="rounded-xl bg-red-50 border border-red-300 px-5 py-4 text-xs text-red-900">
-              Connecté actuellement avec <span className="font-mono font-bold">{authUser.email}</span>
-              . Déconnectez-vous puis connectez-vous avec{' '}
+              {t(lang, 'Currently signed in as', 'Connecté actuellement avec')}{' '}
+              <span className="font-mono font-bold">{authUser.email}</span>.{' '}
+              {t(
+                lang,
+                'Sign out and sign in with',
+                'Déconnectez-vous puis connectez-vous avec'
+              )}{' '}
               <span className="font-mono font-bold">{BOOTSTRAPPED_ADMIN_EMAIL}</span>.
             </div>
           ) : (
@@ -358,7 +405,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={() => void onSignInGoogle()}
               className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-bold rounded-xl transition-colors cursor-pointer"
             >
-              Connexion Administrateur Google
+              {t(lang, 'Administrator Google Sign-In', 'Connexion Administrateur Google')}
             </button>
           )}
         </div>
@@ -644,19 +691,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-6 py-10 space-y-8">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 animate-fade-up">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="space-y-2">
           <div className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-            Console Super-Administrateur · {authUser?.email}
+            {t(lang, 'Super-Admin Console', 'Console Super-Administrateur')} · {authUser?.email}
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#0F172A] tracking-tight font-['Outfit']">
-            Administration Diamond+ · Paramètres, Prix &amp; Revendeurs
+          <h1 className="text-2xl sm:text-4xl font-extrabold text-[#0F172A] tracking-tight font-['Outfit']">
+            {t(
+              lang,
+              'Diamond+ Administration · Settings, Pricing & Resellers',
+              'Administration Diamond+ · Paramètres, Prix & Revendeurs'
+            )}
           </h1>
-          <p className="text-base text-slate-600 max-w-2xl leading-relaxed">
-            Modifiez le code Downloader, la version de l’application, les prix des licences et les
-            informations du site, ou créez des comptes revendeurs avec Adresse MAC &amp; Device Key.
+          <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
+            {t(
+              lang,
+              'Update the Downloader code, app version, license pricing, and site information, or manage resellers with MAC Address & Device Key.',
+              'Modifiez le code Downloader, la version de l’application, les prix des licences et les informations du site, ou créez des comptes revendeurs avec Adresse MAC & Device Key.'
+            )}
           </p>
         </div>
 
@@ -667,27 +721,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 shadow-xs text-xs font-bold text-[#0F172A] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 text-[#2563EB] ${loading ? 'animate-spin' : ''}`} />
-          Actualiser Firestore
+          {t(lang, 'Refresh Firestore', 'Actualiser Firestore')}
         </button>
       </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-            <span>Crédits Administrateur</span>
+            <span>{t(lang, 'Administrator Credits', 'Crédits Administrateur')}</span>
             <InfinityIcon className="w-4 h-4 text-[#2563EB]" />
           </div>
           <div className="text-3xl font-extrabold text-[#2563EB] font-mono tabular-nums flex items-baseline gap-2">
             <span>∞</span>
-            <span className="text-sm font-sans font-bold text-[#0F172A]">Illimité</span>
+            <span className="text-sm font-sans font-bold text-[#0F172A]">
+              {t(lang, 'Unlimited', 'Illimité')}
+            </span>
           </div>
-          <div className="text-xs text-slate-500">0 crédit débité sur vos activations</div>
+          <div className="text-xs text-slate-500">
+            {t(lang, '0 credits deducted on your activations', '0 crédit débité sur vos activations')}
+          </div>
         </div>
 
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-            <span>Code Downloader &amp; Version</span>
+            <span>{t(lang, 'Downloader Code & Version', 'Code Downloader & Version')}</span>
             <Settings className="w-4 h-4 text-[#2563EB]" />
           </div>
           <div className="text-2xl font-extrabold text-[#0F172A] font-mono tabular-nums">
@@ -695,29 +753,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <span className="text-sm font-bold text-[#2563EB]">({portalSettings.appVersion})</span>
           </div>
           <div className="text-xs text-slate-500">
-            1 An : {portalSettings.priceYearlyMad} · À vie : {portalSettings.priceLifetimeMad}
+            1 Yr: {portalSettings.priceYearlyMad} · Lifetime: {portalSettings.priceLifetimeMad}
           </div>
         </div>
 
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-            <span>Revendeurs (MAC+Key &amp; Gmail)</span>
+            <span>{t(lang, 'Resellers (MAC+Key & Gmail)', 'Revendeurs (MAC+Key & Gmail)')}</span>
             <Users className="w-4 h-4 text-[#2563EB]" />
           </div>
           <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
             {totalResellerCount}
           </div>
           <div className="text-xs text-slate-500">
-            {resellerTerminals.length} terminal(aux) MAC+Key ·{' '}
+            {resellerTerminals.length} MAC+Key ·{' '}
             <span className={blockedResellerCount > 0 ? 'text-red-600 font-bold' : ''}>
-              {blockedResellerCount} bloqué(s)
+              {blockedResellerCount} {t(lang, 'blocked', 'bloqué(s)')}
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-            <span>Messages Contact</span>
+            <span>{t(lang, 'Contact Messages', 'Messages Contact')}</span>
             <MessageSquare className="w-4 h-4 text-[#2563EB]" />
           </div>
           <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
@@ -725,7 +783,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
           <div className="text-xs text-slate-500">
             <span className={unreadMessagesCount > 0 ? 'text-amber-700 font-bold' : ''}>
-              {unreadMessagesCount} nouveau(x)
+              {unreadMessagesCount} {t(lang, 'new', 'nouveau(x)')}
             </span>
           </div>
         </div>
@@ -746,22 +804,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-[#F8FAFC] border border-slate-200 rounded-xl w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-[#F8FAFC] border border-slate-200 rounded-xl w-full sm:w-fit">
         {(
           [
-            ['settings', 'Paramètres Site, Prix & Version'],
-            ['resellers', `Revendeurs MAC+Key (${resellerTerminals.length})`],
-            ['devices', `Appareils & Sync MAC (${devices.length})`],
-            ['messages', `Messages Contact (${unreadMessagesCount})`],
-            ['gmail', 'Boîte Gmail'],
-            ['history', 'Historique'],
+            ['settings', t(lang, 'Site Settings, Pricing & Version', 'Paramètres Site, Prix & Version')],
+            ['resellers', `${t(lang, 'MAC+Key Resellers', 'Revendeurs MAC+Key')} (${resellerTerminals.length})`],
+            ['devices', `${t(lang, 'Devices & Users', 'Appareils & Utilisateurs')} (${allAdminDevices.length})`],
+            ['messages', `${t(lang, 'Contact Messages', 'Messages Contact')} (${unreadMessagesCount})`],
+            ['gmail', t(lang, 'Gmail Inbox', 'Boîte Gmail')],
+            ['history', t(lang, 'History', 'Historique')],
           ] as const
         ).map(([id, label]) => (
           <button
             key={id}
             type="button"
             onClick={() => setActiveTab(id)}
-            className={`px-4 py-2.5 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === id
                 ? 'bg-[#2563EB] text-white shadow-xs'
                 : 'text-slate-600 hover:text-[#0F172A]'
@@ -1587,18 +1645,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-            <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
-                Tous les appareils enregistrés ({filteredDevices.length})
-              </h2>
-              <div className="relative">
+            <div className="p-5 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
+                  {t(lang, 'Devices & Users', 'Appareils & Utilisateurs')} ({filteredDevices.length})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {t(
+                    lang,
+                    'Administrator view: displays MAC addresses activated by the Administrator and by Resellers.',
+                    'Vue Administrateur : affiche les adresses MAC activées par l’administrateur et celles activées par les revendeurs.'
+                  )}
+                </p>
+              </div>
+              <div className="relative w-full sm:w-64">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={deviceSearch}
                   onChange={(e) => setDeviceSearch(e.target.value)}
-                  placeholder="Rechercher MAC ou Device Key..."
-                  className="pl-9 pr-3.5 py-2 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-xs text-[#0F172A] w-64"
+                  placeholder={t(
+                    lang,
+                    'Search MAC or Device Key...',
+                    'Rechercher MAC ou Device Key...'
+                  )}
+                  className="w-full pl-9 pr-3.5 py-2 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-xs text-[#0F172A]"
                 />
               </div>
             </div>
@@ -1607,11 +1678,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-bold text-slate-600">
-                    <th className="py-3.5 px-6">Adresse MAC</th>
+                    <th className="py-3.5 px-6">{t(lang, 'MAC Address', 'Adresse MAC')}</th>
                     <th className="py-3.5 px-4">Device Key</th>
-                    <th className="py-3.5 px-4">Licence</th>
-                    <th className="py-3.5 px-4">Expiration</th>
-                    <th className="py-3.5 px-6 text-right">Gestion &amp; Sync</th>
+                    <th className="py-3.5 px-4">{t(lang, 'License', 'Licence')}</th>
+                    <th className="py-3.5 px-4">{t(lang, 'Activated By', 'Activé par')}</th>
+                    <th className="py-3.5 px-4">{t(lang, 'Expiration', 'Expiration')}</th>
+                    <th className="py-3.5 px-6 text-right">
+                      {t(lang, 'Management & Sync', 'Gestion & Sync')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-sm">
@@ -1637,10 +1711,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           {getLicenseLabel(dev.licenseType)}
                         </span>
                       </td>
+                      <td className="py-3.5 px-4 text-xs font-semibold text-slate-700">
+                        {getActivatedByLabel(dev)}
+                      </td>
                       <td className="py-3.5 px-4 text-xs font-mono text-slate-600 tabular-nums">
                         {dev.expiresAt === 'LIFETIME'
-                          ? 'Illimitée'
-                          : new Date(dev.expiresAt).toLocaleDateString('fr-FR')}
+                          ? t(lang, 'Unlimited', 'Illimitée')
+                          : new Date(dev.expiresAt).toLocaleDateString(
+                              lang === 'en' ? 'en-US' : 'fr-FR'
+                            )}
                       </td>
                       <td className="py-3.5 px-6 text-right">
                         <div className="inline-flex items-center gap-2">
@@ -1675,9 +1754,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               }}
                               className="px-2.5 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-xs font-bold text-white rounded-md whitespace-nowrap cursor-pointer"
                             >
-                              À vie (∞)
+                              {t(lang, 'Lifetime (∞)', 'À vie (∞)')}
                             </button>
                           )}
+                          <button
+                            type="button"
+                            disabled={mutating}
+                            onClick={async () => {
+                              setMutating(true);
+                              try {
+                                await onDeleteDevice(dev);
+                                notify(
+                                  'ok',
+                                  t(
+                                    lang,
+                                    `Device ${dev.macAddress} deleted.`,
+                                    `Appareil ${dev.macAddress} supprimé.`
+                                  )
+                                );
+                              } catch (err) {
+                                notify(
+                                  'error',
+                                  err instanceof Error
+                                    ? err.message
+                                    : t(lang, 'Delete error.', 'Erreur suppression appareil.')
+                                );
+                              } finally {
+                                setMutating(false);
+                              }
+                            }}
+                            title={t(lang, 'Delete device', 'Supprimer cet appareil')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-bold text-red-700 rounded-md whitespace-nowrap cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>{t(lang, 'Delete', 'Supprimer')}</span>
+                          </button>
                         </div>
                       </td>
                     </tr>

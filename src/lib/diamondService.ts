@@ -487,7 +487,19 @@ export async function fetchUserDevices(user: User): Promise<DiamondDevice[]> {
       (user.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
     if (isAdmin) {
       const snapshot = await getDocs(query(collection(db, 'devices')));
-      return snapshot.docs.map((d) => mapDeviceDoc(d.id, d.data()));
+      const firestoreDevices = snapshot.docs.map((d) => mapDeviceDoc(d.id, d.data()));
+      const merged = new Map<string, DiamondDevice>();
+      for (const dev of firestoreDevices) {
+        merged.set(dev.id, dev);
+      }
+      for (const termDev of loadTerminalActivatedDevices()) {
+        if (!merged.has(termDev.id)) {
+          merged.set(termDev.id, termDev);
+        }
+      }
+      return Array.from(merged.values()).sort((a, b) =>
+        (b.updatedAt || '').localeCompare(a.updatedAt || '')
+      );
     }
     const [ownerSnap, pairedSnap, resellerSnap] = await Promise.all([
       getDocs(query(collection(db, 'devices'), where('ownerId', '==', user.uid))),
@@ -505,6 +517,33 @@ export async function fetchUserDevices(user: User): Promise<DiamondDevice[]> {
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteDeviceFirestore(
+  user: User | null,
+  device: DiamondDevice
+): Promise<void> {
+  removeTerminalActivatedDevice(device.id);
+  const syncId =
+    device.deviceKey && /^[0-9]{6}$/.test(device.deviceKey.trim())
+      ? buildSyncId(device.id, device.deviceKey.trim())
+      : null;
+
+  if (syncId) {
+    try {
+      await deleteDoc(doc(db, 'deviceSync', syncId));
+    } catch {
+      // Ignore if deviceSync doc does not exist
+    }
+  }
+
+  if (user) {
+    try {
+      await deleteDoc(doc(db, 'devices', device.id));
+    } catch {
+      // Ignore if /devices doc does not exist (e.g. passwordless-only deviceSync doc)
+    }
   }
 }
 
@@ -2070,6 +2109,7 @@ export async function activateClientWithResellerTerminal(params: {
 }): Promise<{
   updatedTerminal: ResellerTerminal;
   activatedDevice: DiamondDevice;
+  activationRecord: ActivationRecord;
   creditsUsed: 1 | 2;
 }> {
   if (params.terminal.isBlocked) {
@@ -2147,22 +2187,38 @@ export async function activateClientWithResellerTerminal(params: {
       id: targetDeviceId,
       macAddress: cleanTargetMac,
       deviceKey: cleanTargetKey,
-      ownerId: 'device_self',
+      ownerId: params.terminal.syncId,
+      resellerId: params.terminal.syncId,
       licenseType: params.plan,
       expiresAt,
       parentalPin: '0000',
       theme: 'sapphire_dark',
       streamFormat: 'm3u8',
       playerEngine: 'exoplayer_hw',
-      language: 'fr',
+      language: 'en',
       cacheClearedAt: '',
       platform: params.platform || 'android_tv',
       updatedAt: new Date().toISOString(),
     };
 
+    const activationRecord: ActivationRecord = {
+      id: `act_term_${Date.now()}`,
+      deviceId: targetDeviceId,
+      macAddress: cleanTargetMac,
+      plan: params.plan,
+      creditsUsed: creditsCost,
+      activatedByUid: params.terminal.syncId,
+      activatedByEmail: `${params.terminal.displayName} (${params.terminal.macAddress})`,
+      note: `Activation Revendeur MAC ${params.terminal.macAddress}`,
+      createdAt: new Date().toISOString(),
+    };
+
+    saveTerminalActivationRecord(params.terminal.syncId, activatedDevice, activationRecord);
+
     return {
       updatedTerminal,
       activatedDevice,
+      activationRecord,
       creditsUsed: creditsCost,
     };
   } catch (error) {
@@ -2171,6 +2227,68 @@ export async function activateClientWithResellerTerminal(params: {
       OperationType.WRITE,
       `resellerTerminals/${params.terminal.syncId}`
     );
+  }
+}
+
+const TERMINAL_DEVICES_STORAGE_KEY = 'diamondplus_terminal_activated_devices_v1';
+const TERMINAL_ACTIVATIONS_STORAGE_KEY = 'diamondplus_terminal_activations_v1';
+
+export function loadTerminalActivatedDevices(terminalSyncId?: string): DiamondDevice[] {
+  try {
+    const raw = localStorage.getItem(TERMINAL_DEVICES_STORAGE_KEY);
+    const parsed: DiamondDevice[] = raw ? (JSON.parse(raw) as DiamondDevice[]) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    if (!terminalSyncId) return list;
+    return list.filter((d) => d.resellerId === terminalSyncId || d.ownerId === terminalSyncId);
+  } catch {
+    return [];
+  }
+}
+
+export function loadTerminalActivations(terminalSyncId?: string): ActivationRecord[] {
+  try {
+    const raw = localStorage.getItem(TERMINAL_ACTIVATIONS_STORAGE_KEY);
+    const parsed: ActivationRecord[] = raw ? (JSON.parse(raw) as ActivationRecord[]) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    if (!terminalSyncId) return list;
+    return list.filter((a) => a.activatedByUid === terminalSyncId);
+  } catch {
+    return [];
+  }
+}
+
+export function saveTerminalActivationRecord(
+  terminalSyncId: string,
+  device: DiamondDevice,
+  activation: ActivationRecord
+): void {
+  try {
+    const allDevices = loadTerminalActivatedDevices();
+    const withReseller: DiamondDevice = {
+      ...device,
+      resellerId: terminalSyncId,
+      ownerId: terminalSyncId,
+    };
+    const nextDevices = [
+      withReseller,
+      ...allDevices.filter((d) => d.id !== device.id),
+    ];
+    localStorage.setItem(TERMINAL_DEVICES_STORAGE_KEY, JSON.stringify(nextDevices));
+
+    const allActs = loadTerminalActivations();
+    const nextActs = [activation, ...allActs];
+    localStorage.setItem(TERMINAL_ACTIVATIONS_STORAGE_KEY, JSON.stringify(nextActs));
+  } catch {
+    // Ignore localStorage quota
+  }
+}
+
+export function removeTerminalActivatedDevice(deviceId: string): void {
+  try {
+    const allDevices = loadTerminalActivatedDevices().filter((d) => d.id !== deviceId);
+    localStorage.setItem(TERMINAL_DEVICES_STORAGE_KEY, JSON.stringify(allDevices));
+  } catch {
+    // Ignore localStorage error
   }
 }
 

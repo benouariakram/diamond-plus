@@ -37,8 +37,8 @@ class DiamondCloudSyncService @Inject constructor(
     private val okHttpClient: OkHttpClient
 ) {
     companion object {
-        const val WEB_PORTAL_URL =
-            "https://ais-pre-xi6shmbeg6daphk7weybre-644785504436.europe-west3.run.app"
+        const val WEB_PORTAL_URL = "https://diamondplus.ai.studio"
+        const val WEB_PORTAL_DISPLAY = "diamondplus.ai.studio"
 
         private const val FIREBASE_PROJECT_ID = "peppy-oven-08f9p"
         private const val FIRESTORE_DATABASE_ID =
@@ -83,7 +83,7 @@ class DiamondCloudSyncService @Inject constructor(
             add("theme", strVal("sapphire_dark"))
             add("streamFormat", strVal("ts"))
             add("playerEngine", strVal("exoplayer_hw"))
-            add("language", strVal("fr"))
+            add("language", strVal("en"))
             add("playlistsJson", strVal(initialPlaylistsJson))
         }
 

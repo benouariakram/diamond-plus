@@ -49,13 +49,13 @@ import com.diamondplus.player.ui.theme.*
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
-private enum class SettingsTab(val title: String, val icon: ImageVector) {
-    ACCOUNT("Compte & Licence", Icons.Rounded.Person),
-    EPG_TMDB("EPG & TMDB", Icons.Rounded.Schedule),
-    LANGUAGE("Langue", Icons.Rounded.Language),
-    HIDE_CATEGORIES("Catégories", Icons.Rounded.VisibilityOff),
-    PARENTAL("Contrôle Parental", Icons.Rounded.Shield),
-    CLEAR_DATA("Données & Cache", Icons.Rounded.Delete)
+private enum class SettingsTab(val titleEn: String, val titleFr: String, val icon: ImageVector) {
+    ACCOUNT("Account & License", "Compte & Licence", Icons.Rounded.Person),
+    EPG_TMDB("EPG & TMDB", "EPG & TMDB", Icons.Rounded.Schedule),
+    LANGUAGE("Language", "Langue", Icons.Rounded.Language),
+    HIDE_CATEGORIES("Categories", "Catégories", Icons.Rounded.VisibilityOff),
+    PARENTAL("Parental Control", "Contrôle Parental", Icons.Rounded.Shield),
+    CLEAR_DATA("Data & Cache", "Données & Cache", Icons.Rounded.Delete)
 }
 
 private data class LanguageOption(
@@ -65,8 +65,8 @@ private data class LanguageOption(
 )
 
 private val SUPPORTED_LANGUAGES = listOf(
+    LanguageOption("🇬🇧", "English", "English (Default)"),
     LanguageOption("🇫🇷", "Français", "French"),
-    LanguageOption("🇬🇧", "English", "English"),
     LanguageOption("🇸🇦", "Arabic", "Arabic"),
     LanguageOption("🇪🇸", "Español", "Spanish"),
     LanguageOption("🇵🇹", "Português", "Portuguese"),
@@ -185,7 +185,7 @@ fun SettingsProScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Rounded.Settings, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(20.dp))
-                    Text("Paramètres", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("Settings", "Paramètres"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 CloseCircleButton(onClick = onClose)
             }
@@ -217,7 +217,7 @@ fun SettingsProScreen(
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = tab.title,
+                            text = tr(tab.titleEn, tab.titleFr),
                             color = if (selected) Color.White else DiamondProColors.TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
@@ -273,7 +273,7 @@ fun SettingsProScreen(
                         Icon(Icons.Rounded.Settings, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
                     }
                     Text(
-                        text = "Paramètres",
+                        text = tr("Settings", "Paramètres"),
                         color = Color.White,
                         fontSize = if (isShortHeight) 16.sp else 19.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -331,7 +331,7 @@ fun SettingsProScreen(
                                 )
                             }
                             Text(
-                                text = tab.title,
+                                text = tr(tab.titleEn, tab.titleFr),
                                 color = if (selected) Color.White else DiamondProColors.TextSecondary,
                                 fontSize = 13.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -408,7 +408,11 @@ private fun AccountSettingsPane(
     val context = LocalContext.current
     val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        SettingsPaneHeader("Compte & Licence", "Informations de votre appareil Diamond+ et statut de licence", onClose)
+        SettingsPaneHeader(
+            tr("Account & License", "Compte & Licence"),
+            tr("Diamond+ device information and license status", "Informations de votre appareil Diamond+ et statut de licence"),
+            onClose
+        )
 
         val deviceCard: @Composable (Modifier) -> Unit = { mod ->
             Column(
@@ -421,11 +425,11 @@ private fun AccountSettingsPane(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Tv, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
-                    Text("Appareil", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Device", "Appareil"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
 
                 CopyValueRow(
-                    label = "Adresse MAC",
+                    label = tr("MAC Address", "Adresse MAC"),
                     value = credentials.macAddress,
                     onCopy = { copyToClipboard(context, "MAC", credentials.macAddress) }
                 )
@@ -448,14 +452,14 @@ private fun AccountSettingsPane(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Person, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(18.dp))
-                    Text("Playlist Active", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Active Playlist", "Playlist Active"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Nom", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                    Text(tr("Name", "Nom"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = activePlaylist?.name ?: "Aucune",
+                        text = activePlaylist?.name ?: tr("None", "Aucune"),
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -466,7 +470,7 @@ private fun AccountSettingsPane(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Type", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                     Text(
-                        text = if (activePlaylist?.type == "xtream") "Xtream Codes" else if (activePlaylist != null) "M3U / M3U8" else "Démo",
+                        text = if (activePlaylist?.type == "xtream") "Xtream Codes" else if (activePlaylist != null) "M3U / M3U8" else tr("Demo", "Démo"),
                         color = DiamondProColors.Emerald,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
@@ -474,7 +478,7 @@ private fun AccountSettingsPane(
                 }
                 if (accountInfo != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Connexions", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                        Text(tr("Connections", "Connexions"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = "${accountInfo.activeConnections}/${accountInfo.maxConnections} · ${accountInfo.expiresDisplay}",
@@ -487,8 +491,8 @@ private fun AccountSettingsPane(
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Importation", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
-                        Text("Illimitée (Room DB)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Import", "Importation"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                        Text(tr("Unlimited (Room DB)", "Illimitée (Room DB)"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -532,7 +536,7 @@ private fun AccountSettingsPane(
                     tint = if (isLifetime) DiamondProColors.Emerald else DiamondProColors.GoldPrimary,
                     modifier = Modifier.size(18.dp)
                 )
-                Text("Statut de la Licence", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(tr("License Status", "Statut de la Licence"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
 
             if (isLifetime) {
@@ -544,7 +548,7 @@ private fun AccountSettingsPane(
                         .padding(horizontal = 14.dp, vertical = 9.dp)
                 ) {
                     Text(
-                        text = "Statut : Licence à vie (Active)",
+                        text = tr("Status: Lifetime License (Active)", "Statut : Licence à vie (Active)"),
                         color = DiamondProColors.Emerald,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -552,7 +556,7 @@ private fun AccountSettingsPane(
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Statut", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                    Text(tr("Status", "Statut"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
@@ -563,15 +567,15 @@ private fun AccountSettingsPane(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Validité", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                    Text(tr("Validity", "Validité"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                     Text(expiryDaysLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Portail Web", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                Text(tr("Web Portal", "Portail Web"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                 Text(
-                    text = "Ouvrir le portail Manage Playlist",
+                    text = "diamondplus.ai.studio",
                     color = DiamondProColors.GoldPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -821,7 +825,11 @@ private fun LanguageSettingsPane(
     val activeOpt = SUPPORTED_LANGUAGES.find { it.nativeName == currentLanguage } ?: SUPPORTED_LANGUAGES.first()
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        SettingsPaneHeader("Langue", "Choisissez la langue d’affichage de l’application", onClose)
+        SettingsPaneHeader(
+            tr("Language", "Langue"),
+            tr("Choose your application display language (English is default)", "Choisissez la langue d’affichage de l’application"),
+            onClose
+        )
 
         Row(
             modifier = Modifier
@@ -836,7 +844,7 @@ private fun LanguageSettingsPane(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(activeOpt.flag, fontSize = 22.sp)
                 Column {
-                    Text("LANGUE ACTIVE", color = DiamondProColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("ACTIVE LANGUAGE", "LANGUE ACTIVE"), color = DiamondProColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(activeOpt.nativeName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }

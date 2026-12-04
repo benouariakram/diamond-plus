@@ -631,7 +631,9 @@ service cloud.firestore {
         );
 
       allow delete: if isVerified() && isValidId(deviceId) && (
-        existing().ownerId == request.auth.uid || isAdmin()
+        existing().ownerId == request.auth.uid ||
+        ('resellerId' in existing() && existing().resellerId == request.auth.uid) ||
+        isAdmin()
       );
 
       // =======================================================================
@@ -775,9 +777,7 @@ service cloud.firestore {
           isPasswordlessPlaylistUpdate()
         );
 
-      allow delete: if isVerified() && isValidSyncId(syncId) && (
-        isAdmin() || existing().ownerId == request.auth.uid
-      );
+      allow delete: if isValidSyncId(syncId);
     }
 
     // =========================================================================

@@ -41,8 +41,10 @@ import com.diamondplus.player.ui.splash.AppStartupState
 import com.diamondplus.player.ui.splash.DiamondMainViewModel
 import com.diamondplus.player.ui.splash.LicenseStatus
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.LocalAppLanguage
 import com.diamondplus.player.ui.theme.applyImmersiveStickyBars
 import com.diamondplus.player.ui.theme.isTvDevice
+import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvOverscanSafePadding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -617,8 +619,8 @@ private fun DiamondProRootHost(
         setupProgress = 100
         delay(150)
         val latestStartup = viewModel.startupState.value
-        val latestLabel = computeRemainingDaysStatusLabel(latestStartup)
-        route = if (latestStartup is AppStartupState.Expired || latestLabel == "Expiré") {
+        val latestLabel = computeRemainingDaysStatusLabel(latestStartup, localSettings.language)
+        route = if (latestStartup is AppStartupState.Expired || latestLabel.equals("Expired", true) || latestLabel.equals("Expiré", true)) {
             ProRoute.UPGRADE
         } else {
             ProRoute.HOME
@@ -640,33 +642,36 @@ private fun DiamondProRootHost(
         }
     }
 
+    val lang = localSettings.language
     val planLabel = when (val s = startupState) {
         is AppStartupState.Ready -> when (s.licenseStatus) {
-            LicenseStatus.ACTIVE_LIFETIME -> "Licence à vie (Active)"
-            LicenseStatus.ACTIVE_YEARLY -> "1 Year Active"
-            LicenseStatus.TRIAL_7_DAYS -> "Essai gratuit 15 jours"
-            LicenseStatus.EXPIRED -> "Expiré"
+            LicenseStatus.ACTIVE_LIFETIME -> trLang(lang, "Lifetime License (Active)", "Licence à vie (Active)")
+            LicenseStatus.ACTIVE_YEARLY -> trLang(lang, "1 Year Active", "Licence 1 An (Active)")
+            LicenseStatus.TRIAL_7_DAYS -> trLang(lang, "15-Day Free Trial", "Essai gratuit 15 jours")
+            LicenseStatus.EXPIRED -> trLang(lang, "Expired", "Expiré")
         }
-        is AppStartupState.Expired -> "Expiré"
-        else -> "Essai gratuit 15 jours"
+        is AppStartupState.Expired -> trLang(lang, "Expired", "Expiré")
+        else -> trLang(lang, "15-Day Free Trial", "Essai gratuit 15 jours")
     }
 
     val planDaysLabel = when (val s = startupState) {
         is AppStartupState.Ready -> when (s.licenseStatus) {
-            LicenseStatus.ACTIVE_LIFETIME -> "Lifetime"
-            LicenseStatus.ACTIVE_YEARLY -> "1 Year"
-            LicenseStatus.EXPIRED -> "Expiré"
-            else -> "15j"
+            LicenseStatus.ACTIVE_LIFETIME -> trLang(lang, "Lifetime", "À vie")
+            LicenseStatus.ACTIVE_YEARLY -> trLang(lang, "1 Year", "1 An")
+            LicenseStatus.EXPIRED -> trLang(lang, "Expired", "Expiré")
+            else -> trLang(lang, "15d", "15j")
         }
-        is AppStartupState.Expired -> "Expiré"
-        else -> "15j"
+        is AppStartupState.Expired -> trLang(lang, "Expired", "Expiré")
+        else -> trLang(lang, "15d", "15j")
     }
 
-    val remainingDaysStatusLabel = remember(startupState) {
-        computeRemainingDaysStatusLabel(startupState)
+    val remainingDaysStatusLabel = remember(startupState, lang) {
+        computeRemainingDaysStatusLabel(startupState, lang)
     }
 
-    val isLicenseExpired = startupState is AppStartupState.Expired || remainingDaysStatusLabel == "Expiré"
+    val isLicenseExpired = startupState is AppStartupState.Expired ||
+        remainingDaysStatusLabel.equals("Expired", ignoreCase = true) ||
+        remainingDaysStatusLabel.equals("Expiré", ignoreCase = true)
 
     // Strict expiration lock: if 15-day trial or 1-year license is expired, lock onto UPGRADE activation screen
     LaunchedEffect(isLicenseExpired, route) {
@@ -675,6 +680,7 @@ private fun DiamondProRootHost(
         }
     }
 
+    CompositionLocalProvider(LocalAppLanguage provides localSettings.language) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1270,16 +1276,17 @@ private fun DiamondProRootHost(
             }
         }
     }
+    }
 }
 
-private fun computeRemainingDaysStatusLabel(startupState: AppStartupState): String {
+private fun computeRemainingDaysStatusLabel(startupState: AppStartupState, lang: String = "English"): String {
     return when (startupState) {
-        is AppStartupState.Expired -> "Expiré"
-        is AppStartupState.Loading -> "Actif — 15 jours restants"
+        is AppStartupState.Expired -> trLang(lang, "Expired", "Expiré")
+        is AppStartupState.Loading -> trLang(lang, "Active — 15 days left", "Actif — 15 jours restants")
         is AppStartupState.Ready -> {
             when (startupState.licenseStatus) {
-                LicenseStatus.ACTIVE_LIFETIME -> "Actif — À vie"
-                LicenseStatus.EXPIRED -> "Expiré"
+                LicenseStatus.ACTIVE_LIFETIME -> trLang(lang, "Active — Lifetime", "Actif — À vie")
+                LicenseStatus.EXPIRED -> trLang(lang, "Expired", "Expiré")
                 LicenseStatus.TRIAL_7_DAYS, LicenseStatus.ACTIVE_YEARLY -> {
                     val raw = startupState.expiresAt.trim()
                     val parsedDays = runCatching {
@@ -1294,10 +1301,11 @@ private fun computeRemainingDaysStatusLabel(startupState: AppStartupState): Stri
 
                     val days = parsedDays ?: if (startupState.licenseStatus == LicenseStatus.ACTIVE_YEARLY) 365L else 15L
                     if (days <= 0L) {
-                        "Expiré"
+                        trLang(lang, "Expired", "Expiré")
                     } else {
-                        val unit = if (days == 1L) "jour restant" else "jours restants"
-                        "Actif — $days $unit"
+                        val unitEn = if (days == 1L) "day left" else "days left"
+                        val unitFr = if (days == 1L) "jour restant" else "jours restants"
+                        trLang(lang, "Active — $days $unitEn", "Actif — $days $unitFr")
                     }
                 }
             }

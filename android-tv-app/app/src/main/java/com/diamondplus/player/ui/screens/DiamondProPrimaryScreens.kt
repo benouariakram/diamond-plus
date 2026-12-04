@@ -333,7 +333,8 @@ fun HomeBrowseScreen(
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
-    val isExpired = remainingDaysStatusLabel.equals("Expiré", ignoreCase = true)
+    val isExpired = remainingDaysStatusLabel.equals("Expiré", ignoreCase = true) ||
+        remainingDaysStatusLabel.equals("Expired", ignoreCase = true)
     var showExitDialog by remember { mutableStateOf(false) }
 
     BackHandler {
@@ -344,7 +345,7 @@ fun HomeBrowseScreen(
         if (continueWatching.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "REPRENDRE LA LECTURE",
+                text = tr("CONTINUE WATCHING", "REPRENDRE LA LECTURE"),
                 color = DiamondProColors.GoldPrimary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -506,7 +507,7 @@ fun HomeBrowseScreen(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                text = activePlaylist?.name ?: "Aucune playlist",
+                                text = activePlaylist?.name ?: tr("No playlist", "Aucune playlist"),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
@@ -556,7 +557,7 @@ fun HomeBrowseScreen(
                 }
 
                 Text(
-                    text = "EXPLORER",
+                    text = tr("EXPLORE", "EXPLORER"),
                     color = DiamondProColors.TextMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -566,21 +567,21 @@ fun HomeBrowseScreen(
                 // Stacked Hero Cards for Portrait Phone (no channel/movie/series counts)
                 BrowseHeroArtworkCard(
                     title = "Live TV",
-                    subtitle = "Chaînes en direct",
+                    subtitle = tr("Live Channels", "Chaînes en direct"),
                     drawableResId = R.drawable.card_live_tv,
                     onClick = onOpenLiveTv,
                     modifier = Modifier.fillMaxWidth().height(134.dp)
                 )
                 BrowseHeroArtworkCard(
-                    title = "Films (VOD)",
-                    subtitle = "Nouveautés & Hits",
+                    title = tr("Movies (VOD)", "Films (VOD)"),
+                    subtitle = tr("New Releases & Hits", "Nouveautés & Hits"),
                     drawableResId = R.drawable.card_movies,
                     onClick = onOpenMovies,
                     modifier = Modifier.fillMaxWidth().height(134.dp)
                 )
                 BrowseHeroArtworkCard(
-                    title = "Séries",
-                    subtitle = "Saisons & Épisodes",
+                    title = tr("Series", "Séries"),
+                    subtitle = tr("Seasons & Episodes", "Saisons & Épisodes"),
                     drawableResId = R.drawable.card_series,
                     onClick = onOpenSeries,
                     modifier = Modifier.fillMaxWidth().height(134.dp)
@@ -600,13 +601,13 @@ fun HomeBrowseScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (!isLifetime) {
-                    RailNavItem(icon = Icons.Rounded.Tv, label = "Activer", onClick = onOpenDeviceUpgrade, modifier = Modifier.width(68.dp))
+                    RailNavItem(icon = Icons.Rounded.Tv, label = tr("Activate", "Activer"), onClick = onOpenDeviceUpgrade, modifier = Modifier.width(68.dp))
                 }
                 RailNavItem(icon = Icons.Rounded.GridView, label = "Multi", onClick = onOpenMultiScreen, modifier = Modifier.width(64.dp))
-                RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = "Téléch.", badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
+                RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = tr("Downloads", "Téléch."), badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay, modifier = Modifier.width(64.dp))
-                RailNavItem(icon = Icons.Rounded.Settings, label = "Réglages", onClick = onOpenSettings, modifier = Modifier.width(66.dp))
+                RailNavItem(icon = Icons.Rounded.Settings, label = tr("Settings", "Réglages"), onClick = onOpenSettings, modifier = Modifier.width(66.dp))
             }
         }
     } else {
@@ -640,16 +641,16 @@ fun HomeBrowseScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (!isLifetime) {
-                        RailNavItem(icon = Icons.Rounded.Tv, label = "Activer", onClick = onOpenDeviceUpgrade)
+                        RailNavItem(icon = Icons.Rounded.Tv, label = tr("Activate", "Activer"), onClick = onOpenDeviceUpgrade)
                         HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     }
-                    RailNavItem(icon = Icons.Rounded.Refresh, label = "Actualiser", onClick = onReload)
+                    RailNavItem(icon = Icons.Rounded.Refresh, label = tr("Refresh", "Actualiser"), onClick = onReload)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(icon = Icons.Rounded.GridView, label = "Multi-Écran", onClick = onOpenMultiScreen)
+                    RailNavItem(icon = Icons.Rounded.GridView, label = tr("Multi-Screen", "Multi-Écran"), onClick = onOpenMultiScreen)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(
                         icon = Icons.Rounded.DownloadForOffline,
-                        label = "Téléch.",
+                        label = tr("Downloads", "Téléch."),
                         badgeCount = downloadsCount,
                         onClick = onOpenDownloads
                     )
@@ -658,7 +659,7 @@ fun HomeBrowseScreen(
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(icon = Icons.Rounded.Settings, label = "Paramètres", onClick = onOpenSettings)
+                    RailNavItem(icon = Icons.Rounded.Settings, label = tr("Settings", "Paramètres"), onClick = onOpenSettings)
                 }
             }
 
@@ -701,7 +702,7 @@ fun HomeBrowseScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = activePlaylist?.name ?: "Aucune playlist",
+                                text = activePlaylist?.name ?: tr("No playlist", "Aucune playlist"),
                                 color = Color.White,
                                 fontSize = if (isShortHeight) 16.sp else 18.sp,
                                 fontWeight = FontWeight.Bold,
@@ -746,8 +747,8 @@ fun HomeBrowseScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(15.dp))
-                            Text("Actualiser", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Rounded.Refresh, contentDescription = tr("Refresh", "Actualiser"), tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(15.dp))
+                            Text(tr("Refresh", "Actualiser"), color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
 
                         if (!isLifetime) {
@@ -758,7 +759,7 @@ fun HomeBrowseScreen(
                                     .tvFocusableClickable(shape = RoundedCornerShape(99.dp), onClick = onOpenDeviceUpgrade)
                                     .padding(horizontal = 13.dp, vertical = 7.dp)
                             ) {
-                                Text("Upgrade Plan", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(tr("Upgrade Plan", "Activer licence"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -773,7 +774,7 @@ fun HomeBrowseScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(15.dp))
-                            Text("Téléch. ($downloadsCount)", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${tr("Downloads", "Téléch.")} ($downloadsCount)", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -786,7 +787,7 @@ fun HomeBrowseScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "EXPLORER",
+                        text = tr("EXPLORE", "EXPLORER"),
                         color = DiamondProColors.TextMuted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -816,21 +817,21 @@ fun HomeBrowseScreen(
                 ) {
                     BrowseHeroArtworkCard(
                         title = "Live TV",
-                        subtitle = "Chaînes en direct",
+                        subtitle = tr("Live Channels", "Chaînes en direct"),
                         drawableResId = R.drawable.card_live_tv,
                         onClick = onOpenLiveTv,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     BrowseHeroArtworkCard(
-                        title = "Films (VOD)",
-                        subtitle = "Nouveautés & Hits",
+                        title = tr("Movies (VOD)", "Films (VOD)"),
+                        subtitle = tr("New Releases & Hits", "Nouveautés & Hits"),
                         drawableResId = R.drawable.card_movies,
                         onClick = onOpenMovies,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     BrowseHeroArtworkCard(
-                        title = "Séries",
-                        subtitle = "Saisons & Épisodes",
+                        title = tr("Series", "Séries"),
+                        subtitle = tr("Seasons & Episodes", "Saisons & Épisodes"),
                         drawableResId = R.drawable.card_series,
                         onClick = onOpenSeries,
                         modifier = Modifier.weight(1f).fillMaxHeight()
@@ -1138,7 +1139,7 @@ fun PlaylistsQrSplitScreen(
             ) {
                 QrCodeBitmapCard(content = portalUrl, sizeDp = 132.dp)
                 Text(
-                    text = "Scan to manage playlists",
+                    text = tr("Scan or visit diamondplus.ai.studio", "Scannez ou visitez diamondplus.ai.studio"),
                     color = Color(0xFF4A3104),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
@@ -1171,7 +1172,7 @@ fun PlaylistsQrSplitScreen(
                     ) {
                         Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Web Portal", color = DiamondProColors.GoldPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("diamondplus.ai.studio", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Box(
@@ -1182,11 +1183,11 @@ fun PlaylistsQrSplitScreen(
                             .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) { copyToClipboard(context, "Web Portal", portalUrl) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copier URL", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy URL", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
                     }
                 }
                 Text(
-                    text = "Diamond+ doesn't sell or provide playlists.",
+                    text = tr("Diamond+ doesn't sell or provide playlists.", "Diamond+ ne vend ni ne fournit de playlists."),
                     color = Color(0xFF5A3B05),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium
@@ -1213,8 +1214,8 @@ fun PlaylistsQrSplitScreen(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Get Started", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Scan the QR or visit the site", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                    Text(tr("Get Started", "Commencer"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("Scan the QR or visit diamondplus.ai.studio", "Scannez le QR ou visitez diamondplus.ai.studio"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                 }
 
                 // Add Playlist + Saved Playlists List
@@ -1563,7 +1564,11 @@ fun UpgradeActivateScreen(
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
                 Text(
-                    text = if (isExpiredLocked) "• ESSAI 15 JOURS EXPIRÉ — ACTIVATION REQUISE" else "• ESSAI GRATUIT 15 JOURS · ACTIVER VOTRE APPAREIL",
+                    text = if (isExpiredLocked) {
+                        tr("• 15-DAY TRIAL EXPIRED — ACTIVATION REQUIRED", "• ESSAI 15 JOURS EXPIRÉ — ACTIVATION REQUISE")
+                    } else {
+                        tr("• 15-DAY FREE TRIAL · ACTIVATE YOUR DEVICE", "• ESSAI GRATUIT 15 JOURS · ACTIVER VOTRE APPAREIL")
+                    },
                     color = if (isExpiredLocked) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -1573,14 +1578,22 @@ fun UpgradeActivateScreen(
 
             Column {
                 Text(
-                    text = if (isExpiredLocked) "Votre période d'essai de 15 jours est terminée." else "Your entertainment.",
+                    text = if (isExpiredLocked) {
+                        tr("Your 15-day free trial has ended.", "Votre période d'essai de 15 jours est terminée.")
+                    } else {
+                        tr("Your entertainment.", "Votre divertissement.")
+                    },
                     color = Color.White,
                     fontSize = if (isExpiredLocked) 22.sp else 26.sp,
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = 28.sp
                 )
                 Text(
-                    text = if (isExpiredLocked) "Activez sur le site web pour continuer." else "Without limits.",
+                    text = if (isExpiredLocked) {
+                        tr("Activate on diamondplus.ai.studio to continue.", "Activez sur diamondplus.ai.studio pour continuer.")
+                    } else {
+                        tr("Without limits.", "Sans limites.")
+                    },
                     color = DiamondProColors.GoldPrimary,
                     fontSize = if (isExpiredLocked) 20.sp else 26.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -1589,7 +1602,10 @@ fun UpgradeActivateScreen(
             }
 
             Text(
-                text = "Connectez-vous sur le portail web avec votre Adresse MAC et Device Key ci-dessous pour payer et activer votre appareil instantanément.",
+                text = tr(
+                    "Log in on diamondplus.ai.studio with your MAC Address and Device Key below to pay and activate your device instantly.",
+                    "Connectez-vous sur diamondplus.ai.studio avec votre Adresse MAC et Device Key ci-dessous pour payer et activer votre appareil instantanément."
+                ),
                 color = DiamondProColors.TextSecondary,
                 fontSize = 12.sp,
                 lineHeight = 17.sp
@@ -1634,7 +1650,7 @@ fun UpgradeActivateScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Device Key (Clé d'accès)", color = DiamondProColors.TextMuted, fontSize = 10.sp)
+                            Text(tr("Device Key (Access Key)", "Device Key (Clé d'accès)"), color = DiamondProColors.TextMuted, fontSize = 10.sp)
                             Text(credentials.deviceKey, color = DiamondProColors.GoldPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
                         }
                         IconButton(
@@ -1660,7 +1676,12 @@ fun UpgradeActivateScreen(
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Déjà payé sur le site ? Vérifier l'activation maintenant", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    tr("Already paid on the website? Check activation now", "Déjà payé sur le site ? Vérifier l'activation maintenant"),
+                    color = DiamondProColors.GoldPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
         }
     }
@@ -1676,7 +1697,11 @@ fun UpgradeActivateScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Activate Diamond+", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Activation par appareil sur le site web officiel.", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                Text(
+                    tr("Official web portal: diamondplus.ai.studio", "Activation sur le portail officiel : diamondplus.ai.studio"),
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 12.sp
+                )
             }
 
             Row(
@@ -1707,7 +1732,12 @@ fun UpgradeActivateScreen(
             ) {
                 Icon(Icons.Rounded.Language, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Se connecter sur le site web ↗", color = Color(0xFF14110B), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    tr("Open diamondplus.ai.studio ↗", "Se connecter sur diamondplus.ai.studio ↗"),
+                    color = Color(0xFF14110B),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
 
             OutlinedButton(
@@ -1719,7 +1749,7 @@ fun UpgradeActivateScreen(
                 Icon(Icons.Rounded.Verified, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Rafraîchir le statut de ma licence",
+                    text = tr("Refresh license status", "Rafraîchir le statut de ma licence"),
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold

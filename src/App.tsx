@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Menu, X } from 'lucide-react';
+import { Globe, Menu, X } from 'lucide-react';
 import {
   auth,
   clearCachedAccessToken,
@@ -15,6 +15,7 @@ import {
   activateDeviceSelfServicePasswordless,
   addAdminCreditsFirestore,
   connectDeviceByMacAndKeyPasswordless,
+  deleteDeviceFirestore,
   deletePlaylistFirestore,
   ensureResellerAndSeedDemoDevice,
   fetchActivationsFirestore,
@@ -52,6 +53,14 @@ import {
   type ResellerProfile,
   type StreamFormat,
 } from './types/diamond';
+import {
+  loadWebLanguage,
+  resolveSectionFromUrl,
+  saveWebLanguage,
+  SECTION_ROUTES,
+  t,
+  type WebLanguage,
+} from './lib/i18n';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
 import { ManagePlaylistPortal } from './components/ManagePlaylistPortal';
@@ -62,21 +71,26 @@ import { ContactPage } from './components/ContactPage';
 
 function DiamondPlusWorkspace() {
   const initialQuery = useMemo(() => {
-    if (typeof window === 'undefined') return { mac: '', key: '', section: 'landing' as AppSection };
+    if (typeof window === 'undefined') {
+      return { mac: '', key: '', section: 'landing' as AppSection };
+    }
     const params = new URLSearchParams(window.location.search);
     const mac = (params.get('mac') || '').trim().toUpperCase();
     const key = (params.get('key') || '').replace(/[^0-9]/g, '').slice(0, 6);
-    const tab = params.get('tab');
-    let section: AppSection = 'landing';
-    if (tab === 'activate' || tab === 'reseller') section = 'activation';
-    else if (tab === 'admin') section = 'admin';
-    else if (tab === 'contact') section = 'contact';
-    else if (mac || tab === 'portal') section = 'portal';
+    const section = resolveSectionFromUrl(window.location.pathname, window.location.search);
     return { mac, key, section };
   }, []);
 
   const [activeSection, setActiveSection] = useState<AppSection>(initialQuery.section);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Website Language State (Default: English 'en', 2nd: Français 'fr')
+  const [lang, setLang] = useState<WebLanguage>(() => loadWebLanguage());
+
+  const handleSelectLanguage = (nextLang: WebLanguage) => {
+    setLang(nextLang);
+    saveWebLanguage(nextLang);
+  };
 
   // Global Portal Settings (Downloader Code, App Version, Prices, Contact Info)
   const [portalSettings, setPortalSettings] = useState<PortalSettings>(() =>
@@ -105,6 +119,16 @@ function DiamondPlusWorkspace() {
   const lastAuthUidRef = React.useRef<string | null>(null);
   const autoConnectRanRef = React.useRef(false);
 
+  // Sync URL history popstate with active section (/accueil, /playlist, /revendeur, /admin, /contact)
+  useEffect(() => {
+    const onPopState = () => {
+      const next = resolveSectionFromUrl(window.location.pathname, window.location.search);
+      setActiveSection(next);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   // Startup Firestore connectivity validation + global portalSettings subscription
   useEffect(() => {
     void testFirestoreConnection();
@@ -126,7 +150,7 @@ function DiamondPlusWorkspace() {
       setFirestoreDevices(devs);
       setFirestoreActivations(acts);
     } catch (err) {
-      console.error('Erreur chargement Firestore:', err);
+      console.error('Firestore load error:', err);
     } finally {
       setIsLoadingData(false);
     }
@@ -190,7 +214,7 @@ function DiamondPlusWorkspace() {
   const reseller: ResellerProfile = authUser
     ? firestoreReseller || {
         uid: authUser.uid,
-        displayName: authUser.displayName || 'Opérateur',
+        displayName: authUser.displayName || 'Operator',
         email: authUser.email || '',
         credits: 0,
         role: 'reseller',
@@ -219,7 +243,7 @@ function DiamondPlusWorkspace() {
           theme: 'sapphire_dark',
           streamFormat: 'm3u8',
           playerEngine: 'exoplayer_hw',
-          language: 'fr',
+          language: 'en',
           cacheClearedAt: '',
           platform: recent.platform,
         });
@@ -246,11 +270,21 @@ function DiamondPlusWorkspace() {
     return demoState.playlists[targetId] || [];
   }, [connectedDevice, clientPlaylists, previewDevice, demoState.playlists]);
 
-  const handleNavigate = (section: AppSection) => {
+  const handleNavigate = useCallback((section: AppSection) => {
     setActiveSection(section);
     setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+    if (typeof window !== 'undefined') {
+      const targetPath = SECTION_ROUTES[section] || '/accueil';
+      if (window.location.pathname !== targetPath) {
+        try {
+          window.history.pushState({ section }, '', targetPath);
+        } catch {
+          // Ignore pushState restrictions in sandboxed environments
+        }
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
 
   const handleSignInGoogle = async () => {
     try {
@@ -264,7 +298,6 @@ function DiamondPlusWorkspace() {
   /**
    * Email-less Client Portal Login:
    * Uses ONLY MAC Address + 6-digit Device Key against Firestore `/deviceSync/{MAC}_{KEY}`.
-   * No Google account or email address required!
    */
   const handleConnectDevice = useCallback(
     async (
@@ -287,15 +320,18 @@ function DiamondPlusWorkspace() {
         return { ok: true };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        console.error('Erreur connexion MAC + Device Key:', msg);
+        console.error('MAC + Device Key connection error:', msg);
         return {
           ok: false,
-          error:
-            'Impossible de vérifier cet appareil sur le serveur cloud. Vérifiez votre Adresse MAC, votre Device Key à 6 chiffres et votre connexion Internet.',
+          error: t(
+            lang,
+            'Unable to verify this device on the cloud server. Please check your MAC Address, 6-digit Device Key, and internet connection.',
+            'Impossible de vérifier cet appareil sur le serveur cloud. Vérifiez votre Adresse MAC, votre Device Key à 6 chiffres et votre connexion Internet.'
+          ),
         };
       }
     },
-    []
+    [lang]
   );
 
   const handleRegisterDevice = async (params: {
@@ -343,11 +379,9 @@ function DiamondPlusWorkspace() {
       nextList = nextList.map((p) => ({ ...p, isDefault: p.id === savedEntry.id }));
     }
 
-    // Immediate real-time sync to Firestore `/deviceSync/{MAC}_{KEY}` (no email needed!)
     await updateDeviceSyncPlaylistsPasswordless(connectedDevice, nextList);
     setClientPlaylists(nextList);
 
-    // Optional mirror into `/devices/{id}/playlists` if an authenticated admin/owner is logged in
     if (authUser && firestoreDevices.some((d) => d.id === connectedDevice.id)) {
       try {
         await savePlaylistFirestore(authUser, connectedDevice.id, playlist, existingId);
@@ -449,6 +483,22 @@ function DiamondPlusWorkspace() {
     }));
   };
 
+  /**
+   * Delete a device from Firestore (`/devices/{id}` + `/deviceSync/{MAC}_{KEY}`) and local state.
+   */
+  const handleDeleteDevice = async (device: DiamondDevice) => {
+    await deleteDeviceFirestore(authUser, device);
+    setFirestoreDevices((prev) => prev.filter((d) => d.id !== device.id));
+    setDemoState((prev) => ({
+      ...prev,
+      devices: prev.devices.filter((d) => d.id !== device.id),
+    }));
+    if (clientDevice && clientDevice.id === device.id) {
+      setClientDevice(null);
+      setClientPlaylists([]);
+    }
+  };
+
   const handleActivateMac = async (params: {
     macAddress: string;
     deviceKey?: string;
@@ -489,12 +539,19 @@ function DiamondPlusWorkspace() {
           authUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
         return {
           ok: true,
-          message: `Licence ${params.plan === 'active_lifetime' ? 'À vie' : '1 An'} activée${isAdminOp ? ' (Crédits Admin ∞)' : ''} et synchronisée sur ${normalizedMac} (Clé ${result.device.deviceKey}). Cliquez sur Reload dans l’app Android.`,
+          message: t(
+            lang,
+            `${params.plan === 'active_lifetime' ? 'Lifetime' : '1-Year'} license activated${isAdminOp ? ' (Admin ∞)' : ''} and synced to ${normalizedMac} (Key ${result.device.deviceKey}). Click Reload in the Android app.`,
+            `Licence ${params.plan === 'active_lifetime' ? 'À vie' : '1 An'} activée${isAdminOp ? ' (Crédits Admin ∞)' : ''} et synchronisée sur ${normalizedMac} (Clé ${result.device.deviceKey}). Cliquez sur Reload dans l’app Android.`
+          ),
         };
       } catch (err) {
         return {
           ok: false,
-          message: err instanceof Error ? err.message : 'Erreur lors de l’activation Firestore.',
+          message:
+            err instanceof Error
+              ? err.message
+              : t(lang, 'Error during Firestore activation.', 'Erreur lors de l’activation Firestore.'),
         };
       }
     }
@@ -520,8 +577,8 @@ function DiamondPlusWorkspace() {
           plan: params.plan,
           creditsUsed: cost,
           activatedByUid: 'self_service_client',
-          activatedByEmail: 'Activation Client Web (MAC + Key)',
-          note: params.note || 'Activation directe client après essai 15 jours',
+          activatedByEmail: 'Web Client Activation (MAC + Key)',
+          note: params.note || 'Direct client activation after 15-day trial',
           createdAt: new Date().toISOString(),
         };
         setDemoState((prev) => ({
@@ -533,7 +590,11 @@ function DiamondPlusWorkspace() {
         }));
         return {
           ok: true,
-          message: `Licence ${params.plan === 'active_lifetime' ? 'À vie (Lifetime)' : '1 An'} activée en temps réel sur le Cloud pour ${normalizedMac} (Clé ${cleanKey}). Votre application Android TV est débloquée immédiatement.`,
+          message: t(
+            lang,
+            `${params.plan === 'active_lifetime' ? 'Lifetime' : '1-Year'} license activated in real time on the Cloud for ${normalizedMac} (Key ${cleanKey}). Your Android TV app is unlocked immediately.`,
+            `Licence ${params.plan === 'active_lifetime' ? 'À vie (Lifetime)' : '1 An'} activée en temps réel sur le Cloud pour ${normalizedMac} (Clé ${cleanKey}). Votre application Android TV est débloquée immédiatement.`
+          ),
         };
       } catch (err) {
         console.warn('Fallback local demo activation:', err);
@@ -544,8 +605,11 @@ function DiamondPlusWorkspace() {
     if (demoState.reseller.credits < cost) {
       return {
         ok: false,
-        message:
-          'Veuillez saisir la Device Key à 6 chiffres affichée sur votre TV pour activer en direct, ou cliquez sur +10 crédits démo.',
+        message: t(
+          lang,
+          'Please enter the 6-digit Device Key shown on your TV to activate live, or click +10 demo credits.',
+          'Veuillez saisir la Device Key à 6 chiffres affichée sur votre TV pour activer en direct, ou cliquez sur +10 crédits démo.'
+        ),
       };
     }
 
@@ -556,6 +620,7 @@ function DiamondPlusWorkspace() {
     const updatedDevice: DiamondDevice = existing
       ? {
           ...existing,
+          resellerId: existing.resellerId || 'demo_user',
           licenseType: params.plan,
           expiresAt,
           updatedAt: new Date().toISOString(),
@@ -572,7 +637,7 @@ function DiamondPlusWorkspace() {
           theme: 'sapphire_dark',
           streamFormat: 'm3u8',
           playerEngine: 'exoplayer_hw',
-          language: 'fr',
+          language: 'en',
           cacheClearedAt: '',
           platform: 'android_tv',
           createdAt: new Date().toISOString(),
@@ -602,7 +667,11 @@ function DiamondPlusWorkspace() {
 
     return {
       ok: true,
-      message: `Licence ${params.plan === 'active_lifetime' ? 'À vie' : '1 An'} activée sur ${normalizedMac} (-${cost} crédit${cost > 1 ? 's' : ''}).`,
+      message: t(
+        lang,
+        `${params.plan === 'active_lifetime' ? 'Lifetime' : '1-Year'} license activated on ${normalizedMac} (-${cost} credit${cost > 1 ? 's' : ''}).`,
+        `Licence ${params.plan === 'active_lifetime' ? 'À vie' : '1 An'} activée sur ${normalizedMac} (-${cost} crédit${cost > 1 ? 's' : ''}).`
+      ),
     };
   };
 
@@ -631,20 +700,31 @@ function DiamondPlusWorkspace() {
   ): Promise<{ ok: boolean; message: string }> => {
     const dev = targetDevice || connectedDevice;
     if (!dev) {
-      return { ok: false, message: 'Aucun appareil sélectionné.' };
+      return {
+        ok: false,
+        message: t(lang, 'No device selected.', 'Aucun appareil sélectionné.'),
+      };
     }
     try {
       if (!targetDevice && connectedDevice) {
         await updateDeviceSyncPlaylistsPasswordless(connectedDevice, clientPlaylists);
         return {
           ok: true,
-          message: `Synchronisé en temps réel vers ${dev.macAddress} (Key ${dev.deviceKey}) — ${clientPlaylists.length} playlist(s). Elles apparaissent automatiquement dans votre application Diamond+.`,
+          message: t(
+            lang,
+            `Synced in real time to ${dev.macAddress} (Key ${dev.deviceKey}) — ${clientPlaylists.length} playlist(s). They appear automatically in your Diamond+ app.`,
+            `Synchronisé en temps réel vers ${dev.macAddress} (Key ${dev.deviceKey}) — ${clientPlaylists.length} playlist(s). Elles apparaissent automatiquement dans votre application Diamond+.`
+          ),
         };
       }
       if (!authUser) {
         return {
           ok: false,
-          message: 'Connectez cet appareil via MAC + Device Key pour pousser la synchronisation.',
+          message: t(
+            lang,
+            'Connect this device via MAC + Device Key to push synchronization.',
+            'Connectez cet appareil via MAC + Device Key pour pousser la synchronisation.'
+          ),
         };
       }
       const playlistsForSync = await fetchDevicePlaylistsFirestore(authUser, dev.id);
@@ -652,42 +732,53 @@ function DiamondPlusWorkspace() {
       if (!syncResult.ok) {
         return {
           ok: false,
-          message: syncResult.error || 'Échec de synchronisation cloud vers l’appareil.',
+          message:
+            syncResult.error ||
+            t(lang, 'Cloud sync to device failed.', 'Échec de synchronisation cloud vers l’appareil.'),
         };
       }
       return {
         ok: true,
-        message: `Synchronisé vers ${dev.macAddress} (Key ${dev.deviceKey}). L’application Diamond+ se met à jour automatiquement.`,
+        message: t(
+          lang,
+          `Synced to ${dev.macAddress} (Key ${dev.deviceKey}). The Diamond+ app updates automatically.`,
+          `Synchronisé vers ${dev.macAddress} (Key ${dev.deviceKey}). L’application Diamond+ se met à jour automatiquement.`
+        ),
       };
     } catch (err) {
       return {
         ok: false,
         message:
-          err instanceof Error ? err.message : 'Erreur de synchronisation Firebase Firestore.',
+          err instanceof Error
+            ? err.message
+            : t(lang, 'Firebase Firestore sync error.', 'Erreur de synchronisation Firebase Firestore.'),
       };
     }
   };
 
-  const navItems: { id: AppSection; label: string }[] = [
-    { id: 'landing', label: 'Accueil' },
-    { id: 'portal', label: 'Playlists' },
-    { id: 'activation', label: 'Revendeur' },
-    { id: 'admin', label: 'Admin' },
-    { id: 'contact', label: 'Contact' },
+  const navItems: { id: AppSection; label: string; href: string }[] = [
+    { id: 'landing', label: t(lang, 'Home', 'Accueil'), href: SECTION_ROUTES.landing },
+    { id: 'portal', label: t(lang, 'Playlist', 'Playlist'), href: SECTION_ROUTES.portal },
+    { id: 'activation', label: t(lang, 'Reseller', 'Revendeur'), href: SECTION_ROUTES.activation },
+    { id: 'admin', label: t(lang, 'Admin', 'Admin'), href: SECTION_ROUTES.admin },
+    { id: 'contact', label: t(lang, 'Contact', 'Contact'), href: SECTION_ROUTES.contact },
   ];
 
   return (
-    <div className="min-h-screen bg-white text-[#0F172A] flex flex-col">
+    <div className="min-h-screen bg-white text-[#0F172A] flex flex-col overflow-x-hidden">
       {/* =================================================================== */}
-      {/* TOP BAR CONTRACT (Strictly 3 zones separated by gap-8)              */}
+      {/* TOP BAR CONTRACT (3 zones + Distinct Route Links + EN/FR Switcher)  */}
       {/* =================================================================== */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-18 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => handleNavigate('landing')}
-            className="inline-flex items-center gap-3 text-xl font-display font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 cursor-pointer"
+          <a
+            href={SECTION_ROUTES.landing}
+            onClick={(e) => {
+              e.preventDefault();
+              handleNavigate('landing');
+            }}
+            className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-display font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true">
               <path
@@ -702,20 +793,23 @@ function DiamondPlusWorkspace() {
             <span>
               Diamond<span className="text-[#D97706]">+</span>
             </span>
-          </button>
+          </a>
 
-          {/* Zone 2: 5 Concise Single-Line Navigation Links */}
+          {/* Zone 2: 5 Concise Single-Line Navigation Links with Distinct URLs */}
           <nav
-            aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-8 text-base font-semibold"
+            aria-label={t(lang, 'Main navigation', 'Navigation principale')}
+            className="hidden md:flex items-center gap-6 lg:gap-8 text-base font-semibold"
           >
             {navItems.map((item) => {
               const active = activeSection === item.id;
               return (
-                <button
+                <a
                   key={item.id}
-                  type="button"
-                  onClick={() => handleNavigate(item.id)}
+                  href={item.href}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNavigate(item.id);
+                  }}
                   className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'text-[#1D4ED8] border-[#1D4ED8]'
@@ -723,57 +817,117 @@ function DiamondPlusWorkspace() {
                   }`}
                 >
                   {item.label}
-                </button>
+                </a>
               );
             })}
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
-          <div className="hidden md:flex items-center shrink-0">
+          {/* Zone 3: Language Switcher (Default EN | 2nd FR) + Primary Action */}
+          <div className="hidden md:flex items-center gap-3 shrink-0">
+            <div
+              role="group"
+              aria-label={t(lang, 'Language selector', 'Sélecteur de langue')}
+              className="inline-flex items-center p-1 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs font-bold"
+            >
+              <Globe className="w-3.5 h-3.5 text-slate-500 ml-1.5 mr-1" />
+              <button
+                type="button"
+                onClick={() => handleSelectLanguage('en')}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                  lang === 'en'
+                    ? 'bg-[#1D4ED8] text-white'
+                    : 'text-slate-600 hover:text-[#0F172A]'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectLanguage('fr')}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                  lang === 'fr'
+                    ? 'bg-[#1D4ED8] text-white'
+                    : 'text-slate-600 hover:text-[#0F172A]'
+                }`}
+              >
+                FR
+              </button>
+            </div>
+
             {authUser ? (
               <button
                 type="button"
                 onClick={() => void signOutUser()}
                 className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Déconnexion
+                {t(lang, 'Sign Out', 'Déconnexion')}
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => handleNavigate('portal')}
+              <a
+                href={SECTION_ROUTES.portal}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNavigate('portal');
+                }}
                 className="px-5 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Gérer ma Playlist
-              </button>
+                {t(lang, 'Manage Playlist', 'Gérer ma Playlist')}
+              </a>
             )}
           </div>
 
-          {/* Mobile Menu Trigger */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label="Menu"
-            className="md:hidden p-2 text-slate-700 hover:text-[#0F172A] cursor-pointer"
-          >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
+          {/* Mobile Controls: Language Toggle + Menu Trigger */}
+          <div className="flex md:hidden items-center gap-2">
+            <div className="inline-flex items-center p-0.5 bg-[#F8FAFC] border border-slate-200 rounded-lg text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => handleSelectLanguage('en')}
+                className={`px-2 py-1 rounded-md cursor-pointer ${
+                  lang === 'en' ? 'bg-[#1D4ED8] text-white' : 'text-slate-600'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectLanguage('fr')}
+                className={`px-2 py-1 rounded-md cursor-pointer ${
+                  lang === 'fr' ? 'bg-[#1D4ED8] text-white' : 'text-slate-600'
+                }`}
+              >
+                FR
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Menu"
+              className="p-2 text-slate-700 hover:text-[#0F172A] cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-200 bg-white px-6 py-4 space-y-2 shadow-lg">
+          <div className="md:hidden border-t border-slate-200 bg-white px-4 sm:px-6 py-4 space-y-2 shadow-lg animate-fade-up">
             {navItems.map((item) => (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => handleNavigate(item.id)}
-                className={`block w-full text-left py-3 text-base font-bold ${
-                  activeSection === item.id ? 'text-[#1D4ED8]' : 'text-slate-700'
+                href={item.href}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNavigate(item.id);
+                }}
+                className={`block w-full text-left py-2.5 px-3 rounded-xl text-base font-bold transition-colors ${
+                  activeSection === item.id
+                    ? 'bg-blue-50 text-[#1D4ED8]'
+                    : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 {item.label}
-              </button>
+              </a>
             ))}
             <div className="pt-3 border-t border-slate-200">
               {authUser ? (
@@ -782,16 +936,19 @@ function DiamondPlusWorkspace() {
                   onClick={() => void signOutUser()}
                   className="w-full py-3 bg-slate-100 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-xl"
                 >
-                  Déconnexion ({authUser.email})
+                  {t(lang, 'Sign Out', 'Déconnexion')} ({authUser.email})
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('portal')}
-                  className="w-full py-3 bg-[#1D4ED8] text-white text-sm font-bold rounded-xl"
+                <a
+                  href={SECTION_ROUTES.portal}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNavigate('portal');
+                  }}
+                  className="block w-full text-center py-3 bg-[#1D4ED8] text-white text-sm font-bold rounded-xl"
                 >
-                  Gérer ma Playlist
-                </button>
+                  {t(lang, 'Manage Playlist', 'Gérer ma Playlist')}
+                </a>
               )}
             </div>
           </div>
@@ -804,6 +961,7 @@ function DiamondPlusWorkspace() {
       <main className="flex-1 bg-white">
         {activeSection === 'landing' && (
           <LandingPage
+            lang={lang}
             portalSettings={portalSettings}
             onNavigate={handleNavigate}
             onQuickDeviceAction={async (mac, key, destination) => {
@@ -818,6 +976,7 @@ function DiamondPlusWorkspace() {
 
         {activeSection === 'portal' && (
           <ManagePlaylistPortal
+            lang={lang}
             authUser={authUser}
             devices={portalQuickDevices}
             connectedDevice={connectedDevice}
@@ -844,6 +1003,7 @@ function DiamondPlusWorkspace() {
 
         {activeSection === 'activation' && (
           <ActivationResellerPortal
+            lang={lang}
             authUser={authUser}
             reseller={reseller}
             devices={devices}
@@ -853,6 +1013,7 @@ function DiamondPlusWorkspace() {
             initialKey={initialQuery.key}
             onSignInGoogle={handleSignInGoogle}
             onActivateMac={handleActivateMac}
+            onDeleteDevice={handleDeleteDevice}
             onRechargeAdminCredits={handleRechargeAdminCredits}
             onNavigate={handleNavigate}
             onOpenDevicePlaylists={handleOpenDevicePlaylists}
@@ -861,6 +1022,7 @@ function DiamondPlusWorkspace() {
 
         {activeSection === 'admin' && (
           <AdminDashboard
+            lang={lang}
             authUser={authUser}
             gmailAccessToken={gmailAccessToken}
             currentProfile={reseller}
@@ -874,6 +1036,7 @@ function DiamondPlusWorkspace() {
               setGmailAccessToken(null);
             }}
             onActivateMac={handleActivateMac}
+            onDeleteDevice={handleDeleteDevice}
             onOpenDevicePlaylists={handleOpenDevicePlaylists}
             onForceSyncDevice={(dev) => handleForceSyncDevice(dev)}
           />
@@ -881,6 +1044,7 @@ function DiamondPlusWorkspace() {
 
         {activeSection === 'contact' && (
           <ContactPage
+            lang={lang}
             authUser={authUser}
             portalSettings={portalSettings}
             onSignInGoogle={handleSignInGoogle}
@@ -897,10 +1061,10 @@ function DiamondPlusWorkspace() {
       </main>
 
       {/* =================================================================== */}
-      {/* QUIET FOOTER WITH MANDATORY LEGAL DISCLAIMER                        */}
+      {/* QUIET FOOTER WITH MANDATORY LEGAL DISCLAIMER & DISTINCT LINKS       */}
       {/* =================================================================== */}
       <footer className="border-t border-slate-200 bg-[#F8FAFC]">
-        <div className="max-w-7xl mx-auto px-6 py-12 space-y-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-3">
               <div className="inline-flex items-center gap-2.5 text-xl font-display font-extrabold text-[#0F172A]">
@@ -919,41 +1083,64 @@ function DiamondPlusWorkspace() {
                 </span>
               </div>
               <p className="text-sm text-slate-600 leading-relaxed max-w-md">
-                Avertissement légal obligatoire : Diamond+ est uniquement un lecteur multimédia
-                (Media Player). Diamond+ ne fournit, ne vend, ne distribue et n’héberge aucune
-                chaîne de télévision, playlist M3U, identifiant Xtream ou contenu audiovisuel.
+                {t(
+                  lang,
+                  'Mandatory legal notice: Diamond+ is strictly a Media Player. Diamond+ does not provide, sell, distribute, or host any TV channels, M3U playlists, Xtream credentials, or audiovisual content.',
+                  'Avertissement légal obligatoire : Diamond+ est uniquement un lecteur multimédia (Media Player). Diamond+ ne fournit, ne vend, ne distribue et n’héberge aucune chaîne de télévision, playlist M3U, identifiant Xtream ou contenu audiovisuel.'
+                )}
               </p>
             </div>
 
             <div className="lg:col-span-4 space-y-2.5">
               <div className="text-sm font-bold text-[#0F172A]">Navigation</div>
-              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-slate-600">
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-slate-600">
                 {navItems.map((item) => (
-                  <button
+                  <a
                     key={item.id}
-                    type="button"
-                    onClick={() => handleNavigate(item.id)}
+                    href={item.href}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNavigate(item.id);
+                    }}
                     className="hover:text-[#1D4ED8] transition-colors cursor-pointer"
                   >
                     {item.label}
-                  </button>
+                  </a>
                 ))}
               </div>
             </div>
 
             <div className="lg:col-span-3 space-y-2.5">
-              <div className="text-sm font-bold text-[#0F172A]">Support &amp; Application</div>
+              <div className="text-sm font-bold text-[#0F172A]">
+                {t(lang, 'Support & Application', 'Support & Application')}
+              </div>
               <div className="text-sm text-slate-600 space-y-1.5 font-mono tabular-nums">
-                <div>Code Downloader TV : {portalSettings.downloaderCode}</div>
-                <div>Version APK : v{portalSettings.appVersion}</div>
-                <div>MAC démo : AA:BB:CC:11:22:33 (Clé 123456)</div>
+                <div>
+                  {t(lang, 'TV Downloader Code:', 'Code Downloader TV :')}{' '}
+                  {portalSettings.downloaderCode}
+                </div>
+                <div>
+                  {t(lang, 'APK Version:', 'Version APK :')} v{portalSettings.appVersion}
+                </div>
+                <div>
+                  {t(lang, 'Demo MAC:', 'MAC démo :')} AA:BB:CC:11:22:33 (Key 123456)
+                </div>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm text-slate-500">
-            <span>© {new Date().getFullYear()} Diamond+ Media Player. Tous droits réservés.</span>
-            <span>Aucun contenu multimédia n’est fourni avec l’application.</span>
+          <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm text-slate-500">
+            <span>
+              © {new Date().getFullYear()} Diamond+ Media Player.{' '}
+              {t(lang, 'All rights reserved.', 'Tous droits réservés.')}
+            </span>
+            <span>
+              {t(
+                lang,
+                'No media content is included with the application.',
+                'Aucun contenu multimédia n’est fourni avec l’application.'
+              )}
+            </span>
           </div>
         </div>
       </footer>

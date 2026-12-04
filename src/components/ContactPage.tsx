@@ -18,37 +18,88 @@ import {
   type PortalSettings,
 } from '../types/diamond';
 import { submitContactMessageFirestore } from '../lib/diamondService';
+import { t, type WebLanguage } from '../lib/i18n';
 
 interface ContactPageProps {
+  lang?: WebLanguage;
   authUser: User | null;
   portalSettings?: PortalSettings;
   onSignInGoogle: () => Promise<void>;
 }
 
-const CONTACT_SUBJECTS = [
-  'Devenir Revendeur / Acheter des crédits (MAC + Device Key)',
-  'Activation licence MAC (1 An ou À vie)',
-  'Assistance synchronisation Android / TV',
-  'Question facturation / Déblocage compte',
-  'Autre demande',
-];
-
-const RESELLER_CREDIT_PACKS = [
-  { pack: 'Pack Démarrage', credits: '10 crédits', detail: 'Jusqu’à 10 licences 1 An ou 5 À vie' },
-  { pack: 'Pack Pro', credits: '25 crédits', detail: 'Idéal pour boutiques et installateurs TV' },
-  { pack: 'Pack Business', credits: '50 crédits', detail: 'Tarif préférentiel revendeur agréé' },
-  { pack: 'Pack Grossiste', credits: '100+ crédits', detail: 'Support prioritaire et recharge rapide' },
-];
-
 export const ContactPage: React.FC<ContactPageProps> = ({
+  lang = 'en',
   authUser,
   portalSettings = DEFAULT_PORTAL_SETTINGS,
   onSignInGoogle,
 }) => {
+  const contactSubjects = [
+    t(
+      lang,
+      'Become a Reseller / Buy Credits (MAC + Device Key)',
+      'Devenir Revendeur / Acheter des crédits (MAC + Device Key)'
+    ),
+    t(
+      lang,
+      'MAC License Activation (1 Year or Lifetime)',
+      'Activation licence MAC (1 An ou À vie)'
+    ),
+    t(
+      lang,
+      'Android / TV Sync Support',
+      'Assistance synchronisation Android / TV'
+    ),
+    t(
+      lang,
+      'Billing Question / Account Unlock',
+      'Question facturation / Déblocage compte'
+    ),
+    t(lang, 'Other Inquiry', 'Autre demande'),
+  ];
+
+  const resellerCreditPacks = [
+    {
+      pack: t(lang, 'Starter Pack', 'Pack Démarrage'),
+      credits: t(lang, '10 credits', '10 crédits'),
+      detail: t(
+        lang,
+        'Up to 10 Yearly licenses or 5 Lifetime licenses',
+        'Jusqu’à 10 licences 1 An ou 5 À vie'
+      ),
+    },
+    {
+      pack: t(lang, 'Pro Pack', 'Pack Pro'),
+      credits: t(lang, '25 credits', '25 crédits'),
+      detail: t(
+        lang,
+        'Ideal for TV shops and installers',
+        'Idéal pour boutiques et installateurs TV'
+      ),
+    },
+    {
+      pack: t(lang, 'Business Pack', 'Pack Business'),
+      credits: t(lang, '50 credits', '50 crédits'),
+      detail: t(
+        lang,
+        'Preferential authorized reseller pricing',
+        'Tarif préférentiel revendeur agréé'
+      ),
+    },
+    {
+      pack: t(lang, 'Wholesale Pack', 'Pack Grossiste'),
+      credits: t(lang, '100+ credits', '100+ crédits'),
+      detail: t(
+        lang,
+        'Priority support and instant top-ups',
+        'Support prioritaire et recharge rapide'
+      ),
+    },
+  ];
+
   const [name, setName] = useState(authUser?.displayName || '');
   const [email, setEmail] = useState(authUser?.email || '');
   const [phone, setPhone] = useState('');
-  const [subject, setSubject] = useState(CONTACT_SUBJECTS[0]);
+  const [subject, setSubject] = useState(contactSubjects[0]);
   const [macAddress, setMacAddress] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -67,24 +118,36 @@ export const ContactPage: React.FC<ContactPageProps> = ({
     const effectiveEmail = (email || authUser?.email || '').trim();
 
     if (!effectiveName) {
-      setErrorMsg('Veuillez saisir votre nom.');
+      setErrorMsg(t(lang, 'Please enter your name.', 'Veuillez saisir votre nom.'));
       return;
     }
     if (!effectiveEmail || !effectiveEmail.includes('@')) {
-      setErrorMsg('Veuillez saisir une adresse email valide.');
+      setErrorMsg(
+        t(
+          lang,
+          'Please enter a valid email address.',
+          'Veuillez saisir une adresse email valide.'
+        )
+      );
       return;
     }
     if (message.trim().length < 5) {
-      setErrorMsg('Veuillez détailler votre message (minimum 5 caractères).');
+      setErrorMsg(
+        t(
+          lang,
+          'Please provide more detail in your message (minimum 5 characters).',
+          'Veuillez détailler votre message (minimum 5 caractères).'
+        )
+      );
       return;
     }
 
     if (!authUser) {
       const mailtoBody = [
-        `Nom : ${effectiveName}`,
-        `Email : ${effectiveEmail}`,
-        phone ? `Téléphone / WhatsApp : ${phone}` : '',
-        macAddress ? `Adresse MAC : ${macAddress}` : '',
+        `Name: ${effectiveName}`,
+        `Email: ${effectiveEmail}`,
+        phone ? `Phone / WhatsApp: ${phone}` : '',
+        macAddress ? `MAC Address: ${macAddress}` : '',
         '',
         message.trim(),
       ]
@@ -112,7 +175,9 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       setMacAddress('');
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Erreur lors de l’envoi de votre message.'
+        err instanceof Error
+          ? err.message
+          : t(lang, 'Error sending your message.', 'Erreur lors de l’envoi de votre message.')
       );
     } finally {
       setSubmitting(false);
@@ -120,35 +185,47 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-6 py-12 lg:py-16 space-y-12">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-10 sm:space-y-12 animate-fade-up">
       {/* Header */}
       <div className="space-y-3 max-w-2xl">
         <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
-          Support Client · Espace Revendeurs · Achat de Crédits
+          {t(
+            lang,
+            'Customer Support · Reseller Portal · Credit Packages',
+            'Support Client · Espace Revendeurs · Achat de Crédits'
+          )}
         </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-[#0F172A] tracking-tight">
-          Contactez l’équipe Diamond+
+        <h1 className="text-2xl sm:text-4xl font-extrabold text-[#0F172A] tracking-tight">
+          {t(lang, 'Contact the Diamond+ Team', 'Contactez l’équipe Diamond+')}
         </h1>
-        <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
-          Besoin d’activer un appareil, d’ouvrir un terminal revendeur (MAC + Device Key) ou
-          d’acheter un pack de crédits ? Envoyez-nous un message directement ici ou contactez-nous
-          par email et WhatsApp.
+        <p className="text-sm sm:text-lg text-slate-600 leading-relaxed">
+          {t(
+            lang,
+            'Need to activate a device, open a reseller terminal (MAC + Device Key), or purchase a credit pack? Send us a message directly here or reach out via email and WhatsApp.',
+            'Besoin d’activer un appareil, d’ouvrir un terminal revendeur (MAC + Device Key) ou d’acheter un pack de crédits ? Envoyez-nous un message directement ici ou contactez-nous par email et WhatsApp.'
+          )}
         </p>
       </div>
 
       {/* Main 2-Column Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Direct Contact Form (7 cols) */}
-        <div className="lg:col-span-7 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-7 sm:p-9 space-y-6 shadow-xs">
+        <div className="lg:col-span-7 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-5 sm:p-9 space-y-6 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="text-2xl font-extrabold text-[#0F172A]">Envoyer un message</h2>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A]">
+              {t(lang, 'Send a Message', 'Envoyer un message')}
+            </h2>
             {!authUser && (
               <button
                 type="button"
                 onClick={() => void onSignInGoogle()}
                 className="text-sm font-bold text-[#1D4ED8] hover:underline transition-colors cursor-pointer text-left sm:text-right"
               >
-                Connexion Google (envoi direct au panel admin)
+                {t(
+                  lang,
+                  'Google Sign-In (send directly to admin panel)',
+                  'Connexion Google (envoi direct au panel admin)'
+                )}
               </button>
             )}
           </div>
@@ -157,10 +234,15 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             <div className="rounded-xl bg-emerald-50 border border-emerald-300 px-5 py-4 text-base text-emerald-900 flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-600" />
               <div>
-                <div className="font-bold">Message envoyé avec succès</div>
+                <div className="font-bold">
+                  {t(lang, 'Message sent successfully', 'Message envoyé avec succès')}
+                </div>
                 <p className="text-sm text-emerald-800 mt-0.5">
-                  L’administrateur ({targetSupportEmail}) a bien reçu votre demande et vous
-                  répondra rapidement.
+                  {t(
+                    lang,
+                    `The administrator (${targetSupportEmail}) has received your request and will reply promptly.`,
+                    `L’administrateur (${targetSupportEmail}) a bien reçu votre demande et vous répondra rapidement.`
+                  )}
                 </p>
               </div>
             </div>
@@ -176,7 +258,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label htmlFor="contact-name" className="text-sm font-bold text-[#0F172A]">
-                  Votre nom / Boutique
+                  {t(lang, 'Your Name / Store', 'Votre nom / Boutique')}
                 </label>
                 <input
                   id="contact-name"
@@ -185,14 +267,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   maxLength={BLUEPRINT_LIMITS.DISPLAY_NAME_MAX}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex: Karim — Boutique TV"
+                  placeholder={t(lang, 'Ex: Karim — TV Store', 'Ex: Karim — Boutique TV')}
                   className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base text-[#0F172A]"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="contact-email" className="text-sm font-bold text-[#0F172A]">
-                  Adresse Email (Gmail)
+                  {t(lang, 'Email Address (Gmail)', 'Adresse Email (Gmail)')}
                 </label>
                 <input
                   id="contact-email"
@@ -201,7 +283,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   maxLength={120}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="vous@gmail.com"
+                  placeholder="you@gmail.com"
                   className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base text-[#0F172A]"
                 />
               </div>
@@ -210,7 +292,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label htmlFor="contact-phone" className="text-sm font-bold text-[#0F172A]">
-                  Téléphone / WhatsApp (optionnel)
+                  {t(lang, 'Phone / WhatsApp (optional)', 'Téléphone / WhatsApp (optionnel)')}
                 </label>
                 <input
                   id="contact-phone"
@@ -225,7 +307,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
               <div className="space-y-1.5">
                 <label htmlFor="contact-mac" className="text-sm font-bold text-[#0F172A]">
-                  Adresse MAC (optionnelle)
+                  {t(lang, 'MAC Address (optional)', 'Adresse MAC (optionnelle)')}
                 </label>
                 <input
                   id="contact-mac"
@@ -241,7 +323,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
             <div className="space-y-1.5">
               <label htmlFor="contact-subject" className="text-sm font-bold text-[#0F172A]">
-                Objet de votre demande
+                {t(lang, 'Subject', 'Objet de votre demande')}
               </label>
               <select
                 id="contact-subject"
@@ -249,7 +331,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 onChange={(e) => setSubject(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base font-semibold text-[#0F172A]"
               >
-                {CONTACT_SUBJECTS.map((subj) => (
+                {contactSubjects.map((subj) => (
                   <option key={subj} value={subj}>
                     {subj}
                   </option>
@@ -268,7 +350,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 maxLength={BLUEPRINT_LIMITS.MESSAGE_MAX}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Décrivez votre besoin (ouverture terminal revendeur MAC + Key, nombre de crédits souhaités, activation MAC, etc.)..."
+                placeholder={t(
+                  lang,
+                  'Describe your request (open MAC + Key reseller terminal, number of credits needed, MAC activation, etc.)...',
+                  'Décrivez votre besoin (ouverture terminal revendeur MAC + Key, nombre de crédits souhaités, activation MAC, etc.)...'
+                )}
                 className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base text-[#0F172A] resize-y"
               />
             </div>
@@ -280,27 +366,31 @@ export const ContactPage: React.FC<ContactPageProps> = ({
             >
               <Send className="w-4 h-4" />
               {submitting
-                ? 'Envoi en cours...'
+                ? t(lang, 'Sending...', 'Envoi en cours...')
                 : authUser
-                  ? 'Envoyer directement à l’administrateur'
-                  : 'Envoyer par Email'}
+                  ? t(lang, 'Send directly to administrator', 'Envoyer directement à l’administrateur')
+                  : t(lang, 'Send via Email', 'Envoyer par Email')}
             </button>
           </form>
         </div>
 
         {/* Right: Direct Channels + Reseller Packs (5 cols) */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-7 space-y-5">
-            <h2 className="text-xl font-extrabold text-[#0F172A]">Coordonnées directes</h2>
+          <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-7 space-y-5 card-interactive">
+            <h2 className="text-xl font-extrabold text-[#0F172A]">
+              {t(lang, 'Direct Contact Channels', 'Coordonnées directes')}
+            </h2>
 
             <div className="space-y-4 text-base">
               <div className="flex items-start gap-3">
                 <Mail className="w-5 h-5 text-[#1D4ED8] mt-1 shrink-0" />
                 <div>
-                  <div className="text-xs font-bold text-slate-500">Email Administrateur</div>
+                  <div className="text-xs font-bold text-slate-500">
+                    {t(lang, 'Administrator Email', 'Email Administrateur')}
+                  </div>
                   <a
                     href={`mailto:${targetSupportEmail}`}
-                    className="font-mono font-bold text-[#0F172A] hover:text-[#1D4ED8] transition-colors"
+                    className="font-mono font-bold text-[#0F172A] hover:text-[#1D4ED8] transition-colors break-all"
                   >
                     {targetSupportEmail}
                   </a>
@@ -310,9 +400,15 @@ export const ContactPage: React.FC<ContactPageProps> = ({
               <div className="flex items-start gap-3">
                 <Clock className="w-5 h-5 text-[#1D4ED8] mt-1 shrink-0" />
                 <div>
-                  <div className="text-xs font-bold text-slate-500">Disponibilité support</div>
+                  <div className="text-xs font-bold text-slate-500">
+                    {t(lang, 'Support Availability', 'Disponibilité support')}
+                  </div>
                   <div className="text-[#0F172A] font-medium">
-                    7j/7 · Réponse rapide sous quelques heures
+                    {t(
+                      lang,
+                      '7 days a week · Fast response within a few hours',
+                      '7j/7 · Réponse rapide sous quelques heures'
+                    )}
                   </div>
                 </div>
               </div>
@@ -320,10 +416,15 @@ export const ContactPage: React.FC<ContactPageProps> = ({
               <div className="flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-[#1D4ED8] mt-1 shrink-0" />
                 <div>
-                  <div className="text-xs font-bold text-slate-500">Rappel légal</div>
+                  <div className="text-xs font-bold text-slate-500">
+                    {t(lang, 'Legal Notice', 'Rappel légal')}
+                  </div>
                   <div className="text-sm text-slate-600 leading-relaxed">
-                    Diamond+ fournit uniquement le lecteur multimédia et les licences d’activation
-                    d’appareils. Aucune playlist ni chaîne n’est vendue.
+                    {t(
+                      lang,
+                      'Diamond+ provides only the media player application and device activation licenses. No playlists or channels are sold.',
+                      'Diamond+ fournit uniquement le lecteur multimédia et les licences d’activation d’appareils. Aucune playlist ni chaîne n’est vendue.'
+                    )}
                   </div>
                 </div>
               </div>
@@ -331,30 +432,40 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
             <a
               href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
-                'Bonjour, je vous contacte au sujet de Diamond+ (activation / crédits revendeur).'
+                t(
+                  lang,
+                  'Hello, I am contacting you regarding Diamond+ (activation / reseller credits).',
+                  'Bonjour, je vous contacte au sujet de Diamond+ (activation / crédits revendeur).'
+                )
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 bg-[#16A34A] hover:bg-[#15803D] text-white text-base font-bold rounded-xl transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm sm:text-base font-bold rounded-xl transition-colors text-center"
             >
-              <MessageCircle className="w-5 h-5" />
-              Contacter sur WhatsApp ({portalSettings.supportWhatsapp})
-              <ExternalLink className="w-4 h-4 opacity-80" />
+              <MessageCircle className="w-5 h-5 shrink-0" />
+              <span>
+                {t(lang, 'Contact on WhatsApp', 'Contacter sur WhatsApp')} ({portalSettings.supportWhatsapp})
+              </span>
+              <ExternalLink className="w-4 h-4 opacity-80 shrink-0" />
             </a>
           </div>
 
-          <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-7 space-y-4">
+          <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-7 space-y-4 card-interactive">
             <div className="flex items-center gap-2">
               <Users className="w-5 h-5 text-[#1D4ED8]" />
-              <h2 className="text-lg font-extrabold text-[#0F172A]">Packs Crédits Revendeurs</h2>
+              <h2 className="text-lg font-extrabold text-[#0F172A]">
+                {t(lang, 'Reseller Credit Packages', 'Packs Crédits Revendeurs')}
+              </h2>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">
-              1 crédit active 1 licence annuelle (1 An) · 2 crédits activent 1 licence permanente
-              (À vie). Connectez-vous avec votre Adresse MAC et Device Key revendeur pour vendre
-              vos crédits.
+              {t(
+                lang,
+                '1 credit activates 1 Yearly license (1 Year) · 2 credits activate 1 Lifetime license. Log in with your reseller MAC Address and Device Key to sell your credits.',
+                '1 crédit active 1 licence annuelle (1 An) · 2 crédits activent 1 licence permanente (À vie). Connectez-vous avec votre Adresse MAC et Device Key revendeur pour vendre vos crédits.'
+              )}
             </p>
             <div className="divide-y divide-slate-200 border-t border-slate-200">
-              {RESELLER_CREDIT_PACKS.map((item) => (
+              {resellerCreditPacks.map((item) => (
                 <div key={item.pack} className="py-3.5 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-base font-bold text-[#0F172A]">{item.pack}</div>

@@ -471,19 +471,35 @@ fun QrCodeBitmapCard(
     }
 }
 
+val LocalAppLanguage = compositionLocalOf { "English" }
+
+fun isFrenchLanguage(lang: String): Boolean {
+    val norm = lang.trim().lowercase()
+    return norm.startsWith("fr") || norm.contains("fran")
+}
+
+fun trLang(lang: String, en: String, fr: String): String {
+    return if (isFrenchLanguage(lang)) fr else en
+}
+
+@Composable
+fun tr(en: String, fr: String): String {
+    return trLang(LocalAppLanguage.current, en, fr)
+}
+
 fun copyToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     cm?.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, "$label copié", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
 }
 
-fun openWebPortal(context: Context, url: String = "https://ais-pre-xi6shmbeg6daphk7weybre-644785504436.europe-west3.run.app") {
+fun openWebPortal(context: Context, url: String = "https://diamondplus.ai.studio") {
     runCatching {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
     }.onFailure {
-        Toast.makeText(context, "Ouvrez : $url", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "Open: $url", Toast.LENGTH_LONG).show()
     }
 }

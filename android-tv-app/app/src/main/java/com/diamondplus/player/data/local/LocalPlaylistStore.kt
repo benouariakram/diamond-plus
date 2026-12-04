@@ -30,7 +30,7 @@ data class SavedPlaylistConfig(
 data class PlayerLocalSettings(
     val playlists: List<SavedPlaylistConfig> = emptyList(),
     val autoLoadPlaylist: Boolean = true,
-    val language: String = "Français",
+    val language: String = "English",
     val parentalEnabled: Boolean = false,
     val parentalPin: String = "0000",
     val epgTimeOffsetHours: Int = 0, // -12 to +12
@@ -59,7 +59,7 @@ class LocalPlaylistStore @Inject constructor(
     private object Keys {
         val PLAYLISTS_JSON = stringPreferencesKey("saved_playlists_json")
         val AUTO_LOAD = booleanPreferencesKey("auto_load_playlist")
-        val LANGUAGE = stringPreferencesKey("app_language")
+        val LANGUAGE = stringPreferencesKey("app_language_v2")
         val PARENTAL_ENABLED = booleanPreferencesKey("parental_enabled")
         val PARENTAL_PIN = stringPreferencesKey("parental_pin")
         val EPG_TIME_SHIFT = intPreferencesKey("epg_time_shift_hours")
@@ -132,7 +132,7 @@ class LocalPlaylistStore @Inject constructor(
         return PlayerLocalSettings(
             playlists = playlists,
             autoLoadPlaylist = prefs[Keys.AUTO_LOAD] ?: true,
-            language = prefs[Keys.LANGUAGE] ?: "Français",
+            language = prefs[Keys.LANGUAGE] ?: "English",
             parentalEnabled = prefs[Keys.PARENTAL_ENABLED] ?: false,
             parentalPin = prefs[Keys.PARENTAL_PIN] ?: "0000",
             epgTimeOffsetHours = (prefs[Keys.EPG_TIME_SHIFT] ?: 0).coerceIn(-12, 12),
