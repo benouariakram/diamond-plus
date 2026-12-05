@@ -19,10 +19,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,10 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +72,7 @@ import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 private fun swapLiveExtension(url: String): String? {
@@ -312,6 +319,9 @@ fun Media3FullscreenPlayer(
     liveCategories: List<CategoryEntity> = emptyList(),
     liveChannels: List<ChannelEntity> = emptyList(),
     currentCategoryId: String = "ALL",
+    zapSearchQuery: String = "",
+    onZapCategoryChange: ((String) -> Unit)? = null,
+    onZapSearchChange: ((String) -> Unit)? = null,
     epgNowNext: EpgNowNext? = null,
     isInPipMode: Boolean = false,
     onSelectChannelFromDrawer: (ChannelEntity) -> Unit = {},
@@ -322,12 +332,15 @@ fun Media3FullscreenPlayer(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var osdVisible by remember { mutableStateOf(true) }
     var showQuickZap by remember { mutableStateOf(false) }
     var showTrackDialog by remember { mutableStateOf(false) }
     var controlsLocked by remember { mutableStateOf(false) }
-    var zapCategoryId by remember(currentCategoryId) { mutableStateOf(currentCategoryId) }
-    var zapSearch by remember { mutableStateOf("") }
+    var localZapCategoryId by remember(currentCategoryId) { mutableStateOf(currentCategoryId) }
+    var localZapSearch by remember(zapSearchQuery) { mutableStateOf(zapSearchQuery) }
+    val activeZapCategoryId = if (onZapCategoryChange != null) currentCategoryId else localZapCategoryId
+    val activeZapSearch = if (onZapSearchChange != null) zapSearchQuery else localZapSearch
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
     var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl) }
@@ -481,18 +494,76 @@ fun Media3FullscreenPlayer(
 
     val rootFocusRequester = remember { FocusRequester() }
     val quickZapCategoryFocusRequester = remember { FocusRequester() }
+    val quickZapChannelFocusRequester = remember { FocusRequester() }
+    val catListState = rememberLazyListState()
+    val chanListState = rememberLazyListState()
+    var rootHasFocus by remember { mutableStateOf(false) }
+
+    val drawerCategories = remember(liveCategories) {
+        val base = liveCategories.filter { it.id != "RECENT" }.toMutableList()
+        if (base.none { it.id == "FAV" }) {
+            base.add(0, CategoryEntity(id = "FAV", name = "★ Favoris", type = "live"))
+        }
+        if (base.none { it.id == "ALL" }) {
+            base.add(0, CategoryEntity(id = "ALL", name = "Toutes les chaînes", type = "live"))
+        }
+        base.distinctBy { it.id }
+    }
+
+    val filteredZapChannels = remember(liveChannels, activeZapCategoryId, activeZapSearch, onZapCategoryChange) {
+        val q = activeZapSearch.trim()
+        if (onZapCategoryChange != null) {
+            liveChannels.filter { ch ->
+                q.isBlank() || ch.name.contains(q, ignoreCase = true)
+            }.take(400)
+        } else {
+            liveChannels.filter { ch ->
+                val catOk = activeZapCategoryId == "ALL" ||
+                    (activeZapCategoryId == "FAV" && ch.isFavorite) ||
+                    ch.categoryId == activeZapCategoryId
+                val qOk = q.isBlank() || ch.name.contains(q, ignoreCase = true)
+                catOk && qOk
+            }.take(400)
+        }
+    }
 
     LaunchedEffect(Unit) {
         delay(80)
-        runCatching { rootFocusRequester.requestFocus() }
+        if (!showQuickZap && !showTrackDialog) {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
     }
 
     LaunchedEffect(showQuickZap) {
         if (showQuickZap) {
-            delay(90)
-            runCatching { quickZapCategoryFocusRequester.requestFocus() }
+            val catIdx = drawerCategories.indexOfFirst { it.id == activeZapCategoryId }.coerceAtLeast(0)
+            val chanIdx = filteredZapChannels.indexOfFirst { it.streamUrl == streamUrl }.coerceAtLeast(0)
+            if (drawerCategories.isNotEmpty()) {
+                runCatching { catListState.scrollToItem(catIdx) }
+            }
+            if (filteredZapChannels.isNotEmpty()) {
+                runCatching { chanListState.scrollToItem(chanIdx) }
+            }
+            delay(80)
+            val focused = if (filteredZapChannels.isNotEmpty()) {
+                runCatching { quickZapChannelFocusRequester.requestFocus() }.isSuccess
+            } else {
+                false
+            }
+            if (!focused && drawerCategories.isNotEmpty()) {
+                runCatching { quickZapCategoryFocusRequester.requestFocus() }
+            }
+            // Secondary focus pass for slower Android TV boxes
+            delay(100)
+            if (showQuickZap) {
+                if (filteredZapChannels.isNotEmpty()) {
+                    runCatching { quickZapChannelFocusRequester.requestFocus() }
+                } else if (drawerCategories.isNotEmpty()) {
+                    runCatching { quickZapCategoryFocusRequester.requestFocus() }
+                }
+            }
         } else {
-            delay(50)
+            delay(60)
             runCatching { rootFocusRequester.requestFocus() }
         }
     }
@@ -502,130 +573,144 @@ fun Media3FullscreenPlayer(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(rootFocusRequester)
-            .focusable()
+            .onFocusChanged { rootHasFocus = it.isFocused }
+            .focusable(enabled = !showQuickZap && !showTrackDialog)
             .onPreviewKeyEvent { event ->
                 val code = event.nativeKeyEvent.keyCode
                 // When Quick-Zap drawer or Audio/Subtitle dialog is open, ONLY intercept Back/Escape
-                // so D-Pad Up/Down/Left/Right and OK/Enter are routed directly to the focused drawer items!
+                // so D-Pad Up/Down/Left/Right and OK/Enter go directly to the focused drawer items!
                 if (showTrackDialog || showQuickZap) {
-                    if (event.type == KeyEventType.KeyUp &&
-                        (code == android.view.KeyEvent.KEYCODE_BACK ||
-                            code == android.view.KeyEvent.KEYCODE_ESCAPE)
-                    ) {
-                        if (showTrackDialog) {
-                            showTrackDialog = false
-                        } else {
-                            showQuickZap = false
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                } else if (event.type == KeyEventType.KeyUp) {
-                    when (code) {
-                        android.view.KeyEvent.KEYCODE_BACK,
-                        android.view.KeyEvent.KEYCODE_ESCAPE -> {
-                            if (osdVisible) {
-                                osdVisible = false
+                    val isBackKey = code == android.view.KeyEvent.KEYCODE_BACK ||
+                        code == android.view.KeyEvent.KEYCODE_ESCAPE
+                    when {
+                        isBackKey && event.type == KeyEventType.KeyDown -> true
+                        isBackKey && event.type == KeyEventType.KeyUp -> {
+                            if (showTrackDialog) {
+                                showTrackDialog = false
                             } else {
-                                onExit()
-                            }
-                            true
-                        }
-                        android.view.KeyEvent.KEYCODE_DPAD_CENTER,
-                        android.view.KeyEvent.KEYCODE_ENTER,
-                        android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            if (controlsLocked) {
-                                controlsLocked = false
-                                osdVisible = true
-                                true
-                            } else if (isLiveTv && liveChannels.isNotEmpty() && !osdVisible) {
-                                showQuickZap = true
-                                osdVisible = false
-                                true
-                            } else if (!osdVisible) {
-                                osdVisible = true
-                                true
-                            } else {
-                                // Let focused OSD button handle OK if OSD is visible
-                                false
-                            }
-                        }
-                        android.view.KeyEvent.KEYCODE_MENU,
-                        android.view.KeyEvent.KEYCODE_GUIDE,
-                        android.view.KeyEvent.KEYCODE_INFO -> {
-                            if (isLiveTv && liveChannels.isNotEmpty()) {
-                                showQuickZap = !showQuickZap
-                                osdVisible = false
-                            } else {
-                                osdVisible = !osdVisible
-                            }
-                            true
-                        }
-                        android.view.KeyEvent.KEYCODE_DPAD_UP,
-                        android.view.KeyEvent.KEYCODE_CHANNEL_UP -> {
-                            if (!controlsLocked && !osdVisible) {
-                                osdVisible = true
-                                onChannelUp()
-                                true
-                            } else false
-                        }
-                        android.view.KeyEvent.KEYCODE_DPAD_DOWN,
-                        android.view.KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                            if (!controlsLocked && !osdVisible) {
-                                osdVisible = true
-                                onChannelDown()
-                                true
-                            } else false
-                        }
-                        android.view.KeyEvent.KEYCODE_DPAD_LEFT,
-                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            if (!controlsLocked && !osdVisible) {
-                                if (isLiveTv && liveChannels.isNotEmpty()) {
-                                    showQuickZap = true
-                                    osdVisible = false
-                                } else {
-                                    osdVisible = true
-                                }
-                                true
-                            } else false
-                        }
-                        android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                        android.view.KeyEvent.KEYCODE_SPACE -> {
-                            if (!controlsLocked) {
-                                osdVisible = true
-                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                showQuickZap = false
                             }
                             true
                         }
                         else -> false
                     }
-                } else false
-            }
-            .onKeyEvent { event ->
-                // Fallback bubble handler when OSD is visible but root Box itself has focus
-                val code = event.nativeKeyEvent.keyCode
-                if (!showQuickZap && !showTrackDialog && event.type == KeyEventType.KeyUp &&
-                    (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                } else {
+                    val isSelectKey = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
                         code == android.view.KeyEvent.KEYCODE_ENTER ||
-                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
-                ) {
-                    if (isLiveTv && liveChannels.isNotEmpty()) {
-                        showQuickZap = true
-                        osdVisible = false
+                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                    val isBackKey = code == android.view.KeyEvent.KEYCODE_BACK ||
+                        code == android.view.KeyEvent.KEYCODE_ESCAPE
+                    val isSideKey = code == android.view.KeyEvent.KEYCODE_DPAD_LEFT ||
+                        code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                    val isChannelUpKey = code == android.view.KeyEvent.KEYCODE_DPAD_UP ||
+                        code == android.view.KeyEvent.KEYCODE_CHANNEL_UP
+                    val isChannelDownKey = code == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
+                        code == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN
+                    val isMenuKey = code == android.view.KeyEvent.KEYCODE_MENU ||
+                        code == android.view.KeyEvent.KEYCODE_GUIDE ||
+                        code == android.view.KeyEvent.KEYCODE_INFO
+
+                    if (event.type == KeyEventType.KeyDown) {
+                        when {
+                            isBackKey -> true
+                            isMenuKey -> true
+                            isSelectKey && (controlsLocked || !osdVisible || rootHasFocus) -> true
+                            !controlsLocked && !osdVisible && (isSideKey || isChannelUpKey || isChannelDownKey) -> true
+                            else -> false
+                        }
+                    } else if (event.type == KeyEventType.KeyUp) {
+                        when {
+                            isBackKey -> {
+                                if (osdVisible) {
+                                    osdVisible = false
+                                } else {
+                                    onExit()
+                                }
+                                true
+                            }
+                            isSelectKey -> {
+                                when {
+                                    controlsLocked -> {
+                                        controlsLocked = false
+                                        osdVisible = true
+                                        true
+                                    }
+                                    // If user is focused on the video surface (or OSD is hidden), OK opens Quick-Zap directly on Live TV!
+                                    isLiveTv && (!osdVisible || rootHasFocus) -> {
+                                        showQuickZap = true
+                                        osdVisible = false
+                                        true
+                                    }
+                                    !osdVisible -> {
+                                        osdVisible = true
+                                        true
+                                    }
+                                    rootHasFocus -> {
+                                        osdVisible = false
+                                        true
+                                    }
+                                    else -> {
+                                        // Let focused OSD button handle OK
+                                        false
+                                    }
+                                }
+                            }
+                            isMenuKey -> {
+                                if (isLiveTv) {
+                                    showQuickZap = !showQuickZap
+                                    osdVisible = false
+                                } else {
+                                    osdVisible = !osdVisible
+                                }
+                                true
+                            }
+                            isChannelUpKey -> {
+                                if (!controlsLocked && !osdVisible) {
+                                    osdVisible = true
+                                    onChannelUp()
+                                    true
+                                } else false
+                            }
+                            isChannelDownKey -> {
+                                if (!controlsLocked && !osdVisible) {
+                                    osdVisible = true
+                                    onChannelDown()
+                                    true
+                                } else false
+                            }
+                            isSideKey -> {
+                                if (!controlsLocked && !osdVisible) {
+                                    if (isLiveTv) {
+                                        showQuickZap = true
+                                        osdVisible = false
+                                    } else {
+                                        osdVisible = true
+                                    }
+                                    true
+                                } else false
+                            }
+                            code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                                code == android.view.KeyEvent.KEYCODE_SPACE -> {
+                                if (!controlsLocked) {
+                                    osdVisible = true
+                                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                }
+                                true
+                            }
+                            else -> false
+                        }
+                    } else false
+                }
+            }
+            .pointerInput(controlsLocked, showQuickZap) {
+                detectTapGestures {
+                    if (controlsLocked) {
+                        osdVisible = !osdVisible
+                    } else if (showQuickZap) {
+                        showQuickZap = false
                     } else {
                         osdVisible = !osdVisible
                     }
-                    true
-                } else false
-            }
-            .clickable {
-                if (controlsLocked) {
-                    osdVisible = !osdVisible
-                } else if (showQuickZap) {
-                    showQuickZap = false
-                } else {
-                    osdVisible = !osdVisible
                 }
             }
     ) {
@@ -730,152 +815,236 @@ fun Media3FullscreenPlayer(
         }
 
         // TRANSPARENT QUICK-ZAP OVERLAY (OK / Enter during Live Fullscreen)
-        val filteredZapChannels = remember(liveChannels, zapCategoryId, zapSearch) {
-            val q = zapSearch.trim()
-            liveChannels.filter { ch ->
-                val catOk = zapCategoryId == "ALL" || (zapCategoryId == "FAV" && ch.isFavorite) || ch.categoryId == zapCategoryId
-                val qOk = q.isBlank() || ch.name.contains(q, ignoreCase = true)
-                catOk && qOk
-            }.take(300)
-        }
-
-        AnimatedVisibility(
-            visible = showQuickZap && !isInPipMode && !controlsLocked,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(0.66f)
-                    .background(Color(0xE60A0D16))
-                    .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.45f))
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Quick Categories
-                Column(modifier = Modifier.weight(0.40f).fillMaxHeight()) {
-                    Text(
-                        "CATÉGORIES",
-                        color = DiamondProColors.GoldPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    val targetFocusCatId = remember(liveCategories, zapCategoryId) {
-                        liveCategories.firstOrNull { it.id == zapCategoryId }?.id
-                            ?: liveCategories.firstOrNull()?.id
-                    }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(liveCategories, key = { it.id }) { cat ->
-                            val selected = cat.id == zapCategoryId
-                            val isFocusEntry = cat.id == targetFocusCatId
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (isFocusEntry) Modifier.focusRequester(quickZapCategoryFocusRequester) else Modifier)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) DiamondProColors.GoldTint else Color(0x66161B29))
-                                    .border(
-                                        1.5.dp,
-                                        if (selected) DiamondProColors.GoldPrimary else Color.Transparent,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) {
-                                        zapCategoryId = cat.id
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp)
-                            ) {
-                                Text(
-                                    text = cat.name,
-                                    color = if (selected) DiamondProColors.GoldPrimary else Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+        if (showQuickZap && !isInPipMode && !controlsLocked) {
+            val focusCatIndex by remember(drawerCategories, activeZapCategoryId) {
+                derivedStateOf {
+                    val visible = catListState.layoutInfo.visibleItemsInfo
+                    val activeIdx = drawerCategories.indexOfFirst { it.id == activeZapCategoryId }
+                    when {
+                        activeIdx >= 0 && (visible.isEmpty() || visible.any { it.index == activeIdx }) -> activeIdx
+                        visible.isNotEmpty() -> visible.first().index
+                        else -> 0
                     }
                 }
-
-                // Quick Channels + Search
-                Column(modifier = Modifier.weight(0.60f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "ZAPPING RAPIDE (${filteredZapChannels.size})",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .tvFocusableClickable(shape = RoundedCornerShape(6.dp)) { showQuickZap = false }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                "Fermer ✕",
-                                color = DiamondProColors.TextSecondary,
-                                fontSize = 11.sp
-                            )
-                        }
+            }
+            val focusChanIndex by remember(filteredZapChannels, streamUrl) {
+                derivedStateOf {
+                    val visible = chanListState.layoutInfo.visibleItemsInfo
+                    val activeIdx = filteredZapChannels.indexOfFirst { it.streamUrl == streamUrl }
+                    when {
+                        activeIdx >= 0 && (visible.isEmpty() || visible.any { it.index == activeIdx }) -> activeIdx
+                        visible.isNotEmpty() -> visible.first().index
+                        else -> 0
                     }
-                    DiamondSearchBar(
-                        query = zapSearch,
-                        onQueryChange = { zapSearch = it },
-                        placeholder = "Rechercher une chaîne...",
-                        modifier = Modifier.fillMaxWidth(),
-                        height = 40.dp
-                    )
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                        items(filteredZapChannels, key = { it.id }) { ch ->
-                            val active = ch.streamUrl == streamUrl
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (active) DiamondProColors.GoldTint else Color(0x66161B29))
-                                    .border(
-                                        1.5.dp,
-                                        if (active) DiamondProColors.GoldPrimary else Color.Transparent,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) {
-                                        onSelectChannelFromDrawer(ch)
-                                        showQuickZap = false
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = ch.name,
-                                    color = if (active) DiamondProColors.GoldPrimary else Color.White,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(end = 6.dp)
-                                )
-                                if (active) {
-                                    Icon(
-                                        Icons.Rounded.PlayArrow,
-                                        contentDescription = null,
-                                        tint = DiamondProColors.GoldPrimary,
-                                        modifier = Modifier.size(16.dp)
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.68f)
+                        .background(Color(0xEB0A0D16))
+                        .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.45f))
+                        .pointerInput(Unit) { detectTapGestures { /* absorb taps inside drawer */ } }
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Quick Categories Column (Left)
+                    Column(modifier = Modifier.weight(0.40f).fillMaxHeight()) {
+                        Text(
+                            "CATÉGORIES",
+                            color = DiamondProColors.GoldPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        LazyColumn(
+                            state = catListState,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            itemsIndexed(drawerCategories, key = { _, cat -> cat.id }) { idx, cat ->
+                                val selected = cat.id == activeZapCategoryId
+                                val isFocusEntry = idx == focusCatIndex
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (isFocusEntry) Modifier.focusRequester(quickZapCategoryFocusRequester) else Modifier)
+                                        .focusProperties {
+                                            if (filteredZapChannels.isNotEmpty()) {
+                                                right = quickZapChannelFocusRequester
+                                            }
+                                        }
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) DiamondProColors.GoldTint else Color(0x66161B29))
+                                        .border(
+                                            1.5.dp,
+                                            if (selected) DiamondProColors.GoldPrimary else Color.Transparent,
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .tvFocusableClickable(
+                                            shape = RoundedCornerShape(8.dp),
+                                            focusedScale = 1.02f
+                                        ) {
+                                            if (onZapCategoryChange != null) {
+                                                onZapCategoryChange(cat.id)
+                                            } else {
+                                                localZapCategoryId = cat.id
+                                            }
+                                            coroutineScope.launch {
+                                                runCatching { chanListState.scrollToItem(0) }
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                                ) {
+                                    Text(
+                                        text = cat.name,
+                                        color = if (selected) DiamondProColors.GoldPrimary else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
                     }
+
+                    // Quick Channels + Search Column (Right)
+                    Column(
+                        modifier = Modifier.weight(0.60f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "ZAPPING RAPIDE (${filteredZapChannels.size})",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .focusProperties {
+                                        if (drawerCategories.isNotEmpty()) {
+                                            left = quickZapCategoryFocusRequester
+                                        }
+                                    }
+                                    .tvFocusableClickable(
+                                        shape = RoundedCornerShape(6.dp),
+                                        focusedScale = 1.02f
+                                    ) { showQuickZap = false }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    "Fermer ✕",
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        DiamondSearchBar(
+                            query = activeZapSearch,
+                            onQueryChange = { q ->
+                                if (onZapSearchChange != null) {
+                                    onZapSearchChange(q)
+                                } else {
+                                    localZapSearch = q
+                                }
+                            },
+                            placeholder = "Rechercher une chaîne...",
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 40.dp
+                        )
+                        if (filteredZapChannels.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Aucune chaîne dans cette catégorie.\nUtilisez ◀ pour changer de catégorie.",
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                state = chanListState,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                itemsIndexed(filteredZapChannels, key = { _, ch -> ch.id }) { idx, ch ->
+                                    val active = ch.streamUrl == streamUrl
+                                    val isFocusEntry = idx == focusChanIndex
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (isFocusEntry) Modifier.focusRequester(quickZapChannelFocusRequester) else Modifier)
+                                            .focusProperties {
+                                                if (drawerCategories.isNotEmpty()) {
+                                                    left = quickZapCategoryFocusRequester
+                                                }
+                                            }
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (active) DiamondProColors.GoldTint else Color(0x66161B29))
+                                            .border(
+                                                1.5.dp,
+                                                if (active) DiamondProColors.GoldPrimary else Color.Transparent,
+                                                RoundedCornerShape(8.dp)
+                                            )
+                                            .tvFocusableClickable(
+                                                shape = RoundedCornerShape(8.dp),
+                                                focusedScale = 1.02f
+                                            ) {
+                                                onSelectChannelFromDrawer(ch)
+                                                showQuickZap = false
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = ch.name,
+                                            color = if (active) DiamondProColors.GoldPrimary else Color.White,
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                        )
+                                        if (active) {
+                                            Icon(
+                                                Icons.Rounded.PlayArrow,
+                                                contentDescription = null,
+                                                tint = DiamondProColors.GoldPrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
+
+                // Tapping the dimmed video area on the right closes the Quick-Zap drawer
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(Color(0x44000000))
+                        .pointerInput(Unit) {
+                            detectTapGestures { showQuickZap = false }
+                        }
+                )
             }
         }
 
@@ -958,7 +1127,7 @@ fun Media3FullscreenPlayer(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (isLiveTv && liveChannels.isNotEmpty()) {
+                        if (isLiveTv) {
                             OsdChipButton(
                                 icon = Icons.Rounded.List,
                                 label = "Chaînes (OK)",

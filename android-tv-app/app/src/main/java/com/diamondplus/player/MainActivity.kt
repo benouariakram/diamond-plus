@@ -769,8 +769,9 @@ private fun DiamondProRootHost(
                         scope.launch {
                             val (_, sync) = viewModel.syncNow()
                             val currentStartup = viewModel.startupState.value
+                            val statusLbl = computeRemainingDaysStatusLabel(currentStartup, localSettings.language)
                             val nowUnlocked = currentStartup is AppStartupState.Ready &&
-                                computeRemainingDaysStatusLabel(currentStartup) != "Expiré"
+                                statusLbl != "Expiré" && statusLbl != "Expired"
                             val msg = when {
                                 sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_LIFETIME ->
                                     "Statut : Licence à vie (Active) !"
@@ -1198,6 +1199,24 @@ private fun DiamondProRootHost(
             }
 
             ProRoute.FULLSCREEN -> {
+                var fullscreenZapCategoryId by remember(selectedLiveCategoryId, route) {
+                    mutableStateOf(if (selectedLiveCategoryId == "RECENT") "ALL" else selectedLiveCategoryId)
+                }
+                var fullscreenZapSearch by remember(route) { mutableStateOf("") }
+                val fullscreenZapChannels by remember(fullscreenZapCategoryId, fullscreenZapSearch) {
+                    val sqlCat = if (fullscreenZapCategoryId == "RECENT") "ALL" else fullscreenZapCategoryId
+                    mediaDao.observeChannels(sqlCat, fullscreenZapSearch.trim(), limit = 500)
+                }.collectAsState(initial = emptyList())
+                val effectiveZapChannels = if (
+                    fullscreenZapChannels.isNotEmpty() ||
+                    fullscreenZapSearch.isNotBlank() ||
+                    fullscreenZapCategoryId == "FAV"
+                ) {
+                    fullscreenZapChannels
+                } else {
+                    allLiveChannels
+                }
+
                 Media3FullscreenPlayer(
                     title = playingTitle,
                     epgSubtitle = playingSubtitle,
@@ -1207,8 +1226,11 @@ private fun DiamondProRootHost(
                     useSoftwareDecoder = effectiveUseSwDecoder,
                     okHttpClient = okHttpClient,
                     liveCategories = liveCategories,
-                    liveChannels = allLiveChannels,
-                    currentCategoryId = selectedLiveCategoryId,
+                    liveChannels = effectiveZapChannels,
+                    currentCategoryId = fullscreenZapCategoryId,
+                    zapSearchQuery = fullscreenZapSearch,
+                    onZapCategoryChange = { newCatId -> fullscreenZapCategoryId = newCatId },
+                    onZapSearchChange = { newQuery -> fullscreenZapSearch = newQuery },
                     epgNowNext = if (playingIsLive) activeChannelEpg else null,
                     isInPipMode = isInPipMode,
                     onSelectChannelFromDrawer = { ch ->
@@ -1246,9 +1268,10 @@ private fun DiamondProRootHost(
                     },
                     onRequestPip = onRequestPip,
                     onChannelUp = {
-                        if (playingIsLive && allLiveChannels.isNotEmpty()) {
-                            val idx = allLiveChannels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
-                            val next = allLiveChannels[(idx + 1) % allLiveChannels.size]
+                        val zapPool = effectiveZapChannels.ifEmpty { allLiveChannels }
+                        if (playingIsLive && zapPool.isNotEmpty()) {
+                            val idx = zapPool.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
+                            val next = zapPool[(idx + 1) % zapPool.size]
                             activeChannel = next
                             recordRecentChannel(next.id)
                             playingMediaId = next.id
@@ -1259,9 +1282,10 @@ private fun DiamondProRootHost(
                         }
                     },
                     onChannelDown = {
-                        if (playingIsLive && allLiveChannels.isNotEmpty()) {
-                            val idx = allLiveChannels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
-                            val prev = allLiveChannels[(idx - 1 + allLiveChannels.size) % allLiveChannels.size]
+                        val zapPool = effectiveZapChannels.ifEmpty { allLiveChannels }
+                        if (playingIsLive && zapPool.isNotEmpty()) {
+                            val idx = zapPool.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
+                            val prev = zapPool[(idx - 1 + zapPool.size) % zapPool.size]
                             activeChannel = prev
                             recordRecentChannel(prev.id)
                             playingMediaId = prev.id

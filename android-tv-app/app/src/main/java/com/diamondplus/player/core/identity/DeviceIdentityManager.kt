@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import java.io.File
 import java.net.NetworkInterface
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,7 +46,7 @@ class DeviceIdentityManager @Inject constructor(
             "FF:FF:FF:FF:FF:FF",
             "AA:BB:CC:11:22:33"
         )
-        private val WIDEVINE_UUID = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
+        private val WIDEVINE_UUID: UUID = UUID.fromString("edef8ba9-79d6-4ace-a3c8-27dcd51d21ed")
     }
 
     /**
@@ -60,7 +61,7 @@ class DeviceIdentityManager @Inject constructor(
      */
     suspend fun getOrCreateCredentials(): DeviceCredentials {
         val prefs = context.identityDataStore.data.first()
-        val storedMac = prefs[Keys.VIRTUAL_MAC]?.trim()?.uppercase()
+        val storedMac = prefs[Keys.VIRTUAL_MAC]?.trim()?.uppercase(Locale.US)
         val storedKey = prefs[Keys.DEVICE_KEY]?.trim()
 
         // Never alter an already-saved valid MAC + Device Key on the installed app
@@ -95,7 +96,7 @@ class DeviceIdentityManager @Inject constructor(
 
     private fun isValidHardwareMac(mac: String?): Boolean {
         if (mac.isNullOrBlank()) return false
-        val upper = mac.trim().uppercase()
+        val upper = mac.trim().uppercase(Locale.US)
         return MAC_REGEX.matches(upper) && upper !in INVALID_MACS
     }
 
@@ -103,17 +104,20 @@ class DeviceIdentityManager @Inject constructor(
      * Prioritizes the device's real Wi-Fi MAC address (`wlan0` via NetworkInterface, sysfs, or
      * WifiManager), then falls back to physical Ethernet (`eth0`).
      */
-    @SuppressLint("HardwareIds")
+    @SuppressLint("HardwareIds", "MissingPermission")
+    @Suppress("DEPRECATION")
     private fun resolveDeviceWifiOrHardwareMacAddress(): String? {
         // 1. Primary: Wi-Fi interface wlan0 via Java NetworkInterface
         val wlan0NetMac = runCatching {
             val nif = NetworkInterface.getByName("wlan0")
             val bytes = nif?.hardwareAddress
             if (bytes != null && bytes.size == 6) {
-                bytes.joinToString(":") { b -> "%02X".format(b.toInt() and 0xFF) }
-            } else null
+                bytes.joinToString(":") { b -> "%02X".format(Locale.US, b.toInt() and 0xFF) }
+            } else {
+                null
+            }
         }.getOrNull()
-        if (isValidHardwareMac(wlan0NetMac)) return wlan0NetMac!!.uppercase()
+        if (isValidHardwareMac(wlan0NetMac)) return wlan0NetMac!!.uppercase(Locale.US)
 
         // 2. Secondary: Wi-Fi sysfs /sys/class/net/wlan0/address
         val wlan0SysMac = runCatching {
@@ -121,7 +125,7 @@ class DeviceIdentityManager @Inject constructor(
                 .takeIf { it.exists() && it.canRead() }
                 ?.readText(Charsets.UTF_8)
                 ?.trim()
-                ?.uppercase()
+                ?.uppercase(Locale.US)
         }.getOrNull()
         if (isValidHardwareMac(wlan0SysMac)) return wlan0SysMac!!
 
@@ -129,8 +133,7 @@ class DeviceIdentityManager @Inject constructor(
         val wifiMgrMac = runCatching {
             val wifiManager =
                 context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            @Suppress("DEPRECATION")
-            wifiManager?.connectionInfo?.macAddress?.trim()?.uppercase()
+            wifiManager?.connectionInfo?.macAddress?.trim()?.uppercase(Locale.US)
         }.getOrNull()
         if (isValidHardwareMac(wifiMgrMac)) return wifiMgrMac!!
 
@@ -139,17 +142,19 @@ class DeviceIdentityManager @Inject constructor(
             val nif = NetworkInterface.getByName("eth0")
             val bytes = nif?.hardwareAddress
             if (bytes != null && bytes.size == 6) {
-                bytes.joinToString(":") { b -> "%02X".format(b.toInt() and 0xFF) }
-            } else null
+                bytes.joinToString(":") { b -> "%02X".format(Locale.US, b.toInt() and 0xFF) }
+            } else {
+                null
+            }
         }.getOrNull()
-        if (isValidHardwareMac(eth0NetMac)) return eth0NetMac!!.uppercase()
+        if (isValidHardwareMac(eth0NetMac)) return eth0NetMac!!.uppercase(Locale.US)
 
         val eth0SysMac = runCatching {
             File("/sys/class/net/eth0/address")
                 .takeIf { it.exists() && it.canRead() }
                 ?.readText(Charsets.UTF_8)
                 ?.trim()
-                ?.uppercase()
+                ?.uppercase(Locale.US)
         }.getOrNull()
         if (isValidHardwareMac(eth0SysMac)) return eth0SysMac!!
 
@@ -157,6 +162,7 @@ class DeviceIdentityManager @Inject constructor(
     }
 
     @SuppressLint("HardwareIds")
+    @Suppress("DEPRECATION")
     private fun getStableHardwareSeed(): String {
         val androidId = runCatching {
             Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
@@ -166,12 +172,11 @@ class DeviceIdentityManager @Inject constructor(
             val drm = MediaDrm(WIDEVINE_UUID)
             try {
                 val bytes = drm.getPropertyByteArray(MediaDrm.PROPERTY_DEVICE_UNIQUE_ID)
-                bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+                bytes.joinToString("") { "%02x".format(Locale.US, it.toInt() and 0xFF) }
             } finally {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     drm.close()
                 } else {
-                    @Suppress("DEPRECATION")
                     drm.release()
                 }
             }

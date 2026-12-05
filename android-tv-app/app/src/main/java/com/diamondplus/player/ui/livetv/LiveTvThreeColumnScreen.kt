@@ -1,5 +1,6 @@
 package com.diamondplus.player.ui.livetv
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -9,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,7 +31,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,6 +55,9 @@ import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
 import com.diamondplus.player.ui.theme.tvFocusableClickable
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.time.LocalDate
 import java.time.ZoneId
@@ -250,19 +257,11 @@ fun LiveTvThreeColumnScreen(
 
                 if (!isCompact) {
                     DiamondProLogo(compact = true, showProBadge = !isShortHeight)
-                    DiamondSearchBar(
-                        query = searchQuery,
-                        onQueryChange = onSearchChange,
-                        placeholder = "Rechercher une chaîne...",
-                        height = if (isShortHeight) 38.dp else 42.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .widthIn(min = 140.dp)
-                    )
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
 
+                // Order requested: Movies -> Series -> Multi-Écran -> Reload -> Search (at the end)
                 HeaderPillBtn(
                     icon = Icons.Rounded.Movie,
                     label = if (isCompact) "Films" else "Movies",
@@ -299,6 +298,17 @@ fun LiveTvThreeColumnScreen(
                         Text("Reload", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
+                if (!isCompact) {
+                    DiamondSearchBar(
+                        query = searchQuery,
+                        onQueryChange = onSearchChange,
+                        placeholder = "Rechercher...",
+                        height = if (isShortHeight) 38.dp else 40.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .widthIn(min = 140.dp)
+                    )
+                }
             }
 
             if (isCompact) {
@@ -307,19 +317,19 @@ fun LiveTvThreeColumnScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DiamondSearchBar(
-                        query = searchQuery,
-                        onQueryChange = onSearchChange,
-                        placeholder = "Rechercher une chaîne...",
-                        height = 42.dp,
-                        modifier = Modifier.weight(1f)
-                    )
                     HeaderPillBtn(
                         icon = Icons.Rounded.GridView,
                         label = "Multi",
                         tint = Color(0xFF38BDF8),
                         onClick = onOpenMultiScreen,
                         height = 42.dp
+                    )
+                    DiamondSearchBar(
+                        query = searchQuery,
+                        onQueryChange = onSearchChange,
+                        placeholder = "Rechercher une chaîne...",
+                        height = 42.dp,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -549,7 +559,7 @@ fun LiveTvThreeColumnScreen(
                             letterSpacing = 1.2.sp
                         )
                         Text(
-                            text = "1x Lire · 2x Plein écran",
+                            text = "1x Aperçu · 2x Plein écran · 3s ★",
                             color = DiamondProColors.TextMuted,
                             fontSize = 10.sp
                         )
@@ -996,6 +1006,7 @@ private fun ChannelsColumnList(
     onOpenFullscreen: (ChannelEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     if (channels.isEmpty()) {
         Column(
             modifier = modifier,
@@ -1019,17 +1030,23 @@ private fun ChannelsColumnList(
                     isSelected = isCurrent,
                     onClick = {
                         val now = System.currentTimeMillis()
-                        if (lastClickedChannelId == channel.id && (now - lastClickTimeMs) <= 450L) {
-                            onClickStateUpdate(null, 0L)
+                        // 1st click plays channel in preview; 2nd click on the previewed channel opens fullscreen!
+                        if (isCurrent || lastClickedChannelId == channel.id) {
+                            onClickStateUpdate(channel.id, now)
                             onOpenFullscreen(channel)
                         } else {
                             onClickStateUpdate(channel.id, now)
                             onSelectChannelPlay(channel)
                         }
                     },
-                    onDoubleClick = {
-                        onSelectChannelPlay(channel)
-                        onOpenFullscreen(channel)
+                    onLongHold3s = {
+                        onToggleFavorite(channel.id)
+                        val msg = if (isFav) {
+                            "${channel.name} retiré des favoris"
+                        } else {
+                            "★ ${channel.name} ajouté aux favoris"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     }
                 ) {
                     Row(
@@ -1141,10 +1158,69 @@ fun DiamondTvFocusableRow(
     onFocused: () -> Unit = {},
     onClick: () -> Unit,
     onDoubleClick: (() -> Unit)? = null,
+    onLongHold3s: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(targetValue = if (isFocused) 1.02f else 1.0f, label = "dpad_focus")
+    val scope = rememberCoroutineScope()
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongHold3s by rememberUpdatedState(onLongHold3s)
+    var holdJob by remember { mutableStateOf<Job?>(null) }
+    var longHoldFired by remember { mutableStateOf(false) }
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+
+    fun cancelHoldTimer() {
+        holdJob?.cancel()
+        holdJob = null
+        holdProgress = 0f
+    }
+
+    fun startHoldTimer() {
+        val holdAction = currentOnLongHold3s ?: return
+        if (holdJob != null) return
+        longHoldFired = false
+        holdProgress = 0.05f
+        holdJob = scope.launch {
+            val steps = 30
+            for (step in 1..steps) {
+                delay(100L)
+                holdProgress = step.toFloat() / steps.toFloat()
+            }
+            longHoldFired = true
+            holdProgress = 0f
+            holdJob = null
+            holdAction()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { cancelHoldTimer() }
+    }
+
+    val interactionModifier = if (onLongHold3s != null) {
+        Modifier
+            .focusable()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        startHoldTimer()
+                        val released = tryAwaitRelease()
+                        val alreadyTriggered = longHoldFired
+                        cancelHoldTimer()
+                        longHoldFired = false
+                        if (released && !alreadyTriggered) {
+                            currentOnClick()
+                        }
+                    }
+                )
+            }
+    } else {
+        Modifier.combinedClickable(
+            onClick = { currentOnClick() },
+            onDoubleClick = onDoubleClick
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -1175,26 +1251,59 @@ fun DiamondTvFocusableRow(
             )
             .onFocusChanged { state ->
                 isFocused = state.isFocused
-                if (state.isFocused) onFocused()
+                if (state.isFocused) {
+                    onFocused()
+                } else {
+                    cancelHoldTimer()
+                    longHoldFired = false
+                }
             }
             .onPreviewKeyEvent { keyEvent ->
                 val code = keyEvent.nativeKeyEvent.keyCode
-                if (keyEvent.type == KeyEventType.KeyUp &&
-                    (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                        code == android.view.KeyEvent.KEYCODE_ENTER ||
-                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
-                ) {
-                    onClick()
-                    true
-                } else {
-                    false
+                val isSelectKey = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                    code == android.view.KeyEvent.KEYCODE_ENTER ||
+                    code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                if (!isSelectKey) return@onPreviewKeyEvent false
+
+                when (keyEvent.type) {
+                    KeyEventType.KeyDown -> {
+                        if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+                            if (currentOnLongHold3s != null) {
+                                startHoldTimer()
+                            } else {
+                                longHoldFired = false
+                            }
+                        }
+                        true
+                    }
+                    KeyEventType.KeyUp -> {
+                        val alreadyTriggered = longHoldFired
+                        cancelHoldTimer()
+                        longHoldFired = false
+                        if (!alreadyTriggered) {
+                            currentOnClick()
+                        }
+                        true
+                    }
+                    else -> false
                 }
             }
-            .combinedClickable(
-                onClick = onClick,
-                onDoubleClick = onDoubleClick
+            .then(interactionModifier)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 9.dp),
+            content = content
+        )
+        if (holdProgress > 0f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(holdProgress.coerceIn(0.02f, 1f))
+                    .height(3.dp)
+                    .background(DiamondProColors.GoldPrimary)
             )
-            .padding(horizontal = 11.dp, vertical = 9.dp),
-        content = content
-    )
+        }
+    }
 }

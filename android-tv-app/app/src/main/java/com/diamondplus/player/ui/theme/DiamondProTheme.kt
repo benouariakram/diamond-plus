@@ -12,6 +12,7 @@ import android.os.Build
 import android.view.Window
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -42,6 +44,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -55,7 +60,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +77,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.delay
 
 enum class DeviceLayoutClass {
     COMPACT_PORTRAIT, // Phones in portrait (< 600dp)
@@ -192,15 +200,16 @@ fun Modifier.tvFocusableClickable(
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
         .onPreviewKeyEvent { event ->
             val code = event.nativeKeyEvent.keyCode
-            if (event.type == KeyEventType.KeyUp &&
-                (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                    code == android.view.KeyEvent.KEYCODE_ENTER ||
-                    code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
-            ) {
-                onClick()
-                true
-            } else {
-                false
+            val isSelectKey = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                code == android.view.KeyEvent.KEYCODE_ENTER ||
+                code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+            when {
+                isSelectKey && event.type == KeyEventType.KeyDown -> true
+                isSelectKey && event.type == KeyEventType.KeyUp -> {
+                    onClick()
+                    true
+                }
+                else -> false
             }
         }
         .clickable(onClick = onClick)
@@ -351,81 +360,243 @@ fun DiamondSearchBar(
     modifier: Modifier = Modifier,
     height: Dp = 42.dp
 ) {
-    var focused by remember { mutableStateOf(false) }
+    var containerFocused by remember { mutableStateOf(false) }
+    var isEditing by remember { mutableStateOf(false) }
+    var restoreFocusOnExit by remember { mutableStateOf(false) }
+    var imeWasOpenDuringEdit by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val containerFocusRequester = remember { FocusRequester() }
+    val textFieldFocusRequester = remember { FocusRequester() }
+    val density = LocalDensity.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
     val shape = RoundedCornerShape(12.dp)
 
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = TextStyle(
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
-        ),
-        cursorBrush = SolidColor(DiamondProColors.GoldPrimary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+    // When entering editing mode, focus the BasicTextField and show keyboard.
+    // When exiting editing mode via Back/IME-hide/Done, restore focus to the container after recomposition
+    // so D-Pad Left/Right/Up/Down immediately navigate to neighboring buttons.
+    LaunchedEffect(isEditing) {
+        if (isEditing) {
+            restoreFocusOnExit = true
+            imeWasOpenDuringEdit = false
+            delay(40)
+            runCatching { textFieldFocusRequester.requestFocus() }
+            keyboardController?.show()
+        } else {
+            imeWasOpenDuringEdit = false
+            keyboardController?.hide()
+            if (restoreFocusOnExit) {
+                restoreFocusOnExit = false
+                delay(40)
+                runCatching { containerFocusRequester.requestFocus() }
+            }
+        }
+    }
+
+    // Automatically exit editing mode & restore D-Pad navigation when the TV remote Back key hides the keyboard
+    LaunchedEffect(isEditing, isImeVisible) {
+        if (isEditing) {
+            if (isImeVisible) {
+                imeWasOpenDuringEdit = true
+            } else if (imeWasOpenDuringEdit) {
+                imeWasOpenDuringEdit = false
+                restoreFocusOnExit = true
+                isEditing = false
+            }
+        }
+    }
+
+    BackHandler(enabled = isEditing) {
+        keyboardController?.hide()
+        restoreFocusOnExit = true
+        isEditing = false
+    }
+
+    val isHighlighted = containerFocused || isEditing
+
+    Box(
         modifier = modifier
             .height(height)
             .clip(shape)
-            .background(DiamondProColors.SurfaceCard)
+            .background(if (containerFocused && !isEditing) Color(0x3DF5A623) else DiamondProColors.SurfaceCard)
             .border(
-                width = if (focused) 1.5.dp else 1.dp,
-                color = if (focused) DiamondProColors.GoldPrimary else DiamondProColors.BorderLight,
+                width = if (isHighlighted) 2.5.dp else 1.dp,
+                color = if (isHighlighted) DiamondProColors.GoldPrimary else DiamondProColors.BorderLight,
                 shape = shape
             )
-            .onFocusChanged { focused = it.isFocused },
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Rechercher",
-                    tint = if (focused || query.isNotEmpty()) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            color = DiamondProColors.TextSecondary,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    innerTextField()
+            .focusRequester(containerFocusRequester)
+            .onFocusChanged { state ->
+                containerFocused = state.isFocused
+                if (!state.hasFocus && isEditing) {
+                    restoreFocusOnExit = false
+                    isEditing = false
+                    keyboardController?.hide()
                 }
-                if (query.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(DiamondProColors.SurfaceElevated)
-                            .clickable { onQueryChange("") },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Effacer",
-                            tint = DiamondProColors.TextSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
+            }
+            .onPreviewKeyEvent { event ->
+                val code = event.nativeKeyEvent.keyCode
+                if (!isEditing) {
+                    // Navigation mode: OK / Enter enters typing mode; D-Pad arrows navigate freely!
+                    val isSelectKey = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                        code == android.view.KeyEvent.KEYCODE_ENTER ||
+                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                    when {
+                        isSelectKey && event.type == KeyEventType.KeyDown -> true
+                        isSelectKey && event.type == KeyEventType.KeyUp -> {
+                            isEditing = true
+                            true
+                        }
+                        else -> false
+                    }
+                } else {
+                    // Editing mode: Back / Up / Down (or Left/Right when keyboard is hidden) immediately exit edit mode & move focus
+                    when {
+                        (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) -> {
+                            if (event.type == KeyEventType.KeyUp) {
+                                keyboardController?.hide()
+                                restoreFocusOnExit = true
+                                isEditing = false
+                            }
+                            true
+                        }
+                        code == android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (event.type == KeyEventType.KeyDown) {
+                                keyboardController?.hide()
+                                restoreFocusOnExit = false
+                                isEditing = false
+                                focusManager.moveFocus(FocusDirection.Down)
+                            }
+                            true
+                        }
+                        code == android.view.KeyEvent.KEYCODE_DPAD_UP -> {
+                            if (event.type == KeyEventType.KeyDown) {
+                                keyboardController?.hide()
+                                restoreFocusOnExit = false
+                                isEditing = false
+                                focusManager.moveFocus(FocusDirection.Up)
+                            }
+                            true
+                        }
+                        code == android.view.KeyEvent.KEYCODE_DPAD_LEFT && (!isImeVisible || query.isEmpty()) -> {
+                            if (event.type == KeyEventType.KeyDown) {
+                                keyboardController?.hide()
+                                restoreFocusOnExit = false
+                                isEditing = false
+                                focusManager.moveFocus(FocusDirection.Left)
+                            }
+                            true
+                        }
+                        code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT && (!isImeVisible || query.isEmpty()) -> {
+                            if (event.type == KeyEventType.KeyDown) {
+                                keyboardController?.hide()
+                                restoreFocusOnExit = false
+                                isEditing = false
+                                focusManager.moveFocus(FocusDirection.Right)
+                            }
+                            true
+                        }
+                        else -> false
                     }
                 }
             }
+            .then(
+                if (!isEditing) {
+                    Modifier.clickable { isEditing = true }
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = "Rechercher",
+                tint = if (isHighlighted || query.isNotEmpty()) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (isEditing) {
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        cursorBrush = SolidColor(DiamondProColors.GoldPrimary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                keyboardController?.hide()
+                                isEditing = false
+                                runCatching { containerFocusRequester.requestFocus() }
+                            },
+                            onDone = {
+                                keyboardController?.hide()
+                                isEditing = false
+                                runCatching { containerFocusRequester.requestFocus() }
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(textFieldFocusRequester),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) {
+                                    Text(
+                                        text = placeholder,
+                                        color = DiamondProColors.TextSecondary,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
+                    )
+                } else {
+                    Text(
+                        text = query.ifEmpty { placeholder },
+                        color = if (query.isEmpty()) DiamondProColors.TextSecondary else Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = if (query.isEmpty()) FontWeight.Normal else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (query.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(DiamondProColors.SurfaceElevated)
+                        .tvFocusableClickable(shape = CircleShape) { onQueryChange("") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Effacer",
+                        tint = DiamondProColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
         }
-    )
+    }
 }
 
 @Composable
