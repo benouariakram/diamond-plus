@@ -66,6 +66,7 @@ type SettingsTabId = 'account' | 'language' | 'hide' | 'parental' | 'clear';
 const LIVE_TV_ART = '/src/assets/images/browse_live_tv_card_1796080640481.jpg';
 const MOVIES_ART = '/src/assets/images/browse_movies_card_1796080642043.jpg';
 const SERIES_ART = '/src/assets/images/browse_series_card_1796080642335.jpg';
+const DIAMOND_ICON = '/assets/aistudio/1796512543198_0ed14dd6.jpg';
 
 const LANGUAGES = [
   { flag: '🇬🇧', name: 'English', sub: 'English', code: 'en' as AppLanguage },
@@ -89,7 +90,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>('account');
   const [selectedPlan, setSelectedPlan] = useState<'yearly' | 'lifetime'>('lifetime');
   const [autoLoad, setAutoLoad] = useState(true);
-  const [selectedLangName, setSelectedLangName] = useState('Français');
+  const [selectedLangName, setSelectedLangName] = useState('English');
   const [parentalEnabled, setParentalEnabled] = useState(false);
   const [copiedText, setCopiedText] = useState('');
   const [searchChannels, setSearchChannels] = useState('');
@@ -126,20 +127,21 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
     <section className="max-w-7xl mx-auto px-6 py-10 space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1">
-          <div className="text-xs font-semibold text-[#F5A623]">
-            Diamond+ PRO · Aperçu fidèle de l’APK Android & Android TV
+          <div className="text-xs font-mono font-bold text-[#00E5FF]">
+            DIAMONDPlus · Aperçu fidèle de l’APK Android & Android TV
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            Interface Pro Midnight & Gold
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            Interface <span className="text-white">DIAMOND</span>
+            <span className="text-[#00E5FF]">Plus</span> Neon Dark
           </h1>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-[#94A3B8]">
             Testez chaque écran de la nouvelle application Android / Android TV avant ou après
             installation de votre APK.
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <div className="inline-flex rounded-xl bg-[#0F1322] border border-[#1F263D] p-1 self-start">
+          <div className="inline-flex rounded-xl diamond-glass p-1 self-start">
             {(
               [
                 { id: 'tv', label: 'Android TV / Fire TV' },
@@ -151,10 +153,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 key={vp.id}
                 type="button"
                 onClick={() => setViewportMode(vp.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                   viewportMode === vp.id
-                    ? 'bg-[#38BDF8] text-[#070912]'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#00E5FF] text-[#070B14] diamond-neon-glow'
+                    : 'text-[#94A3B8] hover:text-white'
                 }`}
               >
                 {vp.label}
@@ -163,18 +165,18 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {screenTabs.map((t) => (
+            {screenTabs.map((tab) => (
               <button
-                key={t.id}
+                key={tab.id}
                 type="button"
-                onClick={() => setScreen(t.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  screen === t.id
-                    ? 'bg-[#F5A623] text-[#14110B]'
-                    : 'bg-[#12151E] text-slate-300 border border-[#1F2433] hover:text-white'
+                onClick={() => setScreen(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  screen === tab.id
+                    ? 'diamond-gradient-cta diamond-neon-glow text-white'
+                    : 'diamond-glass text-[#94A3B8] hover:text-white hover:border-[#00E5FF]/50'
                 }`}
               >
-                {t.label}
+                {tab.label}
               </button>
             ))}
           </div>
@@ -182,7 +184,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
       </div>
 
       {copiedText && (
-        <div className="text-xs text-[#F5A623] bg-[#0E1220] border border-[#F5A623]/40 rounded-lg px-4 py-2 inline-flex items-center gap-2">
+        <div className="text-xs text-[#00E5FF] bg-[#0F172A] border border-[#00E5FF]/40 diamond-neon-glow rounded-xl px-4 py-2 inline-flex items-center gap-2">
           <Check className="w-3.5 h-3.5" />
           {copiedText} copié dans le presse-papiers.
         </div>
@@ -190,7 +192,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
       {/* Adaptive TV / Tablet / Mobile Device Frame */}
       <div
-        className={`relative rounded-3xl overflow-hidden border border-[#1F263D] bg-[#070912] shadow-2xl min-h-[540px] flex flex-col mx-auto transition-all duration-300 ${
+        className={`relative rounded-3xl overflow-hidden border border-[#1E293B] bg-[#070B14] shadow-2xl min-h-[540px] flex flex-col mx-auto transition-all duration-300 ${
           viewportMode === 'mobile'
             ? 'max-w-[390px] w-full'
             : viewportMode === 'tablet'
@@ -207,68 +209,68 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               viewportMode === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'
             }`}
           >
-            <div className="lg:col-span-5 bg-[#070912] p-8 flex flex-col items-center justify-evenly gap-6">
+            <div className="lg:col-span-5 bg-[#070B14] p-8 flex flex-col items-center justify-evenly gap-6">
               <div className="text-center space-y-2">
                 <div className="inline-flex items-center gap-2.5 text-2xl font-extrabold text-white">
-                  <span className="inline-flex w-10 h-10 rounded-xl overflow-hidden shrink-0 bg-[#0A0F1D]">
+                  <span className="inline-flex w-11 h-11 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
                     <img
-                      src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
-                      alt="Diamond+"
+                      src={DIAMOND_ICON}
+                      alt="DIAMONDPlus"
                       className="w-full h-full object-cover scale-[1.18]"
                     />
                   </span>
-                  <span>Diamond+</span>
-                  <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 border border-[#F5A623]/60 text-[11px] text-[#F5A623]">
-                    PRO
+                  <span>
+                    <span className="text-white">DIAMOND</span>
+                    <span className="text-[#00E5FF]">Plus</span>
                   </span>
                 </div>
-                <p className="text-xs text-slate-400">Watch anywhere · anytime · any device</p>
+                <p className="text-xs text-[#94A3B8]">Watch anywhere · anytime · any device</p>
               </div>
 
-              <div className="w-full max-w-sm rounded-2xl bg-[#0F1322] border border-[#1F263D] p-5 space-y-3">
+              <div className="w-full max-w-sm rounded-2xl diamond-glass p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold tracking-wider text-[#F5A623]">
+                  <span className="text-[11px] font-bold tracking-wider text-[#00E5FF]">
                     DEVICE ACCESS
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full border border-[#2B3452] text-[10px] text-slate-400">
+                  <span className="px-2.5 py-0.5 rounded-full border border-[#00E5FF]/40 bg-[#00E5FF]/10 text-[10px] font-bold text-[#00E5FF]">
                     VERIFIED
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">MAC Address</span>
+                  <span className="text-[#94A3B8]">MAC Address</span>
                   <span className="font-mono font-bold text-white">{device.macAddress}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">Access Key</span>
+                  <span className="text-[#94A3B8]">Access Key</span>
                   <span className="font-mono font-bold text-white">{device.deviceKey}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">Plan</span>
-                  <span className="font-bold text-[#F5A623]">{planBadge}</span>
+                  <span className="text-[#94A3B8]">Plan</span>
+                  <span className="font-bold text-[#00E5FF]">{planBadge}</span>
                 </div>
-                <div className="pt-3 border-t border-[#1F263D]">
-                  <div className="text-[10px] font-bold text-slate-500">ACTIVE PLAYLIST</div>
-                  <div className="text-xs text-slate-300 mt-0.5">
+                <div className="pt-3 border-t border-[#1E293B]">
+                  <div className="text-[10px] font-bold text-[#94A3B8]">ACTIVE PLAYLIST</div>
+                  <div className="text-xs text-white font-semibold mt-0.5">
                     {activePlaylist ? activePlaylist.name : 'Loading playlist...'}
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-7 bg-gradient-to-br from-[#FAD051] via-[#F5A623] to-[#E58600] p-8 sm:p-10 flex flex-col justify-center gap-5">
+            <div className="lg:col-span-7 diamond-gradient-cta p-8 sm:p-10 flex flex-col justify-center gap-5">
               <div>
-                <h2 className="text-3xl font-extrabold text-[#14110B]">Setting things up</h2>
-                <p className="text-sm text-[#3A2D12] font-medium">Connecting to server...</p>
+                <h2 className="text-3xl font-extrabold text-white">Setting things up</h2>
+                <p className="text-sm text-white/85 font-medium">Connecting to server...</p>
               </div>
 
               <div className="flex items-center gap-4">
-                <div className="flex-1 h-2 rounded-full bg-[#14110B]/20 overflow-hidden">
-                  <div className="w-[42%] h-full bg-[#14110B] rounded-full" />
+                <div className="flex-1 h-2.5 rounded-full bg-[#070B14]/40 overflow-hidden">
+                  <div className="w-[42%] h-full bg-[#00E5FF] diamond-neon-glow rounded-full" />
                 </div>
-                <span className="text-xs font-extrabold text-[#14110B]">42%</span>
+                <span className="text-xs font-extrabold text-white">42%</span>
               </div>
 
-              <div className="rounded-2xl bg-[#070912] p-5 divide-y divide-[#1F263D]/70">
+              <div className="rounded-2xl bg-[#070B14]/90 border border-[#1E293B] p-5 divide-y divide-[#1E293B]">
                 {[
                   { label: 'Verifying Device Access', state: 'done' },
                   { label: 'Authenticating Playlist', state: 'loading' },
@@ -282,7 +284,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                         <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                       )}
                       {step.state === 'loading' && (
-                        <RefreshCw className="w-4 h-4 text-[#F5A623] animate-spin" />
+                        <RefreshCw className="w-4 h-4 text-[#00E5FF] animate-spin" />
                       )}
                       {step.state === 'pending' && (
                         <span className="w-4 h-4 rounded-full border border-slate-600 inline-block" />
@@ -293,7 +295,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                             ? 'text-emerald-400 font-semibold'
                             : step.state === 'loading'
                               ? 'text-white font-semibold'
-                              : 'text-slate-500'
+                              : 'text-[#94A3B8]'
                         }
                       >
                         {step.label}
@@ -303,7 +305,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                       <span className="text-emerald-400 font-semibold">Done</span>
                     )}
                     {step.state === 'loading' && (
-                      <span className="text-slate-400 italic">Loading...</span>
+                      <span className="text-[#00E5FF] italic">Loading...</span>
                     )}
                   </div>
                 ))}
@@ -323,18 +325,18 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
           >
             {/* Left Vertical Rail on TV/Tablet */}
             {viewportMode !== 'mobile' && (
-              <aside className="w-24 sm:w-28 bg-[#0B0E1A] border-r border-[#1F263D] p-3 flex flex-col items-center gap-4 shrink-0">
+              <aside className="w-24 sm:w-28 bg-[#0F172A]/85 border-r border-[#1E293B] p-3 flex flex-col items-center gap-4 shrink-0">
                 <div className="pt-1">
-                  <span className="inline-flex w-11 h-11 rounded-xl overflow-hidden bg-[#0A0F1D] shadow-sm">
+                  <span className="inline-flex w-11 h-11 rounded-xl overflow-hidden bg-[#070B14] ring-1 ring-[#00E5FF]/50 diamond-neon-glow">
                     <img
-                      src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
-                      alt="Diamond+"
+                      src={DIAMOND_ICON}
+                      alt="DIAMONDPlus"
                       className="w-full h-full object-cover scale-[1.18]"
                     />
                   </span>
                 </div>
 
-                <div className="w-full flex-1 rounded-2xl bg-[#0F1322] border border-[#1F263D] divide-y divide-[#1F263D] flex flex-col justify-between overflow-hidden">
+                <div className="w-full flex-1 rounded-2xl bg-[#070B14]/80 border border-[#1E293B] divide-y divide-[#1E293B] flex flex-col justify-between overflow-hidden">
                   {[
                     { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
                     { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
@@ -348,7 +350,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                         key={item.label}
                         type="button"
                         onClick={() => setScreen(item.target)}
-                        className="flex-1 py-3 px-2 flex flex-col items-center justify-center gap-1 hover:bg-[#F5A623]/15 text-slate-300 hover:text-[#F5A623] transition-colors cursor-pointer"
+                        className="flex-1 py-3 px-2 flex flex-col items-center justify-center gap-1 hover:bg-[#00E5FF]/15 text-[#94A3B8] hover:text-[#00E5FF] transition-colors cursor-pointer"
                       >
                         <Icon className="w-4 h-4" />
                         <span className="text-[11px] font-medium">{item.label}</span>
@@ -368,22 +370,22 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                   onClick={() => setScreen('playlists')}
                   className="flex items-center gap-3 text-left cursor-pointer"
                 >
-                  <div className="w-10 h-10 rounded-full bg-[#0F1322] border border-[#2B3452] flex items-center justify-center">
-                    <User className="w-5 h-5 text-white" />
+                  <div className="w-10 h-10 rounded-full bg-[#0F172A] border border-[#1E293B] flex items-center justify-center">
+                    <User className="w-5 h-5 text-[#00E5FF]" />
                   </div>
                   <div>
                     <div className="text-base sm:text-lg font-bold text-white">
                       {activePlaylist ? activePlaylist.name : 'Playlist unavailable'}
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                    <div className="flex items-center gap-2 text-xs text-[#94A3B8]">
                       <span
                         className={`w-2 h-2 rounded-full ${
                           activePlaylist ? 'bg-emerald-400' : 'bg-red-500'
                         }`}
                       />
                       <span>{activePlaylist ? 'Active' : 'Playlist Needs attention'}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-300 text-[10px] font-semibold">
-                        App 7d
+                      <span className="px-2 py-0.5 rounded-full bg-[#A855F7]/20 text-[#A855F7] text-[10px] font-bold">
+                        {planBadge}
                       </span>
                     </div>
                   </div>
@@ -393,32 +395,32 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowExitModal(true)}
-                    className="px-3 py-1.5 rounded-full bg-[#0F1322] border border-[#1F263D] text-xs text-slate-300 hover:text-white cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-[#0F172A] border border-[#1E293B] text-xs text-[#94A3B8] hover:text-white cursor-pointer"
                   >
                     Quitter
                   </button>
                   <button
                     type="button"
                     onClick={() => setScreen('upgrade')}
-                    className="px-4 py-1.5 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer"
+                    className="px-4 py-1.5 rounded-xl diamond-gradient-cta diamond-neon-glow text-white text-xs font-bold cursor-pointer"
                   >
                     Upgrade Plan
                   </button>
-                  <span className="px-3 py-1.5 rounded-full bg-[#0F1322] border border-[#1F263D] text-xs font-semibold text-white">
+                  <span className="px-3 py-1.5 rounded-xl bg-[#0F172A] border border-[#1E293B] text-xs font-semibold text-white">
                     {activePlaylist ? '1/1' : '0/1'}
                   </span>
                   <button
                     type="button"
                     onClick={() => setScreen('playlists')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0F1322] border border-[#1F263D] text-xs text-slate-200 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F172A] border border-[#1E293B] text-xs text-slate-200 hover:border-[#00E5FF]/50 cursor-pointer"
                   >
-                    <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                    <HelpCircle className="w-3.5 h-3.5 text-[#00E5FF]" />
                     Need Help?
                   </button>
                 </div>
               </div>
 
-              <div className="text-[11px] font-bold tracking-[0.2em] text-slate-500">BROWSE</div>
+              <div className="text-[11px] font-bold tracking-[0.2em] text-[#00E5FF]">BROWSE</div>
 
               {/* 3 Full-Height Cinematic Artwork Cards */}
               <div
@@ -450,7 +452,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     key={card.title}
                     type="button"
                     onClick={() => setScreen(card.target)}
-                    className={`group relative rounded-2xl overflow-hidden border border-[#1F263D] hover:border-[#F5A623] text-left transition-all cursor-pointer ${
+                    className={`group relative rounded-2xl overflow-hidden border border-[#1E293B] hover:border-[#00E5FF] hover:shadow-[0_0_20px_rgba(0,229,255,0.35)] text-left transition-all cursor-pointer ${
                       viewportMode === 'mobile' ? 'min-h-[150px]' : 'min-h-[340px]'
                     }`}
                   >
@@ -459,13 +461,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                       alt={card.title}
                       className="w-full h-full object-cover absolute inset-0 group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#070912] via-[#070912]/30 to-transparent" />
-                    <div className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/55 border border-white/20 flex items-center justify-center text-white">
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-[#070B14]/35 to-transparent" />
+                    <div className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-[#070B14]/70 border border-[#00E5FF]/40 flex items-center justify-center text-[#00E5FF]">
                       <ArrowUpRight className="w-4 h-4" />
                     </div>
                     <div className="absolute bottom-5 left-5">
                       <div className="text-2xl font-extrabold text-white">{card.title}</div>
-                      <div className="text-xs text-slate-400">{card.sub}</div>
+                      <div className="text-xs text-[#94A3B8]">{card.sub}</div>
                     </div>
                   </button>
                 ))}
@@ -474,7 +476,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
             {/* Mobile Portrait Bottom Navigation Bar */}
             {viewportMode === 'mobile' && (
-              <nav className="bg-[#0B0E1A] border-t border-[#1F263D] px-2 py-2 grid grid-cols-5 gap-1">
+              <nav className="bg-[#0F172A] border-t border-[#1E293B] px-2 py-2 grid grid-cols-5 gap-1">
                 {[
                   { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
                   { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
@@ -488,7 +490,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                       key={item.label}
                       type="button"
                       onClick={() => setScreen(item.target)}
-                      className="py-1.5 flex flex-col items-center justify-center gap-1 text-slate-300 hover:text-[#F5A623] cursor-pointer"
+                      className="py-1.5 flex flex-col items-center justify-center gap-1 text-[#94A3B8] hover:text-[#00E5FF] cursor-pointer"
                     >
                       <Icon className="w-4 h-4" />
                       <span className="text-[10px] font-medium">{item.label}</span>
@@ -505,36 +507,39 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
         {/* =============================================================== */}
         {screen === 'playlists' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-[540px]">
-            <div className="lg:col-span-5 bg-gradient-to-br from-[#FAD051] via-[#F5A623] to-[#E58600] p-7 flex flex-col items-center justify-between gap-4">
+            <div className="lg:col-span-5 diamond-gradient-cta p-7 flex flex-col items-center justify-between gap-4">
               <div className="flex flex-col items-center gap-2">
                 <div className="p-2.5 bg-white rounded-2xl shadow-lg">
-                  <QrCodeSvg value={`https://diamondplus.ai.studio/playlist?mac=${device.macAddress}&key=${device.deviceKey}`} size={132} />
+                  <QrCodeSvg
+                    value={`https://diamondplus.ai.studio/playlist?mac=${device.macAddress}&key=${device.deviceKey}`}
+                    size={132}
+                  />
                 </div>
-                <span className="text-xs font-semibold text-[#4A3104]">
+                <span className="text-xs font-bold text-white text-center">
                   Scan or visit https://diamondplus.ai.studio/playlist
                 </span>
               </div>
 
-              <div className="w-full rounded-2xl bg-[#110D06]/90 border border-[#F5A623]/30 p-4 space-y-2.5">
+              <div className="w-full rounded-2xl bg-[#070B14]/90 border border-[#1E293B] p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#F5A623] tracking-wider">
+                  <span className="text-[11px] font-bold text-[#00E5FF] tracking-wider">
                     DEVICE ACCESS
                   </span>
-                  <span className="px-2 py-0.5 rounded-full border border-white/20 text-[10px] text-slate-300">
+                  <span className="px-2 py-0.5 rounded-full border border-[#00E5FF]/40 text-[10px] text-[#00E5FF] font-bold">
                     VERIFIED
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">MAC Address</span>
+                  <span className="text-[#94A3B8]">MAC Address</span>
                   <span className="font-mono font-bold text-white">{device.macAddress}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">Access Key</span>
+                  <span className="text-[#94A3B8]">Access Key</span>
                   <span className="font-mono font-bold text-white">{device.deviceKey}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">Plan</span>
-                  <span className="font-bold text-[#F5A623]">{planBadge}</span>
+                  <span className="text-[#94A3B8]">Plan</span>
+                  <span className="font-bold text-[#00E5FF]">{planBadge}</span>
                 </div>
               </div>
 
@@ -542,46 +547,50 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => handleCopy('URL Web Portal', 'https://diamondplus.ai.studio/playlist')}
-                    className="flex-1 py-2.5 rounded-xl bg-[#1A1408] text-[#F5A623] text-xs font-bold cursor-pointer"
+                    onClick={() =>
+                      handleCopy('URL Web Portal', 'https://diamondplus.ai.studio/playlist')
+                    }
+                    className="flex-1 py-2.5 rounded-xl bg-[#070B14] text-[#00E5FF] border border-[#00E5FF]/40 text-xs font-bold cursor-pointer"
                   >
                     https://diamondplus.ai.studio/playlist
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleCopy('URL Web Portal', 'https://diamondplus.ai.studio/playlist')}
-                    className="w-11 rounded-xl bg-[#1A1408] text-[#F5A623] flex items-center justify-center cursor-pointer"
+                    onClick={() =>
+                      handleCopy('URL Web Portal', 'https://diamondplus.ai.studio/playlist')
+                    }
+                    className="w-11 rounded-xl bg-[#070B14] text-[#00E5FF] border border-[#00E5FF]/40 flex items-center justify-center cursor-pointer"
                     aria-label="Copier"
                   >
                     <Copy className="w-4 h-4" />
                   </button>
                 </div>
-                <p className="text-[11px] text-[#5A3B05] font-medium">
-                  Diamond+ doesn&apos;t sell or provide playlists.
+                <p className="text-[11px] text-white/90 font-medium">
+                  DIAMONDPlus doesn&apos;t sell or provide playlists.
                 </p>
               </div>
             </div>
 
-            <div className="lg:col-span-7 bg-[#070912] p-7 sm:p-8 flex flex-col justify-between gap-6">
+            <div className="lg:col-span-7 bg-[#070B14] p-7 sm:p-8 flex flex-col justify-between gap-6">
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
-                  <div className="inline-flex items-center gap-2 text-lg font-extrabold text-white">
-                    <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-[#0A0F1D]">
+                  <div className="inline-flex items-center gap-2.5 text-lg font-extrabold text-white">
+                    <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
                       <img
-                        src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
-                        alt="Diamond+"
+                        src={DIAMOND_ICON}
+                        alt="DIAMONDPlus"
                         className="w-full h-full object-cover scale-[1.18]"
                       />
                     </span>
-                    <span>Diamond+</span>
-                    <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 text-[10px] text-[#F5A623]">
-                      PRO
+                    <span>
+                      <span className="text-white">DIAMOND</span>
+                      <span className="text-[#00E5FF]">Plus</span>
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setScreen('home')}
-                    className="w-9 h-9 rounded-full bg-[#141A2C] border border-[#2B3452] flex items-center justify-center text-white cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-[#0F172A] border border-[#1E293B] hover:border-[#00E5FF]/60 flex items-center justify-center text-white cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -589,20 +598,20 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
                 <div>
                   <h2 className="text-3xl font-extrabold text-white">Get Started</h2>
-                  <p className="text-xs text-slate-400">Scan the QR or visit the site</p>
+                  <p className="text-xs text-[#94A3B8]">Scan the QR or visit the site</p>
                 </div>
 
                 <div className="flex items-center gap-5 pt-2">
                   <div className="flex flex-col items-center gap-2">
-                    <div className="w-16 h-16 rounded-2xl bg-[#0F1322] border border-dashed border-[#2B3452] flex items-center justify-center text-white">
+                    <div className="w-16 h-16 rounded-2xl bg-[#0F172A] border border-dashed border-[#00E5FF]/50 flex items-center justify-center text-[#00E5FF]">
                       <Plus className="w-6 h-6" />
                     </div>
-                    <span className="text-xs text-slate-200 font-medium">Add Playlist</span>
+                    <span className="text-xs text-white font-medium">Add Playlist</span>
                   </div>
 
                   {playlists.length === 0 ? (
                     <div className="space-y-1">
-                      <div className="text-sm font-semibold text-slate-400">
+                      <div className="text-sm font-semibold text-[#94A3B8]">
                         No playlists available
                       </div>
                       <div className="text-xs text-slate-500">Scan the QR to get started</div>
@@ -612,13 +621,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                       {playlists.map((pl) => (
                         <div
                           key={pl.id}
-                          className="rounded-xl bg-[#0F1322] border border-[#F5A623]/40 px-4 py-2.5 flex items-center justify-between"
+                          className="rounded-xl bg-[#0F172A] border border-[#00E5FF]/50 px-4 py-2.5 flex items-center justify-between"
                         >
                           <div>
                             <div className="text-xs font-bold text-white">{pl.name}</div>
-                            <div className="text-[11px] text-[#F5A623] uppercase">{pl.type}</div>
+                            <div className="text-[11px] text-[#00E5FF] uppercase">{pl.type}</div>
                           </div>
-                          <CheckCircle2 className="w-4 h-4 text-[#F5A623]" />
+                          <CheckCircle2 className="w-4 h-4 text-[#00E5FF]" />
                         </div>
                       ))}
                     </div>
@@ -627,13 +636,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               </div>
 
               <div className="space-y-3">
-                <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] px-4 py-3 flex items-center justify-between">
+                <div className="rounded-xl bg-[#0F172A] border border-[#1E293B] px-4 py-3 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">Auto load playlist</span>
                   <button
                     type="button"
                     onClick={() => setAutoLoad((v) => !v)}
                     className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
-                      autoLoad ? 'bg-[#F5A623]' : 'bg-slate-700'
+                      autoLoad ? 'bg-[#00E5FF]' : 'bg-slate-700'
                     }`}
                   >
                     <div
@@ -647,7 +656,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setScreen('splash')}
-                  className="w-full py-3.5 rounded-xl bg-[#F5A623] hover:bg-[#E59412] text-[#14110B] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3.5 rounded-xl diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
                   Reload Playlists
@@ -663,23 +672,23 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
         {screen === 'upgrade' && (
           <div className="p-7 sm:p-9 flex flex-col justify-between flex-1 gap-6 min-h-[540px]">
             <div className="flex items-center justify-between">
-              <div className="inline-flex items-center gap-2 text-lg font-extrabold text-white">
-                <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-[#0A0F1D]">
+              <div className="inline-flex items-center gap-2.5 text-lg font-extrabold text-white">
+                <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
                   <img
-                    src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
-                    alt="Diamond+"
+                    src={DIAMOND_ICON}
+                    alt="DIAMONDPlus"
                     className="w-full h-full object-cover scale-[1.18]"
                   />
                 </span>
-                <span>Diamond+</span>
-                <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 border border-[#F5A623]/50 text-[10px] text-[#F5A623]">
-                  PRO
+                <span>
+                  <span className="text-white">DIAMOND</span>
+                  <span className="text-[#00E5FF]">Plus</span>
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setScreen('home')}
-                className="w-9 h-9 rounded-full bg-[#141A2C] border border-[#2B3452] flex items-center justify-center text-white cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#0F172A] border border-[#1E293B] hover:border-[#00E5FF]/60 flex items-center justify-center text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -687,35 +696,35 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-5 space-y-5">
-                <span className="inline-block px-3 py-1 rounded-full bg-[#F5A623]/15 border border-[#F5A623]/50 text-[10px] font-bold tracking-wider text-[#F5A623]">
+                <span className="inline-block px-3 py-1 rounded-full bg-[#00E5FF]/15 border border-[#00E5FF]/50 text-[10px] font-bold tracking-wider text-[#00E5FF]">
                   • YOUR PLAYER, UPGRADED
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">
                   <span className="text-white block">Your entertainment.</span>
-                  <span className="text-[#F5A623] block">Without limits.</span>
+                  <span className="text-[#00E5FF] block">Without limits.</span>
                 </h2>
-                <p className="text-sm text-slate-400">Full player access on this device</p>
+                <p className="text-sm text-[#94A3B8]">Full player access on this device</p>
 
-                <div className="rounded-2xl bg-[#0F1322] border border-[#1F263D] p-4 flex items-center justify-between gap-3">
+                <div className="rounded-2xl diamond-glass p-4 flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-[10px] text-slate-500">MAC Address</div>
+                    <div className="text-[10px] text-[#94A3B8]">MAC Address</div>
                     <div className="text-xs font-mono font-bold text-white">{device.macAddress}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopy('MAC', device.macAddress)}
-                    className="text-slate-400 hover:text-white cursor-pointer"
+                    className="text-[#94A3B8] hover:text-[#00E5FF] cursor-pointer"
                   >
                     <Copy className="w-4 h-4" />
                   </button>
-                  <div className="border-l border-[#1F263D] pl-3">
-                    <div className="text-[10px] text-slate-500">Device Key</div>
+                  <div className="border-l border-[#1E293B] pl-3">
+                    <div className="text-[10px] text-[#94A3B8]">Device Key</div>
                     <div className="text-xs font-mono font-bold text-white">{device.deviceKey}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopy('Device Key', device.deviceKey)}
-                    className="text-slate-400 hover:text-white cursor-pointer"
+                    className="text-[#94A3B8] hover:text-[#00E5FF] cursor-pointer"
                   >
                     <Copy className="w-4 h-4" />
                   </button>
@@ -724,17 +733,20 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setScreen('splash')}
-                  className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white cursor-pointer"
+                  className="inline-flex items-center gap-2 text-xs text-[#94A3B8] hover:text-[#00E5FF] cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Already activated? Check again
                 </button>
               </div>
 
-              <div className="lg:col-span-7 rounded-2xl bg-[#0F1322] border border-[#1F263D] p-6 sm:p-7 space-y-5">
+              <div className="lg:col-span-7 rounded-2xl diamond-glass p-6 sm:p-7 space-y-5">
                 <div>
-                  <h3 className="text-xl font-extrabold text-white">Activate Diamond+</h3>
-                  <p className="text-xs text-slate-400">Per-device access. Not a subscription.</p>
+                  <h3 className="text-xl font-extrabold text-white">
+                    Activate <span className="text-white">DIAMOND</span>
+                    <span className="text-[#00E5FF]">Plus</span>
+                  </h3>
+                  <p className="text-xs text-[#94A3B8]">Per-device access. Not a subscription.</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -743,13 +755,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     onClick={() => setSelectedPlan('yearly')}
                     className={`rounded-xl p-4 text-left border transition-all cursor-pointer ${
                       selectedPlan === 'yearly'
-                        ? 'bg-[#F5A623]/15 border-[#F5A623]'
-                        : 'bg-[#070912] border-[#1F263D]'
+                        ? 'bg-[#00E5FF]/15 border-[#00E5FF] diamond-neon-glow'
+                        : 'bg-[#070B14] border-[#1E293B]'
                     }`}
                   >
                     <div className="flex items-center gap-2 text-xs font-bold text-white mb-2">
                       {selectedPlan === 'yearly' ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#F5A623]" />
+                        <CheckCircle2 className="w-4 h-4 text-[#00E5FF]" />
                       ) : (
                         <span className="w-4 h-4 rounded-full border border-slate-600 inline-block" />
                       )}
@@ -757,7 +769,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     </div>
                     <div
                       className={`text-xl font-extrabold ${
-                        selectedPlan === 'yearly' ? 'text-[#F5A623]' : 'text-white'
+                        selectedPlan === 'yearly' ? 'text-[#00E5FF]' : 'text-white'
                       }`}
                     >
                       40,00 MAD
@@ -769,13 +781,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     onClick={() => setSelectedPlan('lifetime')}
                     className={`rounded-xl p-4 text-left border transition-all cursor-pointer ${
                       selectedPlan === 'lifetime'
-                        ? 'bg-[#F5A623]/15 border-[#F5A623]'
-                        : 'bg-[#070912] border-[#1F263D]'
+                        ? 'bg-[#00E5FF]/15 border-[#00E5FF] diamond-neon-glow'
+                        : 'bg-[#070B14] border-[#1E293B]'
                     }`}
                   >
                     <div className="flex items-center gap-2 text-xs font-bold text-white mb-2">
                       {selectedPlan === 'lifetime' ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#F5A623]" />
+                        <CheckCircle2 className="w-4 h-4 text-[#00E5FF]" />
                       ) : (
                         <span className="w-4 h-4 rounded-full border border-slate-600 inline-block" />
                       )}
@@ -783,7 +795,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     </div>
                     <div
                       className={`text-xl font-extrabold ${
-                        selectedPlan === 'lifetime' ? 'text-[#F5A623]' : 'text-white'
+                        selectedPlan === 'lifetime' ? 'text-[#00E5FF]' : 'text-white'
                       }`}
                     >
                       114,99 MAD
@@ -793,8 +805,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => handleCopy('Portail Activation', 'https://diamondplus.ai.studio/playlist')}
-                  className="w-full py-3.5 rounded-xl bg-[#F5A623] hover:bg-[#E59412] text-[#14110B] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  onClick={() =>
+                    handleCopy('Portail Activation', 'https://diamondplus.ai.studio/playlist')
+                  }
+                  className="w-full py-3.5 rounded-xl diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Globe className="w-4 h-4" />
                   https://diamondplus.ai.studio/playlist ↗
@@ -803,16 +817,16 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setScreen('home')}
-                  className="w-full py-3 rounded-xl bg-[#070912] border border-[#2B3452] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 rounded-xl bg-[#070B14] border border-[#1E293B] hover:border-[#00E5FF]/50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Shield className="w-4 h-4" />
+                  <Shield className="w-4 h-4 text-[#00E5FF]" />
                   Continue with {selectedPlan === 'lifetime' ? 'Lifetime' : '1 Year'}
                 </button>
               </div>
             </div>
 
-            <p className="text-center text-[11px] text-slate-500">
-              Diamond+ does not sell playlists. Activation only unlocks the player app on this
+            <p className="text-center text-[11px] text-[#94A3B8]">
+              DIAMONDPlus does not sell playlists. Activation only unlocks the player app on this
               device.
             </p>
           </div>
@@ -824,9 +838,9 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
         {screen === 'settings' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 p-6 flex-1 min-h-[540px]">
             {/* Left Sidebar */}
-            <div className="lg:col-span-4 rounded-2xl bg-[#0B0E1A] border border-[#1F263D] p-4 space-y-2.5">
-              <div className="flex items-center gap-3 pb-3 border-b border-[#1F263D]">
-                <div className="w-9 h-9 rounded-xl bg-[#F5A623]/15 border border-[#F5A623]/40 flex items-center justify-center text-[#F5A623]">
+            <div className="lg:col-span-4 rounded-2xl diamond-glass p-4 space-y-2.5">
+              <div className="flex items-center gap-3 pb-3 border-b border-[#1E293B]">
+                <div className="w-9 h-9 rounded-xl bg-[#00E5FF]/15 border border-[#00E5FF]/40 flex items-center justify-center text-[#00E5FF]">
                   <Settings className="w-4 h-4" />
                 </div>
                 <span className="text-lg font-extrabold text-white">Settings</span>
@@ -850,12 +864,12 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     onClick={() => setSettingsTab(tab.id)}
                     className={`w-full rounded-xl p-3 flex items-center gap-3 border text-left transition-all cursor-pointer ${
                       active
-                        ? 'bg-[#F5A623]/15 border-[#F5A623] text-white'
-                        : 'bg-[#0F1322] border-[#1F263D] text-slate-400 hover:text-white'
+                        ? 'bg-[#00E5FF]/15 border-[#00E5FF] text-white diamond-neon-glow'
+                        : 'bg-[#070B14]/70 border-[#1E293B] text-[#94A3B8] hover:text-white'
                     }`}
                   >
-                    {active && <span className="w-1 h-5 rounded-full bg-[#F5A623]" />}
-                    <Icon className={`w-4 h-4 ${active ? 'text-[#F5A623]' : ''}`} />
+                    {active && <span className="w-1 h-5 rounded-full bg-[#00E5FF]" />}
+                    <Icon className={`w-4 h-4 ${active ? 'text-[#00E5FF]' : ''}`} />
                     <span className="text-sm font-semibold">{tab.label}</span>
                   </button>
                 );
@@ -863,8 +877,8 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             </div>
 
             {/* Right Settings Detail Panel */}
-            <div className="lg:col-span-8 rounded-2xl bg-[#0B0E1A] border border-[#1F263D] p-6 space-y-5">
-              <div className="flex items-start justify-between border-b border-[#1F263D] pb-4">
+            <div className="lg:col-span-8 rounded-2xl diamond-glass p-6 space-y-5">
+              <div className="flex items-start justify-between border-b border-[#1E293B] pb-4">
                 <div>
                   <h2 className="text-xl font-extrabold text-white">
                     {settingsTab === 'account' && 'Account Info'}
@@ -873,7 +887,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     {settingsTab === 'parental' && 'Parental Control'}
                     {settingsTab === 'clear' && 'Clear Data'}
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-[#94A3B8] mt-0.5">
                     {settingsTab === 'account' && 'Manage your device and playlist access'}
                     {settingsTab === 'language' && 'Select your preferred language'}
                     {settingsTab === 'hide' &&
@@ -886,7 +900,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setScreen('home')}
-                  className="w-9 h-9 rounded-full bg-[#141A2C] border border-[#2B3452] flex items-center justify-center text-white cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-[#070B14] border border-[#1E293B] hover:border-[#00E5FF]/60 flex items-center justify-center text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -895,75 +909,75 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               {settingsTab === 'account' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 space-y-3">
+                    <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 space-y-3">
                       <div className="text-sm font-bold text-white flex items-center gap-2">
-                        <Tv className="w-4 h-4 text-[#38BDF8]" />
+                        <Tv className="w-4 h-4 text-[#00E5FF]" />
                         Device Info
                       </div>
                       <div className="space-y-1">
-                        <div className="text-[11px] text-slate-400">MAC</div>
+                        <div className="text-[11px] text-[#94A3B8]">MAC</div>
                         <button
                           type="button"
                           onClick={() => handleCopy('MAC', device.macAddress)}
-                          className="w-full rounded-lg bg-[#070912] border border-[#1F263D] px-3 py-2 flex items-center justify-between text-xs font-mono text-white cursor-pointer"
+                          className="w-full rounded-lg bg-[#0F172A] border border-[#1E293B] px-3 py-2 flex items-center justify-between text-xs font-mono text-white cursor-pointer"
                         >
                           <span>{device.macAddress}</span>
-                          <span className="text-slate-400 inline-flex items-center gap-1 font-sans">
+                          <span className="text-[#00E5FF] inline-flex items-center gap-1 font-sans">
                             <Copy className="w-3 h-3" /> Copy
                           </span>
                         </button>
                       </div>
                       <div className="space-y-1">
-                        <div className="text-[11px] text-slate-400">Device Key</div>
+                        <div className="text-[11px] text-[#94A3B8]">Device Key</div>
                         <button
                           type="button"
                           onClick={() => handleCopy('Device Key', device.deviceKey)}
-                          className="w-full rounded-lg bg-[#070912] border border-[#1F263D] px-3 py-2 flex items-center justify-between text-xs font-mono text-white cursor-pointer"
+                          className="w-full rounded-lg bg-[#0F172A] border border-[#1E293B] px-3 py-2 flex items-center justify-between text-xs font-mono text-white cursor-pointer"
                         >
                           <span>{device.deviceKey}</span>
-                          <span className="text-slate-400 inline-flex items-center gap-1 font-sans">
+                          <span className="text-[#00E5FF] inline-flex items-center gap-1 font-sans">
                             <Copy className="w-3 h-3" /> Copy
                           </span>
                         </button>
                       </div>
                     </div>
 
-                    <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 space-y-3">
+                    <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 space-y-3">
                       <div className="text-sm font-bold text-white flex items-center gap-2">
                         <User className="w-4 h-4 text-emerald-400" />
                         Playlist Info
                       </div>
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-400">Username</span>
+                        <span className="text-[#94A3B8]">Username</span>
                         <span className="text-white font-bold">
-                          {activePlaylist?.username || activePlaylist?.name || 'demo'}
+                          {activePlaylist?.username || activePlaylist?.name || '—'}
                         </span>
                       </div>
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-400">Status</span>
+                        <span className="text-[#94A3B8]">Status</span>
                         <span className="text-emerald-400 font-bold">Active</span>
                       </div>
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-400">Expires In</span>
+                        <span className="text-[#94A3B8]">Expires In</span>
                         <span className="text-white font-bold">Unlimited</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 space-y-2.5">
+                  <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 space-y-2.5">
                     <div className="text-sm font-bold text-white flex items-center gap-2">
-                      <Shield className="w-4 h-4 text-[#F5A623]" />
+                      <Shield className="w-4 h-4 text-[#00E5FF]" />
                       App Info Status
                     </div>
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-400">Status</span>
-                      <span className="px-2.5 py-1 rounded bg-[#F5A623]/15 text-[#F5A623] font-bold">
+                      <span className="text-[#94A3B8]">Status</span>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#00E5FF]/15 text-[#00E5FF] font-bold">
                         {getLicenseLabel(device.licenseType)}
                       </span>
                     </div>
                     <div className="flex justify-between text-xs">
-                      <span className="text-slate-400">Website</span>
-                      <span className="text-[#F5A623] underline font-bold">
+                      <span className="text-[#94A3B8]">Website</span>
+                      <span className="text-[#00E5FF] underline font-bold">
                         https://diamondplus.ai.studio/playlist
                       </span>
                     </div>
@@ -973,12 +987,12 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
               {settingsTab === 'language' && (
                 <div className="space-y-4">
-                  <div className="rounded-xl bg-[#F5A623]/15 border border-[#F5A623]/60 p-4 flex items-center justify-between">
+                  <div className="rounded-xl bg-[#00E5FF]/15 border border-[#00E5FF]/60 p-4 flex items-center justify-between">
                     <div>
-                      <div className="text-[10px] font-bold text-slate-400">CURRENT LANGUAGE</div>
+                      <div className="text-[10px] font-bold text-[#94A3B8]">CURRENT LANGUAGE</div>
                       <div className="text-base font-extrabold text-white">{selectedLangName}</div>
                     </div>
-                    <Check className="w-5 h-5 text-[#F5A623]" />
+                    <Check className="w-5 h-5 text-[#00E5FF]" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     {LANGUAGES.map((lang) => {
@@ -993,19 +1007,19 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                           }}
                           className={`rounded-xl px-4 py-3 border flex items-center justify-between text-left cursor-pointer ${
                             active
-                              ? 'bg-[#F5A623]/15 border-[#F5A623]'
-                              : 'bg-[#0F1322] border-[#1F263D]'
+                              ? 'bg-[#00E5FF]/15 border-[#00E5FF]'
+                              : 'bg-[#070B14] border-[#1E293B]'
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <span className="text-lg">{lang.flag}</span>
                             <div>
                               <div className="text-xs font-bold text-white">{lang.name}</div>
-                              <div className="text-[11px] text-slate-400">{lang.sub}</div>
+                              <div className="text-[11px] text-[#94A3B8]">{lang.sub}</div>
                             </div>
                           </div>
                           {active ? (
-                            <CheckCircle2 className="w-4 h-4 text-[#F5A623]" />
+                            <CheckCircle2 className="w-4 h-4 text-[#00E5FF]" />
                           ) : (
                             <span className="w-4 h-4 rounded-full border border-slate-600" />
                           )}
@@ -1027,22 +1041,22 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     return (
                       <div
                         key={row.title}
-                        className="rounded-xl bg-[#0F1322] border border-[#1F263D] px-4 py-3.5 flex items-center justify-between"
+                        className="rounded-xl bg-[#070B14] border border-[#1E293B] px-4 py-3.5 flex items-center justify-between"
                       >
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-[#141A2C] flex items-center justify-center text-white">
+                          <div className="w-9 h-9 rounded-lg bg-[#0F172A] flex items-center justify-center text-[#00E5FF]">
                             <Icon className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="text-sm font-bold text-white">{row.title}</div>
-                            <div className="text-xs text-slate-400">{row.sub}</div>
+                            <div className="text-xs text-[#94A3B8]">{row.sub}</div>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="px-2.5 py-1 rounded-lg bg-[#F5A623]/15 text-[#F5A623] text-xs font-bold">
+                          <span className="px-2.5 py-1 rounded-lg bg-[#00E5FF]/15 text-[#00E5FF] text-xs font-bold">
                             0 categories
                           </span>
-                          <ChevronRight className="w-4 h-4 text-slate-500" />
+                          <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
                         </div>
                       </div>
                     );
@@ -1052,11 +1066,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
               {settingsTab === 'parental' && (
                 <div className="space-y-3">
-                  <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 flex items-center justify-between">
+                  <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <Shield className="w-5 h-5 text-slate-400" />
+                      <Shield className="w-5 h-5 text-[#94A3B8]" />
                       <div>
-                        <div className="text-[10px] font-bold text-slate-500">PARENTAL LOCK</div>
+                        <div className="text-[10px] font-bold text-[#94A3B8]">PARENTAL LOCK</div>
                         <div className="text-sm font-bold text-white">
                           {parentalEnabled ? `Enabled (PIN: ${device.parentalPin})` : 'Disabled'}
                         </div>
@@ -1068,25 +1082,25 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
                         parentalEnabled
                           ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'bg-[#141A2C] text-slate-300'
+                          : 'bg-[#0F172A] border border-[#1E293B] text-slate-300'
                       }`}
                     >
                       {parentalEnabled ? 'Disable' : 'Enable'}
                     </button>
                   </div>
-                  <div className="rounded-xl bg-[#0F1322] border border-[#1F263D] p-4 flex items-center justify-between">
+                  <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-[#F5A623]/15 flex items-center justify-center text-[#F5A623]">
+                      <div className="w-9 h-9 rounded-lg bg-[#00E5FF]/15 flex items-center justify-center text-[#00E5FF]">
                         <Lock className="w-4 h-4" />
                       </div>
                       <div>
                         <div className="text-sm font-bold text-white">Setup Parental PIN</div>
-                        <div className="text-xs text-slate-400">
+                        <div className="text-xs text-[#94A3B8]">
                           Choose a PIN to secure adult streams
                         </div>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-500" />
+                    <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
                   </div>
                 </div>
               )}
@@ -1117,7 +1131,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                             <Check className="w-4 h-4" />
                           </div>
                           <div className="text-sm font-bold text-white">{card.title}</div>
-                          <p className="text-[11px] text-slate-400 leading-relaxed">{card.desc}</p>
+                          <p className="text-[11px] text-[#94A3B8] leading-relaxed">{card.desc}</p>
                         </div>
                         <div className="w-full py-2 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold text-center">
                           No Data
@@ -1133,7 +1147,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                       </div>
                       <div>
                         <div className="text-sm font-bold text-white">Clear All Playlists Data</div>
-                        <div className="text-xs text-slate-400">
+                        <div className="text-xs text-[#94A3B8]">
                           Wipes favorites, history and progress across every playlist
                         </div>
                       </div>
@@ -1159,79 +1173,82 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
         {/* =============================================================== */}
         {(screen === 'live-tv' || screen === 'replay') && (
           <div className="flex flex-col flex-1 min-h-[540px]">
-            <div className="px-5 py-3 bg-[#0B0E1A] border-b border-[#1F263D] flex items-center gap-4">
+            <div className="px-5 py-3 bg-[#0F172A]/90 border-b border-[#1E293B] flex items-center gap-4">
               <button
                 type="button"
                 onClick={() => setScreen('home')}
                 className="inline-flex items-center gap-1 text-base font-extrabold text-white cursor-pointer"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-5 h-5 text-[#00E5FF]" />
                 {screen === 'replay' ? 'Replay' : 'Live TV'}
               </button>
               <span className="hidden sm:inline-flex items-center gap-2 text-xs font-extrabold text-white">
-                <span className="inline-flex w-7 h-7 rounded-lg overflow-hidden shrink-0 bg-[#0A0F1D]">
+                <span className="inline-flex w-7 h-7 rounded-lg overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 bg-[#070B14]">
                   <img
-                    src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
-                    alt="Diamond+"
+                    src={DIAMOND_ICON}
+                    alt="DIAMONDPlus"
                     className="w-full h-full object-cover scale-[1.18]"
                   />
                 </span>
                 <span>
-                  Diamond<span className="text-[#F5A623]">+</span>
+                  <span className="text-white">DIAMOND</span>
+                  <span className="text-[#00E5FF]">Plus</span>
                 </span>
               </span>
               <div className="relative flex-1 max-w-xl">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchChannels}
                   onChange={(e) => setSearchChannels(e.target.value)}
                   placeholder="Search channels..."
-                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0F1322] border border-[#1F263D] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#F5A623]"
+                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#070B14] border border-[#1E293B] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00E5FF]"
                 />
               </div>
-              <div className="w-9 h-9 rounded-lg bg-[#0F1322] border border-[#1F263D] flex items-center justify-center text-slate-300">
+              <div className="w-9 h-9 rounded-lg bg-[#070B14] border border-[#1E293B] flex items-center justify-center text-[#00E5FF]">
                 <SlidersHorizontal className="w-4 h-4" />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-12 flex-1 divide-y md:divide-y-0 md:divide-x divide-[#1F263D]">
+            <div className="grid grid-cols-1 md:grid-cols-12 flex-1 divide-y md:divide-y-0 md:divide-x divide-[#1E293B]">
               <div className="md:col-span-4 p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold tracking-widest text-slate-500">
+                  <span className="text-[11px] font-bold tracking-widest text-[#94A3B8]">
                     CATEGORIES
                   </span>
-                  <div className="w-7 h-7 rounded-lg bg-[#F5A623]/15 border border-[#F5A623]/50 flex items-center justify-center text-[#F5A623]">
+                  <div className="w-7 h-7 rounded-lg bg-[#00E5FF]/15 border border-[#00E5FF]/50 flex items-center justify-center text-[#00E5FF]">
                     <Layers className="w-3.5 h-3.5" />
                   </div>
                 </div>
                 {screen === 'live-tv' && (
                   <div className="space-y-1.5">
-                    {['All Channels', 'Sports 4K', 'Cinema & Movies', 'Documentaries'].map((c, i) => (
-                      <div
-                        key={c}
-                        className={`px-3 py-2.5 rounded-lg text-xs font-semibold ${
-                          i === 0
-                            ? 'bg-[#F5A623]/15 border border-[#F5A623]/60 text-[#F5A623]'
-                            : 'text-slate-300'
-                        }`}
-                      >
-                        {c}
-                      </div>
-                    ))}
+                    {['All Channels', 'Sports 4K', 'Cinema & Movies', 'Documentaries'].map(
+                      (c, i) => (
+                        <div
+                          key={c}
+                          className={`px-3 py-2.5 rounded-xl text-xs font-semibold ${
+                            i === 0
+                              ? 'bg-[#00E5FF]/15 border border-[#00E5FF] text-[#00E5FF] diamond-neon-glow'
+                              : 'text-[#94A3B8]'
+                          }`}
+                        >
+                          {c}
+                        </div>
+                      )
+                    )}
                   </div>
                 )}
               </div>
 
-              <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-slate-500 gap-2">
-                <Tv className="w-8 h-8 opacity-50" />
+              <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-[#94A3B8] gap-2">
+                <Tv className="w-8 h-8 text-[#00E5FF]/50" />
                 <span className="text-xs font-semibold">
-                  {screen === 'replay' ? 'No channels' : 'Demo 4K HLS Channel Ready'}
+                  {screen === 'replay' ? 'No channels' : '4K HLS Channel Ready'}
                 </span>
               </div>
 
-              <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-slate-500 gap-2">
-                <Tv className="w-8 h-8 opacity-50" />
+              <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-[#94A3B8] gap-2">
+                <Tv className="w-8 h-8 text-[#A855F7]/50" />
                 <span className="text-xs font-semibold">Select a channel</span>
               </div>
             </div>
@@ -1240,21 +1257,21 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
         {/* Exit Application Modal Overlay */}
         {showExitModal && (
-          <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-6 z-20">
-            <div className="w-full max-w-sm rounded-2xl bg-[#131722] border border-[#2B3452] overflow-hidden shadow-2xl">
-              <div className="px-5 py-4 border-b border-[#1F263D] flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-[#F5A623]/15 text-[#F5A623] flex items-center justify-center text-sm font-bold">
+          <div className="absolute inset-0 bg-[#070B14]/80 backdrop-blur-sm flex items-center justify-center p-6 z-20">
+            <div className="w-full max-w-sm rounded-2xl diamond-glass overflow-hidden shadow-2xl">
+              <div className="px-5 py-4 border-b border-[#1E293B] flex items-center gap-3">
+                <span className="w-8 h-8 rounded-lg bg-[#00E5FF]/15 text-[#00E5FF] flex items-center justify-center text-sm font-bold">
                   ⏻
                 </span>
                 <span className="text-base font-extrabold text-white">Exit Application</span>
               </div>
               <div className="p-5 space-y-5">
-                <p className="text-sm text-slate-300">Are you sure you want to quit?</p>
+                <p className="text-sm text-[#94A3B8]">Are you sure you want to quit?</p>
                 <div className="flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setShowExitModal(false)}
-                    className="px-4 py-2 rounded-xl border border-[#F5A623]/60 text-xs font-bold text-white cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-[#00E5FF]/60 text-xs font-bold text-white cursor-pointer"
                   >
                     Cancel
                   </button>

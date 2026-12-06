@@ -44,21 +44,23 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       }
 
       return (
-        <div className="min-h-screen bg-[#08090D] text-[#F1F5F9] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-[#12151E] border border-[#1F2433] rounded-2xl p-8 space-y-5">
-            <div className="flex items-center gap-3 text-[#38BDF8]">
+        <div className="min-h-screen bg-[#070B14] text-white flex items-center justify-center p-6">
+          <div className="max-w-lg w-full diamond-glass rounded-2xl p-8 space-y-5">
+            <div className="flex items-center gap-3 text-[#00E5FF]">
               <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h2 className="text-lg font-semibold text-white">
-                Interruption de la session Diamond+
+              <h2 className="text-lg font-bold text-white">
+                Interruption de la session{' '}
+                <span className="text-white">DIAMOND</span>
+                <span className="text-[#00E5FF]">Plus</span>
               </h2>
             </div>
-            <p className="text-sm text-slate-300 leading-relaxed break-words">
+            <p className="text-sm text-[#94A3B8] leading-relaxed break-words">
               {displayError}
             </p>
             <button
               type="button"
               onClick={this.handleReset}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-5 py-2.5 diamond-gradient-cta text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               Réessayer

@@ -678,7 +678,7 @@ fun VodCatalogProScreen(
                                     .tvFocusableClickable(
                                         shape = RoundedCornerShape(12.dp),
                                         focusedScale = 1.05f,
-                                        focusedOverlayColor = Color(0x45F5A623),
+                                        focusedOverlayColor = DiamondProColors.FocusOverlay,
                                         onClick = { selectedItemForDetail = item }
                                     )
                             ) {

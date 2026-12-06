@@ -1229,7 +1229,7 @@ fun DiamondTvFocusableRow(
             .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
-                    isFocused -> Color(0x4DF5A623)
+                    isFocused -> DiamondProColors.FocusOverlay
                     isSelected -> DiamondProColors.GoldTint
                     else -> Color.Transparent
                 }

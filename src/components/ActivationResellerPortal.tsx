@@ -456,17 +456,17 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
       {/* Header & Mode Switcher */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div className="space-y-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+          <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
             {t(
               lang,
               'Device Licenses · Reseller Workspace (MAC + Device Key Login)',
               'Licences Appareils · Espace Revendeurs (Login MAC + Device Key)'
             )}
           </div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-[#0F172A] tracking-tight font-['Outfit']">
+          <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight font-['Outfit']">
             {t(lang, 'MAC Activation & Reseller Panel', 'Activation MAC & Panel Revendeur')}
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
+          <p className="text-sm sm:text-base text-[#94A3B8] max-w-2xl leading-relaxed">
             {t(
               lang,
               'Choose your 1-Year or Lifetime license and contact Support via WhatsApp to activate your device, or log in to your Reseller portal with your MAC Address and Device Key.',
@@ -476,14 +476,14 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
         </div>
 
         {/* Functional Segmented Control */}
-        <div className="inline-flex items-center p-1.5 bg-[#F8FAFC] border border-slate-200 rounded-xl shrink-0 shadow-xs w-full sm:w-auto">
+        <div className="inline-flex items-center p-1.5 diamond-glass rounded-xl shrink-0 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setViewMode('activate')}
-            className={`flex-1 sm:flex-initial px-4 py-2.5 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+            className={`flex-1 sm:flex-initial px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
               viewMode === 'activate'
-                ? 'bg-[#2563EB] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[#0F172A]'
+                ? 'bg-[#00E5FF] text-[#070B14] diamond-neon-glow'
+                : 'text-[#94A3B8] hover:text-white'
             }`}
           >
             {t(lang, 'Activate Client MAC', 'Activer ma MAC Client')}
@@ -491,10 +491,10 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
           <button
             type="button"
             onClick={() => setViewMode('reseller')}
-            className={`flex-1 sm:flex-initial px-4 py-2.5 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+            className={`flex-1 sm:flex-initial px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
               viewMode === 'reseller'
-                ? 'bg-[#2563EB] text-white shadow-xs'
-                : 'text-slate-600 hover:text-[#0F172A]'
+                ? 'bg-[#00E5FF] text-[#070B14] diamond-neon-glow'
+                : 'text-[#94A3B8] hover:text-white'
             }`}
           >
             {t(lang, 'Reseller Login (MAC + Key)', 'Login Revendeur (MAC + Key)')}
@@ -506,8 +506,8 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
         <div
           className={`rounded-xl px-5 py-4 text-sm font-medium border flex items-center gap-2.5 ${
             statusMessage.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-              : 'bg-red-50 border-red-300 text-red-900'
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+              : 'bg-pink-500/15 border-pink-500/40 text-pink-200'
           }`}
         >
           <Check className="w-4 h-4 shrink-0" />
@@ -527,30 +527,30 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                 onClick={() => setSelectedPlan('active_yearly')}
                 className={`text-left rounded-2xl p-6 sm:p-7 border-2 transition-all space-y-4 cursor-pointer card-interactive ${
                   selectedPlan === 'active_yearly'
-                    ? 'bg-blue-50/50 border-[#2563EB]'
-                    : 'bg-white border-slate-200 hover:border-slate-300'
+                    ? 'diamond-glass border-[#00E5FF] diamond-neon-glow'
+                    : 'diamond-glass border-[#1E293B] hover:border-[#00E5FF]/50'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#2563EB]">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
                     {t(lang, 'Standard 1-Year License', 'Licence Standard 1 An')}
                   </span>
-                  <Zap className="w-5 h-5 text-[#2563EB]" />
+                  <Zap className="w-5 h-5 text-[#00E5FF]" />
                 </div>
                 <div>
                   <div className="flex items-baseline gap-2.5">
-                    <span className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+                    <span className="text-3xl font-extrabold text-white font-mono tabular-nums">
                       {portalSettings.priceYearlyMad}
                     </span>
-                    <span className="text-sm font-mono font-bold text-[#2563EB] tabular-nums">
+                    <span className="text-sm font-mono font-bold text-[#00E5FF] tabular-nums">
                       ({portalSettings.priceYearlyEur})
                     </span>
                   </div>
-                  <div className="text-xs font-medium text-slate-500 mt-1">
+                  <div className="text-xs font-medium text-[#94A3B8] mt-1">
                     {t(lang, 'Valid for 365 days', 'Validité 365 jours')}
                   </div>
                 </div>
-                <ul className="space-y-2 text-sm text-slate-700 pt-3 border-t border-slate-200">
+                <ul className="space-y-2 text-sm text-slate-200 pt-3 border-t border-[#1E293B]">
                   <li>
                     ·{' '}
                     {t(
@@ -583,30 +583,30 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                 onClick={() => setSelectedPlan('active_lifetime')}
                 className={`text-left rounded-2xl p-6 sm:p-7 border-2 transition-all space-y-4 cursor-pointer card-interactive ${
                   selectedPlan === 'active_lifetime'
-                    ? 'bg-amber-50/50 border-amber-500'
-                    : 'bg-white border-slate-200 hover:border-slate-300'
+                    ? 'diamond-glass border-[#EC4899] shadow-[0_0_18px_rgba(236,72,153,0.35)]'
+                    : 'diamond-glass border-[#1E293B] hover:border-[#A855F7]/60'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-700">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#EC4899]">
                     {t(lang, 'Lifetime License', 'Licence À vie (Lifetime)')}
                   </span>
-                  <Crown className="w-5 h-5 text-amber-600" />
+                  <Crown className="w-5 h-5 text-[#EC4899]" />
                 </div>
                 <div>
                   <div className="flex items-baseline gap-2.5">
-                    <span className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+                    <span className="text-3xl font-extrabold text-white font-mono tabular-nums">
                       {portalSettings.priceLifetimeMad}
                     </span>
-                    <span className="text-sm font-mono font-bold text-amber-700 tabular-nums">
+                    <span className="text-sm font-mono font-bold text-[#A855F7] tabular-nums">
                       ({portalSettings.priceLifetimeEur})
                     </span>
                   </div>
-                  <div className="text-xs font-medium text-slate-500 mt-1">
+                  <div className="text-xs font-medium text-[#94A3B8] mt-1">
                     {t(lang, 'One-time payment · Permanent access', 'Paiement unique · Accès permanent')}
                   </div>
                 </div>
-                <ul className="space-y-2 text-sm text-slate-700 pt-3 border-t border-slate-200">
+                <ul className="space-y-2 text-sm text-slate-200 pt-3 border-t border-[#1E293B]">
                   <li>
                     ·{' '}
                     {t(
@@ -637,20 +637,20 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
           </div>
 
           {/* Right Panel: Contact Support via WhatsApp to Activate */}
-          <div className="lg:col-span-5 rounded-2xl bg-white border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
+          <div className="lg:col-span-5 rounded-2xl diamond-glass p-6 sm:p-7 space-y-5">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider text-[#16A34A]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider text-emerald-400">
                 <MessageCircle className="w-4 h-4" />
                 {t(lang, 'Official Activation Support', 'Support d’Activation Officiel')}
               </div>
-              <h2 className="text-xl font-extrabold text-[#0F172A] font-['Outfit']">
+              <h2 className="text-xl font-extrabold text-white font-['Outfit']">
                 {t(
                   lang,
                   'Contact Support via WhatsApp to Activate Your Device',
                   'Contacter le support par WhatsApp pour activer votre appareil'
                 )}
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-[#94A3B8] leading-relaxed">
                 {t(
                   lang,
                   'Enter your MAC Address and 6-digit Device Key displayed on your TV screen, then click below to contact our support team on WhatsApp for instant activation.',
@@ -661,7 +661,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="text-sm font-bold text-[#0F172A]">
+                <label className="text-sm font-bold text-white">
                   {t(lang, 'Your Device MAC Address (optional)', 'Votre Adresse MAC (optionnelle)')}
                 </label>
                 <input
@@ -670,12 +670,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   onChange={(e) => setTargetMac(formatMacInput(e.target.value))}
                   placeholder="00:1A:79:XX:XX:XX"
                   maxLength={17}
-                  className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#16A34A] focus:bg-white focus:outline-none text-[#0F172A] font-mono font-bold tabular-nums"
+                  className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-white placeholder:text-slate-500 font-mono font-bold tabular-nums"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-sm font-bold text-[#0F172A]">
+                <label className="text-sm font-bold text-white">
                   {t(lang, 'Device Key (6 digits, optional)', 'Device Key (6 chiffres, optionnelle)')}
                 </label>
                 <input
@@ -685,16 +685,16 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   placeholder="123456"
                   value={targetKey}
                   onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                  className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#16A34A] focus:bg-white focus:outline-none text-base font-mono font-bold tracking-widest text-[#0F172A] tabular-nums"
+                  className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base font-mono font-bold tracking-widest text-white placeholder:text-slate-500 tabular-nums"
                 />
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-4 flex items-center justify-between text-sm">
-              <span className="font-semibold text-slate-600">
+            <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 flex items-center justify-between text-sm">
+              <span className="font-semibold text-[#94A3B8]">
                 {t(lang, 'Selected formula:', 'Formule sélectionnée :')}
               </span>
-              <span className="font-extrabold text-[#0F172A] font-mono">
+              <span className="font-extrabold text-[#00E5FF] font-mono">
                 {selectedPlanLabel}
               </span>
             </div>
@@ -703,7 +703,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               href={whatsappActivationUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-4 px-5 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm sm:text-base font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-2.5 shadow-xs"
+              className="w-full py-4 px-5 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm sm:text-base font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-2.5"
             >
               <MessageCircle className="w-5 h-5" />
               <span>
@@ -716,12 +716,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               <ExternalLink className="w-4 h-4 opacity-85" />
             </a>
 
-            <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+            <div className="pt-2 border-t border-[#1E293B] flex items-center justify-between text-xs text-[#94A3B8]">
               <span>WhatsApp : {portalSettings.supportWhatsapp}</span>
               <button
                 type="button"
                 onClick={() => onNavigate('contact')}
-                className="font-bold text-[#2563EB] hover:underline cursor-pointer"
+                className="font-bold text-[#00E5FF] hover:underline cursor-pointer"
               >
                 {t(lang, 'More contact options', 'Autres options de contact')}
               </button>
@@ -734,9 +734,9 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
         /* Shows ONLY the clean MAC Address + Device Key login interface.    */
         /* ================================================================= */
         <div className="max-w-xl mx-auto">
-          <div className="rounded-2xl bg-white border-2 border-blue-200 shadow-sm p-6 sm:p-8 space-y-6 glow-card">
+          <div className="rounded-2xl diamond-glass border-2 border-[#00E5FF]/40 p-6 sm:p-8 space-y-6 glow-card">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+              <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
                 <KeyRound className="w-4 h-4" />
                 {t(
                   lang,
@@ -744,14 +744,14 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   'Authentification Revendeur (MAC + Device Key)'
                 )}
               </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] font-['Outfit']">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white font-['Outfit']">
                 {t(
                   lang,
                   'Reseller Login (MAC Address + Device Key)',
                   'Connexion Revendeur (Adresse MAC + Device Key)'
                 )}
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-[#94A3B8] leading-relaxed">
                 {t(
                   lang,
                   'Log in with your reseller MAC Address and 6-digit Device Key to view your reseller information, your credit balance, and the clients you have already activated.',
@@ -762,7 +762,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <form onSubmit={handleResellerMacLogin} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-sm font-bold text-[#0F172A]">
+                <label className="block text-sm font-bold text-white">
                   {t(lang, 'Reseller MAC Address', 'Adresse MAC Revendeur')}
                 </label>
                 <input
@@ -772,12 +772,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   value={resellerLoginMac}
                   onChange={(e) => setResellerLoginMac(formatMacInput(e.target.value))}
                   placeholder="00:1A:79:XX:XX:XX"
-                  className="w-full px-4 py-3.5 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-base font-mono font-bold text-[#0F172A] tabular-nums"
+                  className="w-full px-4 py-3.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base font-mono font-bold text-white placeholder:text-slate-500 tabular-nums"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-sm font-bold text-[#0F172A]">
+                <label className="block text-sm font-bold text-white">
                   {t(lang, 'Reseller Device Key (6 digits)', 'Device Key Revendeur (6 chiffres)')}
                 </label>
                 <input
@@ -790,14 +790,14 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     setResellerLoginKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
                   }
                   placeholder="123456"
-                  className="w-full px-4 py-3.5 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-base font-mono font-bold tracking-widest text-[#0F172A] tabular-nums"
+                  className="w-full px-4 py-3.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base font-mono font-bold tracking-widest text-white placeholder:text-slate-500 tabular-nums"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={terminalLoading}
-                className="w-full py-3.5 px-5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm sm:text-base font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                className="w-full py-3.5 px-5 diamond-gradient-cta disabled:opacity-50 text-white text-sm sm:text-base font-bold rounded-xl transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
                 {terminalLoading
@@ -813,17 +813,17 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
         /* ================================================================= */
         <div className="space-y-8">
           {/* Connected Reseller Header & Credit Transfer Box */}
-          <div className="rounded-2xl bg-white border-2 border-blue-200 shadow-sm p-5 sm:p-8 space-y-6 glow-card">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+          <div className="rounded-2xl diamond-glass border-2 border-[#00E5FF]/35 p-5 sm:p-8 space-y-6 glow-card">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#1E293B] pb-5">
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
                   <KeyRound className="w-4 h-4" />
                   {t(lang, 'Connected Reseller Account', 'Compte Revendeur Connecté')}
                 </div>
-                <h2 className="text-lg sm:text-2xl font-extrabold text-[#0F172A] font-['Outfit']">
+                <h2 className="text-lg sm:text-2xl font-extrabold text-white font-['Outfit']">
                   {activeTerminal.displayName}
                 </h2>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-[#94A3B8]">
                   {t(
                     lang,
                     'Showing only your reseller account information and the client MAC addresses you have activated.',
@@ -833,18 +833,18 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               </div>
 
               <div className="flex flex-wrap items-center gap-3 shrink-0">
-                <div className="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-right">
-                  <div className="text-xs font-semibold text-slate-600">
+                <div className="px-4 py-2.5 rounded-xl bg-[#00E5FF]/10 border border-[#00E5FF]/40 text-right">
+                  <div className="text-xs font-semibold text-[#94A3B8]">
                     {t(lang, 'Your Credit Balance', 'Votre Solde de Crédits')}
                   </div>
-                  <div className="text-xl font-extrabold font-mono text-[#2563EB] tabular-nums">
+                  <div className="text-xl font-extrabold font-mono text-[#00E5FF] tabular-nums">
                     {activeTerminal.credits} {t(lang, 'credits', 'crédits')}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleResellerMacLogout}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-white text-sm font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   {t(lang, 'Logout', 'Déconnexion')}
@@ -854,32 +854,32 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Connected Reseller Identity Card */}
-              <div className="lg:col-span-4 rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <div className="lg:col-span-4 rounded-xl bg-[#070B14] border border-[#1E293B] p-5 space-y-3">
+                <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#94A3B8]">
                   {t(lang, 'Your Reseller Information', 'Vos Informations Revendeur')}
                 </div>
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600">{t(lang, 'Store:', 'Boutique :')}</span>
-                    <span className="font-bold text-[#0F172A]">{activeTerminal.displayName}</span>
+                    <span className="text-[#94A3B8]">{t(lang, 'Store:', 'Boutique :')}</span>
+                    <span className="font-bold text-white">{activeTerminal.displayName}</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600">{t(lang, 'MAC Address:', 'Adresse MAC :')}</span>
-                    <span className="font-mono font-bold text-[#0F172A] tabular-nums">
+                    <span className="text-[#94A3B8]">{t(lang, 'MAC Address:', 'Adresse MAC :')}</span>
+                    <span className="font-mono font-bold text-white tabular-nums">
                       {activeTerminal.macAddress}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600">Device Key :</span>
-                    <span className="font-mono font-bold text-[#2563EB] tabular-nums">
+                    <span className="text-[#94A3B8]">Device Key :</span>
+                    <span className="font-mono font-bold text-[#00E5FF] tabular-nums">
                       {activeTerminal.deviceKey}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-                    <span className="text-slate-600">{t(lang, 'Status:', 'Statut :')}</span>
+                  <div className="flex items-center justify-between pt-2 border-t border-[#1E293B]">
+                    <span className="text-[#94A3B8]">{t(lang, 'Status:', 'Statut :')}</span>
                     <span
                       className={`font-bold ${
-                        activeTerminal.isBlocked ? 'text-red-600' : 'text-emerald-600'
+                        activeTerminal.isBlocked ? 'text-[#EC4899]' : 'text-emerald-400'
                       }`}
                     >
                       {activeTerminal.isBlocked
@@ -893,12 +893,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               {/* Reseller Credit Selling / Transfer Box */}
               <form
                 onSubmit={handleSellCreditsToReseller}
-                className="lg:col-span-8 rounded-xl bg-[#F8FAFC] border border-slate-200 p-5 space-y-4"
+                className="lg:col-span-8 rounded-xl bg-[#070B14] border border-[#1E293B] p-5 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <ArrowRightLeft className="w-4 h-4 text-[#2563EB]" />
-                    <h3 className="text-base font-extrabold text-[#0F172A] font-['Outfit']">
+                    <ArrowRightLeft className="w-4 h-4 text-[#00E5FF]" />
+                    <h3 className="text-base font-extrabold text-white font-['Outfit']">
                       {t(
                         lang,
                         'Sell / Transfer Credits to a Sub-Reseller (by MAC + Device Key)',
@@ -906,7 +906,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                       )}
                     </h3>
                   </div>
-                  <span className="text-xs font-semibold text-slate-500">
+                  <span className="text-xs font-semibold text-[#94A3B8]">
                     {t(
                       lang,
                       `Deducted immediately from your ${activeTerminal.credits} credits`,
@@ -917,7 +917,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                   <div className="sm:col-span-4 space-y-1">
-                    <label className="text-xs font-bold text-slate-700">
+                    <label className="text-xs font-bold text-[#94A3B8]">
                       {t(lang, 'Recipient Reseller MAC', 'MAC du Revendeur Bénéficiaire')}
                     </label>
                     <input
@@ -927,12 +927,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                       value={recipientMac}
                       onChange={(e) => setRecipientMac(formatMacInput(e.target.value))}
                       placeholder="00:1A:79:XX:XX:XX"
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500 tabular-nums"
                     />
                   </div>
 
                   <div className="sm:col-span-3 space-y-1">
-                    <label className="text-xs font-bold text-slate-700">
+                    <label className="text-xs font-bold text-[#94A3B8]">
                       {t(lang, 'Device Key (6 digits)', 'Device Key (6 chiffres)')}
                     </label>
                     <input
@@ -945,12 +945,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                         setRecipientKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
                       }
                       placeholder="123456"
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500 tabular-nums"
                     />
                   </div>
 
                   <div className="sm:col-span-2 space-y-1">
-                    <label className="text-xs font-bold text-slate-700">
+                    <label className="text-xs font-bold text-[#94A3B8]">
                       {t(lang, 'Credits', 'Crédits')}
                     </label>
                     <input
@@ -960,7 +960,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                       required
                       value={creditsToSell}
                       onChange={(e) => setCreditsToSell(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#2563EB] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white tabular-nums"
                     />
                   </div>
 
@@ -968,7 +968,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     <button
                       type="submit"
                       disabled={sellingCredits || activeTerminal.isBlocked || activeTerminal.credits < 1}
-                      className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-2.5 px-4 diamond-gradient-cta disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />
                       {sellingCredits
@@ -989,7 +989,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                       'Recipient store name (optional)',
                       'Nom de la boutique bénéficiaire (optionnel)'
                     )}
-                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-200 focus:border-[#2563EB] focus:outline-none text-xs text-[#0F172A]"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-xs text-white placeholder:text-slate-500"
                   />
                   <input
                     type="text"
@@ -1001,7 +1001,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                       'Sale note (e.g. 10-credit pack paid cash)',
                       'Note de vente (ex: Pack 10 crédits payé Cash)'
                     )}
-                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-200 focus:border-[#2563EB] focus:outline-none text-xs text-[#0F172A]"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-xs text-white placeholder:text-slate-500"
                   />
                 </div>
               </form>
@@ -1012,19 +1012,19 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
           {isBlocked && (
             <div
               role="alert"
-              className="rounded-2xl bg-red-50 border-2 border-red-300 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
+              className="rounded-2xl bg-pink-500/15 border-2 border-pink-500/45 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
             >
               <div className="flex items-start gap-3.5">
-                <Ban className="w-6 h-6 text-red-600 shrink-0 mt-0.5" />
+                <Ban className="w-6 h-6 text-[#EC4899] shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <h2 className="text-base font-extrabold text-red-900">
+                  <h2 className="text-base font-extrabold text-white">
                     {t(
                       lang,
                       'Reseller account temporarily blocked',
                       'Compte revendeur temporairement bloqué'
                     )}
                   </h2>
-                  <p className="text-sm text-red-800 leading-relaxed max-w-2xl">
+                  <p className="text-sm text-pink-200 leading-relaxed max-w-2xl">
                     {t(
                       lang,
                       'New MAC activations and credit sales are suspended for this account.',
@@ -1037,7 +1037,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               <button
                 type="button"
                 onClick={() => onNavigate('contact')}
-                className="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t(lang, 'Contact Administrator', 'Contacter l’Administrateur')}
               </button>
@@ -1046,19 +1046,19 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
           {/* Reseller KPI Strip (Only this reseller's metrics) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+            <div className="rounded-2xl diamond-glass p-6 space-y-2 card-interactive">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                 <span>{t(lang, 'Credit Balance', 'Solde de crédits')}</span>
-                <Coins className="w-4 h-4 text-[#2563EB]" />
+                <Coins className="w-4 h-4 text-[#00E5FF]" />
               </div>
               <div className="flex items-end justify-between gap-2">
-                <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+                <div className="text-3xl font-extrabold text-white font-mono tabular-nums">
                   {activeTerminal.credits}
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate('contact')}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] hover:text-blue-800 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#00E5FF] hover:text-white cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   {t(lang, 'Buy credits', 'Acheter crédits')}
@@ -1066,48 +1066,48 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+            <div className="rounded-2xl diamond-glass p-6 space-y-2 card-interactive">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                 <span>{t(lang, 'Clients Activated by You', 'Clients activés par vous')}</span>
-                <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
+                <ShieldCheck className="w-4 h-4 text-[#00E5FF]" />
               </div>
-              <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+              <div className="text-3xl font-extrabold text-white font-mono tabular-nums">
                 {visibleDevices.length}
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+            <div className="rounded-2xl diamond-glass p-6 space-y-2 card-interactive">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                 <span>{t(lang, 'Active Client Licenses', 'Licences clients actives')}</span>
-                <Crown className="w-4 h-4 text-emerald-600" />
+                <Crown className="w-4 h-4 text-emerald-400" />
               </div>
-              <div className="text-3xl font-extrabold text-emerald-600 font-mono tabular-nums">
+              <div className="text-3xl font-extrabold text-emerald-400 font-mono tabular-nums">
                 {activeCount}
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-6 space-y-2 card-interactive">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+            <div className="rounded-2xl diamond-glass p-6 space-y-2 card-interactive">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                 <span>{t(lang, 'Your Total Activations', 'Vos activations totales')}</span>
-                <History className="w-4 h-4 text-[#2563EB]" />
+                <History className="w-4 h-4 text-[#A855F7]" />
               </div>
-              <div className="text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+              <div className="text-3xl font-extrabold text-white font-mono tabular-nums">
                 {visibleActivations.length}
               </div>
             </div>
           </div>
 
           {/* 1-Click Quick Activation Console for Logged-in Reseller */}
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 sm:p-7 space-y-5">
+          <div className="rounded-2xl diamond-glass p-5 sm:p-7 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h2 className="text-xl font-extrabold text-[#0F172A] font-['Outfit']">
+              <h2 className="text-xl font-extrabold text-white font-['Outfit']">
                 {t(
                   lang,
                   'Activate a Client MAC Address',
                   'Activer une Adresse MAC Client'
                 )}
               </h2>
-              <span className="text-xs font-bold text-slate-500">
+              <span className="text-xs font-mono font-bold text-[#00E5FF]">
                 {t(
                   lang,
                   `1 Year = 1 credit (${portalSettings.priceYearlyMad}) · Lifetime = 2 credits (${portalSettings.priceLifetimeMad})`,
@@ -1118,7 +1118,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div className="md:col-span-3 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-bold text-[#94A3B8]">
                   {t(lang, 'Client MAC Address', 'Adresse MAC Client')}
                 </label>
                 <input
@@ -1127,12 +1127,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   onChange={(e) => setTargetMac(formatMacInput(e.target.value))}
                   placeholder="00:1A:79:XX:XX:XX"
                   maxLength={17}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500 tabular-nums"
                 />
               </div>
 
               <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-bold text-[#94A3B8]">
                   {t(lang, 'Device Key (6 digits)', 'Device Key (6 chiffres)')}
                 </label>
                 <input
@@ -1142,12 +1142,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   value={targetKey}
                   onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                   placeholder={matchedDevice?.deviceKey || '123456'}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500 tabular-nums"
                 />
               </div>
 
               <div className="md:col-span-3 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-bold text-[#94A3B8]">
                   {t(lang, 'Client Note (optional)', 'Note client (optionnelle)')}
                 </label>
                 <input
@@ -1156,7 +1156,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder={t(lang, 'Ex: Client Salon TV', 'Ex: Client Salon TV')}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-sm text-[#0F172A]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm text-white placeholder:text-slate-500"
                 />
               </div>
 
@@ -1165,7 +1165,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   type="button"
                   disabled={busy || isBlocked}
                   onClick={() => handleActivateSubmit(targetMac, 'active_yearly', note)}
-                  className="flex-1 py-2.5 px-3 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="flex-1 py-2.5 px-3 bg-[#00E5FF] hover:bg-[#38EDFF] disabled:opacity-50 text-[#070B14] text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer diamond-neon-glow"
                 >
                   {t(lang, 'Activate 1 Year (1 cr.)', 'Activer 1 An (1 cr.)')}
                 </button>
@@ -1173,7 +1173,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   type="button"
                   disabled={busy || isBlocked}
                   onClick={() => handleActivateSubmit(targetMac, 'active_lifetime', note)}
-                  className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="flex-1 py-2.5 px-3 diamond-gradient-cta disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer"
                 >
                   {t(lang, 'Lifetime (2 cr.)', 'À vie (2 cr.)')}
                 </button>
@@ -1182,10 +1182,10 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
           </div>
 
           {/* Clients Activated by This Reseller */}
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-            <div className="p-5 sm:p-6 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="rounded-2xl diamond-glass overflow-hidden">
+            <div className="p-5 sm:p-6 border-b border-[#1E293B] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
+                <h2 className="text-lg font-extrabold text-white font-['Outfit']">
                   {t(
                     lang,
                     'Your Activated Clients',
@@ -1193,7 +1193,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                   )}{' '}
                   ({filteredDevices.length})
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-[#94A3B8] mt-0.5">
                   {t(
                     lang,
                     'Showing only the client MAC addresses that you have activated from your reseller account.',
@@ -1203,16 +1203,16 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <div className="relative w-full sm:w-56">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t(lang, 'Search MAC, key...', 'Rechercher MAC, clé...')}
-                    className="w-full pl-9 pr-3.5 py-2 rounded-lg bg-[#F8FAFC] border border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none text-xs text-[#0F172A]"
+                    className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-xs text-white placeholder:text-slate-500"
                   />
                 </div>
-                <div className="inline-flex flex-wrap items-center p-1 bg-[#F8FAFC] border border-slate-200 rounded-lg">
+                <div className="inline-flex flex-wrap items-center p-1 bg-[#070B14] border border-[#1E293B] rounded-xl">
                   {(
                     [
                       ['all', t(lang, 'All', 'Tous')],
@@ -1224,10 +1224,10 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                       key={val}
                       type="button"
                       onClick={() => setLicenseFilter(val)}
-                      className={`px-2.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                         licenseFilter === val
-                          ? 'bg-[#2563EB] text-white'
-                          : 'text-slate-600 hover:text-[#0F172A]'
+                          ? 'bg-[#00E5FF] text-[#070B14]'
+                          : 'text-[#94A3B8] hover:text-white'
                       }`}
                     >
                       {label}
@@ -1240,7 +1240,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-bold text-slate-600">
+                  <tr className="border-b border-[#1E293B] bg-[#070B14]/60 text-xs font-bold text-[#94A3B8]">
                     <th className="py-3.5 px-6">{t(lang, 'MAC Address', 'Adresse MAC')}</th>
                     <th className="py-3.5 px-4">Device Key</th>
                     <th className="py-3.5 px-4">{t(lang, 'Platform', 'Plateforme')}</th>
@@ -1251,12 +1251,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-sm">
+                <tbody className="divide-y divide-[#1E293B] text-sm">
                   {filteredDevices.length === 0 ? (
                     <tr>
                       <td
                         colSpan={6}
-                        className="py-8 px-6 text-center text-sm text-slate-500"
+                        className="py-8 px-6 text-center text-sm text-[#94A3B8]"
                       >
                         {t(
                           lang,
@@ -1267,22 +1267,22 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     </tr>
                   ) : (
                     filteredDevices.map((dev) => (
-                      <tr key={dev.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-3.5 px-6 font-mono text-[#0F172A] font-bold tabular-nums">
+                      <tr key={dev.id} className="hover:bg-[#162036]/60 transition-colors">
+                        <td className="py-3.5 px-6 font-mono text-white font-bold tabular-nums">
                           {dev.macAddress}
                         </td>
-                        <td className="py-3.5 px-4 font-mono font-semibold text-slate-700 tabular-nums">
+                        <td className="py-3.5 px-4 font-mono font-semibold text-[#00E5FF] tabular-nums">
                           {dev.deviceKey}
                         </td>
-                        <td className="py-3.5 px-4 text-xs font-medium text-slate-600">
+                        <td className="py-3.5 px-4 text-xs font-medium text-[#94A3B8]">
                           {getPlatformLabel(dev.platform)}
                         </td>
                         <td className="py-3.5 px-4 text-xs font-bold">
-                          <span className="text-emerald-700">
+                          <span className="text-emerald-400">
                             {getLicenseLabel(dev.licenseType)}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-xs font-mono text-slate-600 tabular-nums">
+                        <td className="py-3.5 px-4 text-xs font-mono text-[#94A3B8] tabular-nums">
                           {dev.expiresAt === 'LIFETIME'
                             ? t(lang, 'Unlimited', 'Illimitée')
                             : new Date(dev.expiresAt).toLocaleDateString(
@@ -1296,13 +1296,13 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                               onClick={() =>
                                 void onOpenDevicePlaylists(dev.macAddress, dev.deviceKey)
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-200 text-[#0F172A] text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-white text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                             >
-                              <ListVideo className="w-3.5 h-3.5 text-[#2563EB]" />
+                              <ListVideo className="w-3.5 h-3.5 text-[#00E5FF]" />
                               Playlists
                             </button>
                             {dev.licenseType === 'active_lifetime' ? (
-                              <span className="text-xs font-bold text-emerald-700 px-1.5">
+                              <span className="text-xs font-bold text-emerald-400 px-1.5">
                                 {t(lang, 'Lifetime', 'À vie')}
                               </span>
                             ) : (
@@ -1318,7 +1318,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                                       dev.deviceKey
                                     )
                                   }
-                                  className="px-2.5 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-white text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                                  className="px-2.5 py-1.5 bg-[#00E5FF] hover:bg-[#38EDFF] disabled:opacity-40 text-[#070B14] text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                                 >
                                   {t(lang, '+1 Year', '+1 An')}
                                 </button>
@@ -1333,7 +1333,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                                       dev.deviceKey
                                     )
                                   }
-                                  className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-slate-950 text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                                  className="px-2.5 py-1.5 diamond-gradient-cta disabled:opacity-40 text-white text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer"
                                 >
                                   {t(lang, 'Lifetime', 'À vie')}
                                 </button>
@@ -1344,7 +1344,7 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                               disabled={busy}
                               onClick={() => void handleDeleteRowDevice(dev)}
                               title={t(lang, 'Delete device', 'Supprimer cet appareil')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/40 text-pink-200 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>{t(lang, 'Delete', 'Supprimer')}</span>
@@ -1360,16 +1360,16 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
           </div>
 
           {/* Activation History Table (Only this reseller's activations) */}
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-            <div className="p-6 border-b border-slate-200">
-              <h2 className="text-lg font-extrabold text-[#0F172A] font-['Outfit']">
+          <div className="rounded-2xl diamond-glass overflow-hidden">
+            <div className="p-6 border-b border-[#1E293B]">
+              <h2 className="text-lg font-extrabold text-white font-['Outfit']">
                 {t(lang, 'Your Activation History', 'Votre Historique d’Activations')}
               </h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-bold text-slate-600">
+                  <tr className="border-b border-[#1E293B] bg-[#070B14]/60 text-xs font-bold text-[#94A3B8]">
                     <th className="py-3 px-6">Date</th>
                     <th className="py-3 px-4">{t(lang, 'MAC Address', 'Adresse MAC')}</th>
                     <th className="py-3 px-4">{t(lang, 'Plan', 'Formule')}</th>
@@ -1377,10 +1377,10 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     <th className="py-3 px-4">Note</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-xs">
+                <tbody className="divide-y divide-[#1E293B] text-xs">
                   {visibleActivations.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 px-6 text-center text-slate-500">
+                      <td colSpan={5} className="py-8 px-6 text-center text-[#94A3B8]">
                         {t(
                           lang,
                           'No activations recorded for your reseller account yet.',
@@ -1390,24 +1390,24 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     </tr>
                   ) : (
                     visibleActivations.map((act) => (
-                      <tr key={act.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-6 font-mono text-slate-600 tabular-nums">
+                      <tr key={act.id} className="hover:bg-[#162036]/60">
+                        <td className="py-3 px-6 font-mono text-[#94A3B8] tabular-nums">
                           {new Date(act.createdAt).toLocaleString(
                             lang === 'en' ? 'en-US' : 'fr-FR'
                           )}
                         </td>
-                        <td className="py-3 px-4 font-mono text-[#0F172A] font-bold tabular-nums">
+                        <td className="py-3 px-4 font-mono text-white font-bold tabular-nums">
                           {act.macAddress}
                         </td>
-                        <td className="py-3 px-4 text-emerald-700 font-bold">
+                        <td className="py-3 px-4 text-emerald-400 font-bold">
                           {act.plan === 'active_lifetime'
                             ? t(lang, 'Lifetime', 'À vie (Lifetime)')
                             : t(lang, '1 Year', '1 An')}
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums">
-                          <span className="text-[#0F172A] font-bold">-{act.creditsUsed} cr.</span>
+                          <span className="text-[#00E5FF] font-bold">-{act.creditsUsed} cr.</span>
                         </td>
-                        <td className="py-3 px-4 text-slate-700">{act.note || '—'}</td>
+                        <td className="py-3 px-4 text-slate-300">{act.note || '—'}</td>
                       </tr>
                     ))
                   )}

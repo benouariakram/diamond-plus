@@ -769,11 +769,11 @@ function DiamondPlusWorkspace() {
   ];
 
   return (
-    <div className="min-h-screen bg-white text-[#0F172A] flex flex-col overflow-x-hidden">
+    <div className="min-h-screen bg-[#070B14] text-white flex flex-col overflow-x-hidden">
       {/* =================================================================== */}
       {/* TOP BAR CONTRACT (3 zones + Distinct Route Links + EN/FR Switcher)  */}
       {/* =================================================================== */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
+      <header className="sticky top-0 z-40 bg-[#0F172A]/80 backdrop-blur-xl border-b border-[#1E293B]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-18 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <a
@@ -782,17 +782,18 @@ function DiamondPlusWorkspace() {
               e.preventDefault();
               handleNavigate('landing');
             }}
-            className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-display font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-display font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 shadow-xs ring-1 ring-slate-200 bg-[#0A0F1D]">
+            <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
               <img
                 src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
-                alt="Diamond+"
-                className="w-full h-full object-cover scale-[1.18]"
+                alt="DIAMONDPlus"
+                className="w-full h-full object-cover scale-[1.16]"
               />
             </span>
-            <span>
-              Diamond<span className="text-[#D97706]">+</span>
+            <span className="tracking-tight">
+              <span className="text-white font-extrabold">DIAMOND</span>
+              <span className="text-[#00E5FF] font-extrabold">Plus</span>
             </span>
           </a>
 
@@ -813,8 +814,8 @@ function DiamondPlusWorkspace() {
                   }}
                   className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'text-[#1D4ED8] border-[#1D4ED8]'
-                      : 'text-slate-600 border-transparent hover:text-[#0F172A]'
+                      ? 'text-[#00E5FF] border-[#00E5FF]'
+                      : 'text-[#94A3B8] border-transparent hover:text-white'
                   }`}
                 >
                   {item.label}
@@ -828,16 +829,16 @@ function DiamondPlusWorkspace() {
             <div
               role="group"
               aria-label={t(lang, 'Language selector', 'Sélecteur de langue')}
-              className="inline-flex items-center p-1 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs font-bold"
+              className="inline-flex items-center p-1 bg-[#070B14] border border-[#1E293B] rounded-xl text-xs font-bold"
             >
-              <Globe className="w-3.5 h-3.5 text-slate-500 ml-1.5 mr-1" />
+              <Globe className="w-3.5 h-3.5 text-[#00E5FF] ml-1.5 mr-1" />
               <button
                 type="button"
                 onClick={() => handleSelectLanguage('en')}
-                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
                   lang === 'en'
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'text-slate-600 hover:text-[#0F172A]'
+                    ? 'bg-[#00E5FF] text-[#070B14] diamond-neon-glow'
+                    : 'text-[#94A3B8] hover:text-white'
                 }`}
               >
                 EN
@@ -845,10 +846,10 @@ function DiamondPlusWorkspace() {
               <button
                 type="button"
                 onClick={() => handleSelectLanguage('fr')}
-                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
                   lang === 'fr'
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'text-slate-600 hover:text-[#0F172A]'
+                    ? 'bg-[#00E5FF] text-[#070B14] diamond-neon-glow'
+                    : 'text-[#94A3B8] hover:text-white'
                 }`}
               >
                 FR
@@ -859,7 +860,7 @@ function DiamondPlusWorkspace() {
               <button
                 type="button"
                 onClick={() => void signOutUser()}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-sm font-bold text-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t(lang, 'Sign Out', 'Déconnexion')}
               </button>
@@ -870,7 +871,7 @@ function DiamondPlusWorkspace() {
                   e.preventDefault();
                   handleNavigate('portal');
                 }}
-                className="px-5 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-5 py-2.5 diamond-gradient-cta text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t(lang, 'Manage Playlist', 'Gérer ma Playlist')}
               </a>
@@ -879,12 +880,12 @@ function DiamondPlusWorkspace() {
 
           {/* Mobile Controls: Language Toggle + Menu Trigger */}
           <div className="flex md:hidden items-center gap-2">
-            <div className="inline-flex items-center p-0.5 bg-[#F8FAFC] border border-slate-200 rounded-lg text-xs font-bold">
+            <div className="inline-flex items-center p-0.5 bg-[#070B14] border border-[#1E293B] rounded-lg text-xs font-bold">
               <button
                 type="button"
                 onClick={() => handleSelectLanguage('en')}
                 className={`px-2 py-1 rounded-md cursor-pointer ${
-                  lang === 'en' ? 'bg-[#1D4ED8] text-white' : 'text-slate-600'
+                  lang === 'en' ? 'bg-[#00E5FF] text-[#070B14]' : 'text-[#94A3B8]'
                 }`}
               >
                 EN
@@ -893,7 +894,7 @@ function DiamondPlusWorkspace() {
                 type="button"
                 onClick={() => handleSelectLanguage('fr')}
                 className={`px-2 py-1 rounded-md cursor-pointer ${
-                  lang === 'fr' ? 'bg-[#1D4ED8] text-white' : 'text-slate-600'
+                  lang === 'fr' ? 'bg-[#00E5FF] text-[#070B14]' : 'text-[#94A3B8]'
                 }`}
               >
                 FR
@@ -903,7 +904,7 @@ function DiamondPlusWorkspace() {
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Menu"
-              className="p-2 text-slate-700 hover:text-[#0F172A] cursor-pointer"
+              className="p-2 text-[#94A3B8] hover:text-[#00E5FF] cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -912,7 +913,7 @@ function DiamondPlusWorkspace() {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-200 bg-white px-4 sm:px-6 py-4 space-y-2 shadow-lg animate-fade-up">
+          <div className="md:hidden border-t border-[#1E293B] bg-[#0F172A]/95 backdrop-blur-xl px-4 sm:px-6 py-4 space-y-2 shadow-2xl animate-fade-up">
             {navItems.map((item) => (
               <a
                 key={item.id}
@@ -923,19 +924,19 @@ function DiamondPlusWorkspace() {
                 }}
                 className={`block w-full text-left py-2.5 px-3 rounded-xl text-base font-bold transition-colors ${
                   activeSection === item.id
-                    ? 'bg-blue-50 text-[#1D4ED8]'
-                    : 'text-slate-700 hover:bg-slate-50'
+                    ? 'bg-[#00E5FF]/15 text-[#00E5FF] border border-[#00E5FF]/40'
+                    : 'text-[#94A3B8] hover:bg-[#162036] hover:text-white'
                 }`}
               >
                 {item.label}
               </a>
             ))}
-            <div className="pt-3 border-t border-slate-200">
+            <div className="pt-3 border-t border-[#1E293B]">
               {authUser ? (
                 <button
                   type="button"
                   onClick={() => void signOutUser()}
-                  className="w-full py-3 bg-slate-100 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-xl"
+                  className="w-full py-3 bg-[#070B14] border border-[#1E293B] text-sm font-bold text-white rounded-xl"
                 >
                   {t(lang, 'Sign Out', 'Déconnexion')} ({authUser.email})
                 </button>
@@ -946,7 +947,7 @@ function DiamondPlusWorkspace() {
                     e.preventDefault();
                     handleNavigate('portal');
                   }}
-                  className="block w-full text-center py-3 bg-[#1D4ED8] text-white text-sm font-bold rounded-xl"
+                  className="block w-full text-center py-3 diamond-gradient-cta text-white text-sm font-bold rounded-xl"
                 >
                   {t(lang, 'Manage Playlist', 'Gérer ma Playlist')}
                 </a>
@@ -959,7 +960,7 @@ function DiamondPlusWorkspace() {
       {/* =================================================================== */}
       {/* MAIN CONTENT VIEWPORT                                               */}
       {/* =================================================================== */}
-      <main className="flex-1 bg-white">
+      <main className="flex-1 bg-transparent">
         {activeSection === 'landing' && (
           <LandingPage
             lang={lang}
@@ -1070,34 +1071,35 @@ function DiamondPlusWorkspace() {
       {/* =================================================================== */}
       {/* QUIET FOOTER WITH MANDATORY LEGAL DISCLAIMER & DISTINCT LINKS       */}
       {/* =================================================================== */}
-      <footer className="border-t border-slate-200 bg-[#F8FAFC]">
+      <footer className="border-t border-[#1E293B] bg-[#0F172A]/80 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-3">
-              <div className="inline-flex items-center gap-2.5 text-xl font-display font-extrabold text-[#0F172A]">
-                <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 shadow-xs ring-1 ring-slate-200 bg-[#0A0F1D]">
+              <div className="inline-flex items-center gap-2.5 text-xl font-display font-extrabold text-white">
+                <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
                   <img
                     src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
-                    alt="Diamond+"
-                    className="w-full h-full object-cover scale-[1.18]"
+                    alt="DIAMONDPlus"
+                    className="w-full h-full object-cover scale-[1.16]"
                   />
                 </span>
                 <span>
-                  Diamond<span className="text-[#D97706]">+</span>
+                  <span className="text-white">DIAMOND</span>
+                  <span className="text-[#00E5FF]">Plus</span>
                 </span>
               </div>
-              <p className="text-sm text-slate-600 leading-relaxed max-w-md">
+              <p className="text-sm text-[#94A3B8] leading-relaxed max-w-md">
                 {t(
                   lang,
-                  'Mandatory legal notice: Diamond+ is strictly a Media Player. Diamond+ does not provide, sell, distribute, or host any TV channels, M3U playlists, Xtream credentials, or audiovisual content.',
-                  'Avertissement légal obligatoire : Diamond+ est uniquement un lecteur multimédia (Media Player). Diamond+ ne fournit, ne vend, ne distribue et n’héberge aucune chaîne de télévision, playlist M3U, identifiant Xtream ou contenu audiovisuel.'
+                  'Mandatory legal notice: DIAMONDPlus is strictly a Media Player. DIAMONDPlus does not provide, sell, distribute, or host any TV channels, M3U playlists, Xtream credentials, or audiovisual content.',
+                  'Avertissement légal obligatoire : DIAMONDPlus est uniquement un lecteur multimédia (Media Player). DIAMONDPlus ne fournit, ne vend, ne distribue et n’héberge aucune chaîne de télévision, playlist M3U, identifiant Xtream ou contenu audiovisuel.'
                 )}
               </p>
             </div>
 
             <div className="lg:col-span-4 space-y-2.5">
-              <div className="text-sm font-bold text-[#0F172A]">Navigation</div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-slate-600">
+              <div className="text-sm font-bold text-white">Navigation</div>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-[#94A3B8]">
                 {navItems.map((item) => (
                   <a
                     key={item.id}
@@ -1106,7 +1108,7 @@ function DiamondPlusWorkspace() {
                       e.preventDefault();
                       handleNavigate(item.id);
                     }}
-                    className="hover:text-[#1D4ED8] transition-colors cursor-pointer"
+                    className="hover:text-[#00E5FF] transition-colors cursor-pointer"
                   >
                     {item.label}
                   </a>
@@ -1115,24 +1117,25 @@ function DiamondPlusWorkspace() {
             </div>
 
             <div className="lg:col-span-3 space-y-2.5">
-              <div className="text-sm font-bold text-[#0F172A]">
+              <div className="text-sm font-bold text-white">
                 {t(lang, 'Support & Application', 'Support & Application')}
               </div>
-              <div className="text-sm text-slate-600 space-y-1.5 font-mono tabular-nums">
+              <div className="text-sm text-[#94A3B8] space-y-1.5 font-mono tabular-nums">
                 <div>
                   {t(lang, 'TV Downloader Code:', 'Code Downloader TV :')}{' '}
-                  {portalSettings.downloaderCode}
+                  <span className="text-[#00E5FF] font-bold">{portalSettings.downloaderCode}</span>
                 </div>
                 <div>
-                  {t(lang, 'APK Version:', 'Version APK :')} v{portalSettings.appVersion}
+                  {t(lang, 'APK Version:', 'Version APK :')}{' '}
+                  <span className="text-white font-semibold">v{portalSettings.appVersion}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm text-slate-500">
+          <div className="pt-6 border-t border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm text-[#94A3B8]">
             <span>
-              © {new Date().getFullYear()} Diamond+ Media Player.{' '}
+              © {new Date().getFullYear()} DIAMONDPlus Media Player.{' '}
               {t(lang, 'All rights reserved.', 'Tous droits réservés.')}
             </span>
             <span>

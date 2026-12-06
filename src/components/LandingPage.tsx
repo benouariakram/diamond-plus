@@ -44,6 +44,7 @@ interface LandingPageProps {
 const HERO_IMAGE = '/src/assets/images/hero_tv_livingroom_1796066861848.jpg';
 const CINEMA_IMAGE = '/src/assets/images/vod_cinema_backdrop_1796066862767.jpg';
 const HARDWARE_IMAGE = '/src/assets/images/android_tv_hardware_1796066864134.jpg';
+const DIAMOND_ICON = '/assets/aistudio/1796512543198_0ed14dd6.jpg';
 const GITHUB_ACTIONS_URL =
   'https://github.com/benouariakram/diamond-plus/actions/workflows/build-apk.yml';
 
@@ -98,13 +99,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       index: '03.',
       title: t(
         lang,
-        'Gold D-Pad TV Focus & Live TV Quick-Zap (OK Key)',
-        'Navigation TV D-Pad Or & Quick-Zap Live TV (Touche OK)'
+        'Neon Cyan D-Pad TV Focus & Live TV Quick-Zap (OK Key)',
+        'Focus TV D-Pad Cyan Néon & Quick-Zap Live TV (Touche OK)'
       ),
       description: t(
         lang,
-        'Instant visual tracking on Mi Box and Android TV with a bright Gold #F5A623 focus ring on every movie, series, and menu item. In fullscreen Live TV, press OK to open the Quick-Zap drawer and switch categories or channels.',
-        'Repérage visuel instantané sur Mi Box et Android TV grâce au contour lumineux Or #F5A623 sur chaque film, série et menu. En plein écran Live TV, appuyez sur OK pour ouvrir le tiroir Quick-Zap et changer de catégorie ou de chaîne.'
+        'Instant visual tracking on Mi Box and Android TV with a luminous Neon Cyan #00E5FF glow ring on every movie, series, and menu item. In fullscreen Live TV, press OK to open the Quick-Zap drawer and switch categories or channels.',
+        'Repérage visuel instantané sur Mi Box et Android TV grâce à l’anneau lumineux Cyan Néon #00E5FF sur chaque film, série et menu. En plein écran Live TV, appuyez sur OK pour ouvrir le tiroir Quick-Zap et changer de catégorie ou de chaîne.'
       ),
       span: 'lg:col-span-1',
     },
@@ -131,8 +132,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       ),
       description: t(
         lang,
-        'Clean TV home header featuring the diamond emblem alone, automatic hardware/software decoding switch, live audio & subtitle tracks, Catch-up TV, and real-time XMLTV EPG guide.',
-        'Écran d’accueil TV épuré avec l’emblème diamant seul, bascule automatique décodage matériel/logiciel, pistes audio et sous-titres en direct, Replay TV et guide EPG XMLTV en temps réel.'
+        'Clean Neon Dark TV home header featuring the glowing diamond emblem alone, automatic hardware/software decoding switch, live audio & subtitle tracks, Catch-up TV, and real-time XMLTV EPG guide.',
+        'Écran d’accueil TV Neon Dark épuré avec l’emblème diamant lumineux seul, bascule automatique décodage matériel/logiciel, pistes audio et sous-titres en direct, Replay TV et guide EPG XMLTV en temps réel.'
       ),
       span: 'lg:col-span-1',
     },
@@ -143,8 +144,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       name: 'Android TV & Mi Box',
       detail: t(
         lang,
-        'High-visibility Gold D-Pad focus · Quick-Zap OK',
-        'Focus D-Pad Or haute visibilité · Quick-Zap OK'
+        'High-visibility Neon Cyan #00E5FF D-Pad focus · Quick-Zap OK',
+        'Focus D-Pad Cyan Néon #00E5FF haute visibilité · Quick-Zap OK'
       ),
     },
     {
@@ -329,20 +330,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       ),
       answer: t(
         lang,
-        `As soon as you install Diamond+ (version v${portalSettings.appVersion}), your device automatically receives a ${portalSettings.trialDays}-day free trial. When it expires, log in on this website with your MAC Address and Device Key to activate a 1-Year (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur}) or Lifetime (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur}) license.`,
-        `Dès l’installation de Diamond+ (version v${portalSettings.appVersion}), votre appareil bénéficie automatiquement de ${portalSettings.trialDays} jours d’essai gratuit. À l’expiration, connectez-vous sur ce site avec votre Adresse MAC et votre Device Key pour activer une licence 1 An (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur}) ou À vie (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur}).`
+        `As soon as you install DIAMONDPlus (version v${portalSettings.appVersion}), your device automatically receives a ${portalSettings.trialDays}-day free trial. When it expires, log in on this website with your MAC Address and Device Key to activate a 1-Year (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur}) or Lifetime (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur}) license.`,
+        `Dès l’installation de DIAMONDPlus (version v${portalSettings.appVersion}), votre appareil bénéficie automatiquement de ${portalSettings.trialDays} jours d’essai gratuit. À l’expiration, connectez-vous sur ce site avec votre Adresse MAC et votre Device Key pour activer une licence 1 An (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur}) ou À vie (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur}).`
       ),
     },
     {
       question: t(
         lang,
-        'How do I install Diamond+ on Mi Box, Android TV, or Fire Stick?',
-        'Comment installer Diamond+ sur Mi Box, Android TV ou Fire Stick ?'
+        'How do I install DIAMONDPlus on Mi Box, Android TV, or Fire Stick?',
+        'Comment installer DIAMONDPlus sur Mi Box, Android TV ou Fire Stick ?'
       ),
       answer: t(
         lang,
-        `Open the free Downloader app on your TV or box and enter the code ${portalSettings.downloaderCode} to directly download version v${portalSettings.appVersion} of the Diamond+ APK.`,
-        `Ouvrez l’application gratuite Downloader sur votre téléviseur ou boîtier et entrez le code ${portalSettings.downloaderCode} pour télécharger directement la version v${portalSettings.appVersion} de l’APK Diamond+.`
+        `Open the free Downloader app on your TV or box and enter the code ${portalSettings.downloaderCode} to directly download version v${portalSettings.appVersion} of the DIAMONDPlus APK.`,
+        `Ouvrez l’application gratuite Downloader sur votre téléviseur ou boîtier et entrez le code ${portalSettings.downloaderCode} pour télécharger directement la version v${portalSettings.appVersion} de l’APK DIAMONDPlus.`
       ),
     },
     {
@@ -413,20 +414,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const whatsappDigits = portalSettings.supportWhatsapp.replace(/[^0-9]/g, '') || '212600000000';
 
   return (
-    <div className="space-y-16 sm:space-y-24 pb-16 sm:pb-24 bg-white text-[#0F172A] animate-fade-up">
+    <div className="space-y-16 sm:space-y-24 pb-16 sm:pb-24 bg-[#070B14] text-white animate-fade-up">
       {/* =================================================================== */}
-      {/* HERO SECTION (Clean White Background + High-Legibility Typography)  */}
+      {/* HERO SECTION (DiamondPlus Neon Dark + Glassmorphism)                */}
       {/* =================================================================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 lg:pt-14">
         {portalSettings.announcementText && (
-          <div className="mb-8 rounded-2xl bg-[#F8FAFC] border border-slate-200 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm sm:text-base font-semibold text-[#0F172A]">
-              <span className="text-[#1D4ED8] font-bold mr-2">
+          <div className="mb-8 rounded-2xl diamond-glass px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm sm:text-base font-semibold text-white">
+              <span className="text-[#00E5FF] font-bold mr-2">
                 {t(lang, 'Notice:', 'Information :')}
               </span>
               {portalSettings.announcementText}
             </div>
-            <span className="text-xs font-mono font-bold text-[#D97706] tabular-nums">
+            <span className="text-xs font-mono font-bold text-[#A855F7] tabular-nums">
               APK v{portalSettings.appVersion} ·{' '}
               {t(lang, 'Downloader Code', 'Code Downloader')} {portalSettings.downloaderCode}
             </span>
@@ -435,15 +436,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6 animate-fade-up-delay-1">
-            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-[0.14em] text-[#1D4ED8]">
-              {t(
-                lang,
-                `ANDROID TV · MI BOX · GOOGLE TV · FIRE STICK · ${portalSettings.trialDays}-DAY FREE TRIAL`,
-                `ANDROID TV · MI BOX · GOOGLE TV · FIRE STICK · ESSAI GRATUIT ${portalSettings.trialDays} JOURS`
-              )}
+            <div className="flex items-center gap-3">
+              <span className="inline-flex w-10 h-10 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
+                <img
+                  src={DIAMOND_ICON}
+                  alt="DIAMONDPlus Emblem"
+                  className="w-full h-full object-cover scale-[1.16]"
+                />
+              </span>
+              <div className="space-y-0.5">
+                <div className="text-base font-extrabold tracking-tight leading-none">
+                  <span className="text-white">DIAMOND</span>
+                  <span className="text-[#00E5FF]">Plus</span>
+                </div>
+                <div className="text-[11px] sm:text-xs font-mono font-bold uppercase tracking-[0.14em] text-[#00E5FF]">
+                  {t(
+                    lang,
+                    `ANDROID TV · MI BOX · GOOGLE TV · FIRE STICK · ${portalSettings.trialDays}-DAY TRIAL`,
+                    `ANDROID TV · MI BOX · GOOGLE TV · FIRE STICK · ESSAI ${portalSettings.trialDays} JOURS`
+                  )}
+                </div>
+              </div>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight leading-[1.08] text-[#0F172A]">
+            <h1 className="text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight leading-[1.08] text-white">
               {t(
                 lang,
                 'The Ultimate 4K IPTV & Media Player Experience on the Big Screen',
@@ -451,7 +467,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               )}
             </h1>
 
-            <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
+            <p className="text-base sm:text-lg text-[#94A3B8] leading-relaxed max-w-xl">
               {t(
                 lang,
                 `Engineered for instant remote-control responsiveness. Enjoy a ${portalSettings.trialDays}-day free trial right from installation, keep your exact MAC Address and Device Key even after reinstalling, and sync playlists effortlessly between the TV app and web portal.`,
@@ -463,7 +479,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('portal')}
-                className="inline-flex items-center justify-center gap-2.5 px-6 py-4 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-base font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
+                className="inline-flex items-center justify-center gap-2.5 px-6 py-4 diamond-gradient-cta diamond-neon-glow text-white text-base font-bold rounded-xl transition-all hover:brightness-110 whitespace-nowrap cursor-pointer"
               >
                 {t(lang, 'MAC Login & Playlists', 'Connexion MAC & Playlists')}
                 <ArrowRight className="w-4 h-4" />
@@ -472,7 +488,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('activation', { activationTab: 'activate' })}
-                className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-[#D97706] hover:bg-[#B45309] text-white text-base font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
+                className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-gradient-to-r from-[#A855F7] to-[#EC4899] hover:brightness-110 text-white text-base font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-[0_0_15px_rgba(168,85,247,0.35)]"
               >
                 <Zap className="w-4 h-4" />
                 {t(lang, 'Activate License', 'Activer Licence')}
@@ -480,35 +496,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               <a
                 href="#download-section"
-                className="inline-flex items-center justify-center gap-2 px-5 py-4 bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] border border-slate-300 text-base font-bold rounded-xl transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 px-5 py-4 diamond-glass hover:border-[#00E5FF]/60 text-white text-base font-bold rounded-xl transition-all whitespace-nowrap"
               >
-                <Download className="w-4 h-4 text-[#1D4ED8]" />
+                <Download className="w-4 h-4 text-[#00E5FF]" />
                 APK v{portalSettings.appVersion}
               </a>
             </div>
 
-            <div className="pt-6 border-t border-slate-200 grid grid-cols-3 gap-4 sm:gap-6">
+            <div className="pt-6 border-t border-[#1E293B] grid grid-cols-3 gap-4 sm:gap-6">
               <div>
-                <div className="text-xl sm:text-3xl font-extrabold text-[#D97706] font-mono tabular-nums">
+                <div className="text-xl sm:text-3xl font-extrabold text-[#00E5FF] font-mono tabular-nums">
                   {portalSettings.trialDays} {t(lang, 'Days', 'Jours')}
                 </div>
-                <div className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
+                <div className="text-xs sm:text-sm text-[#94A3B8] mt-1 font-medium">
                   {t(lang, 'Automatic free trial', 'Essai gratuit automatique')}
                 </div>
               </div>
               <div>
-                <div className="text-xl sm:text-3xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+                <div className="text-xl sm:text-3xl font-extrabold text-white font-mono tabular-nums">
                   4K 60fps
                 </div>
-                <div className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
+                <div className="text-xs sm:text-sm text-[#94A3B8] mt-1 font-medium">
                   {t(lang, 'Permanent MAC & Playlists', 'MAC & Playlists permanentes')}
                 </div>
               </div>
               <div>
-                <div className="text-xl sm:text-3xl font-extrabold text-[#1D4ED8] font-mono tabular-nums">
+                <div className="text-xl sm:text-3xl font-extrabold bg-gradient-to-r from-[#A855F7] to-[#EC4899] bg-clip-text text-transparent font-mono tabular-nums">
                   {portalSettings.downloaderCode}
                 </div>
-                <div className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
+                <div className="text-xs sm:text-sm text-[#94A3B8] mt-1 font-medium">
                   {t(lang, 'TV Downloader Code', 'Code Downloader TV')}
                 </div>
               </div>
@@ -516,34 +532,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           <div className="lg:col-span-6 flex animate-fade-up-delay-2">
-            <div className="relative w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 min-h-[320px] sm:min-h-[380px] lg:h-full shadow-sm card-interactive">
+            <div className="relative w-full rounded-2xl overflow-hidden border border-[#1E293B] bg-[#0F172A] min-h-[320px] sm:min-h-[380px] lg:h-full card-interactive">
               {!heroImgFailed ? (
                 <img
                   src={HERO_IMAGE}
                   alt={t(
                     lang,
-                    'Modern living room equipped with a 4K OLED TV running Diamond+ media player',
-                    'Salon moderne équipé d’un téléviseur OLED 4K exécutant le lecteur Diamond+'
+                    'Modern living room equipped with a 4K OLED TV running DIAMONDPlus media player',
+                    'Salon moderne équipé d’un téléviseur OLED 4K exécutant le lecteur DIAMONDPlus'
                   )}
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full bg-slate-900 flex items-center justify-center p-8">
-                  <Tv className="w-16 h-16 text-[#F59E0B]" />
+                <div className="w-full h-full bg-[#0F172A] flex items-center justify-center p-8">
+                  <Tv className="w-16 h-16 text-[#00E5FF]" />
                 </div>
               )}
 
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-[#070B14]/45 to-transparent" />
 
               <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="space-y-1.5">
-                  <div className="text-xs text-[#FBBF24] font-mono font-bold uppercase tracking-wider">
+                  <div className="text-xs text-[#00E5FF] font-mono font-bold uppercase tracking-wider">
                     {t(
                       lang,
-                      '10-Foot TV Interface · Pure Diamond Emblem',
-                      'Interface TV 10-Foot · Logo Diamant Épuré'
+                      '10-Foot TV Interface · Pure Neon Diamond Emblem',
+                      'Interface TV 10-Foot · Logo Diamant Néon Épuré'
                     )}
                   </div>
                   <p className="text-sm sm:text-base text-white/95 max-w-md font-medium">
@@ -557,9 +573,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('tv-preview')}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-white hover:bg-slate-100 text-[#0F172A] text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 diamond-gradient-cta diamond-neon-glow text-white text-sm font-bold rounded-xl transition-all hover:brightness-110 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Play className="w-4 h-4 text-[#D97706]" />
+                  <Play className="w-4 h-4 text-white" />
                   {t(lang, 'Android TV Simulator', 'Simulateur Android TV')}
                 </button>
               </div>
@@ -570,17 +586,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ================================================================= */}
         {/* INTERACTIVE QUICK MAC + DEVICE KEY ACCESS TERMINAL                */}
         {/* ================================================================= */}
-        <div className="mt-10 sm:mt-12 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-5 sm:p-8 shadow-xs glow-card animate-fade-up-delay-3">
+        <div className="mt-10 sm:mt-12 rounded-2xl diamond-glass p-5 sm:p-8 glow-card animate-fade-up-delay-3">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-end">
             <div className="lg:col-span-4 space-y-2">
-              <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#1D4ED8] flex items-center gap-2">
+              <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF] flex items-center gap-2">
                 <KeyRound className="w-4 h-4" />
-                {t(lang, 'Quick Client Login (No Email Required)', 'Connexion Rapide Client (Sans e-mail)')}
+                {t(
+                  lang,
+                  'Quick Client Login (No Email Required)',
+                  'Connexion Rapide Client (Sans e-mail)'
+                )}
               </div>
-              <h2 className="text-xl font-extrabold text-[#0F172A]">
+              <h2 className="text-xl font-extrabold text-white">
                 {t(lang, 'Access Your Synced Playlists', 'Accédez à vos Playlists synchronisées')}
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-[#94A3B8] leading-relaxed">
                 {t(
                   lang,
                   'Find playlists added from your TV app or add new ones remotely by entering your MAC Address and Device Key.',
@@ -590,7 +610,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="lg:col-span-3 space-y-2">
-              <label htmlFor="quick-mac" className="block text-sm font-bold text-[#0F172A]">
+              <label htmlFor="quick-mac" className="block text-sm font-bold text-white">
                 {t(lang, 'Device MAC Address', 'Adresse MAC de l’appareil')}
               </label>
               <input
@@ -600,12 +620,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onChange={(e) => setQuickMac(formatMacInput(e.target.value))}
                 placeholder="00:1A:79:XX:XX:XX"
                 maxLength={17}
-                className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base font-mono font-bold text-[#0F172A] tracking-wider tabular-nums"
+                className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base font-mono font-bold text-white placeholder:text-slate-600 tracking-wider tabular-nums"
               />
             </div>
 
             <div className="lg:col-span-2 space-y-2">
-              <label htmlFor="quick-key" className="text-sm font-bold text-[#0F172A]">
+              <label htmlFor="quick-key" className="block text-sm font-bold text-white">
                 {t(lang, 'Device Key (6 digits)', 'Device Key (6 chiffres)')}
               </label>
               <input
@@ -616,7 +636,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onChange={(e) => setQuickKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                 placeholder="123456"
                 maxLength={6}
-                className="w-full px-4 py-3 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base font-mono font-bold text-[#0F172A] tracking-[0.22em] tabular-nums"
+                className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base font-mono font-bold text-white placeholder:text-slate-600 tracking-[0.22em] tabular-nums"
               />
             </div>
 
@@ -625,7 +645,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 type="button"
                 disabled={quickBusy}
                 onClick={() => void handleQuickSubmit('portal')}
-                className="w-full py-3 px-4 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full py-3.5 px-4 diamond-gradient-cta diamond-neon-glow hover:brightness-110 disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer"
               >
                 {quickBusy
                   ? t(lang, 'Opening...', 'Ouverture...')
@@ -635,23 +655,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {quickError && (
-            <div className="mt-4 text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+            <div className="mt-4 text-sm font-semibold text-red-300 bg-red-950/50 border border-red-500/40 rounded-xl px-4 py-3">
               {quickError}
             </div>
           )}
         </div>
 
         {/* Mandatory Legal Disclaimer Banner */}
-        <div className="mt-6 rounded-xl bg-[#F8FAFC] border border-slate-200 px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-4">
-          <ShieldAlert className="w-5 h-5 text-[#1D4ED8] shrink-0" />
-          <p className="text-sm text-slate-600 leading-relaxed">
-            <span className="font-bold text-[#0F172A]">
+        <div className="mt-6 rounded-xl diamond-glass px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-4">
+          <ShieldAlert className="w-5 h-5 text-[#00E5FF] shrink-0" />
+          <p className="text-sm text-[#94A3B8] leading-relaxed">
+            <span className="font-bold text-white">
               {t(lang, 'Legal Notice:', 'Avertissement légal :')}
             </span>{' '}
             {t(
               lang,
-              'Diamond+ is strictly a Media Player. Diamond+ does not provide, sell, recommend, or host any TV channels, M3U playlists, movies, series, or media content. Users must supply their own content.',
-              'Diamond+ est strictement un lecteur multimédia (Media Player). Diamond+ ne fournit, ne vend, ne recommande ni n’héberge aucune chaîne TV, playlist M3U, film, série ou contenu multimédia. Les utilisateurs doivent fournir leurs propres contenus.'
+              'DIAMONDPlus is strictly a Media Player. DIAMONDPlus does not provide, sell, recommend, or host any TV channels, M3U playlists, movies, series, or media content. Users must supply their own content.',
+              'DIAMONDPlus est strictement un lecteur multimédia (Media Player). DIAMONDPlus ne fournit, ne vend, ne recommande ni n’héberge aucune chaîne TV, playlist M3U, film, série ou contenu multimédia. Les utilisateurs doivent fournir leurs propres contenus.'
             )}
           </p>
         </div>
@@ -660,18 +680,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* =================================================================== */}
       {/* COMPATIBILITY STRIP                                                 */}
       {/* =================================================================== */}
-      <section className="border-y border-slate-200 bg-[#F8FAFC]">
+      <section className="border-y border-[#1E293B] bg-[#0F172A]/45">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-14">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                 {t(
                   lang,
                   'Native Compatibility Across All Android & TV Devices',
                   'Compatibilité native sur tous les appareils Android & TV'
                 )}
               </h2>
-              <p className="text-sm sm:text-base text-slate-600 mt-1">
+              <p className="text-sm sm:text-base text-[#94A3B8] mt-1">
                 {t(
                   lang,
                   'A single universal APK optimized for D-Pad remotes (Mi Box, Sony, TCL, Fire TV) and touchscreens.',
@@ -682,7 +702,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('activation', { activationTab: 'reseller' })}
-              className="text-sm sm:text-base font-bold text-[#1D4ED8] hover:text-[#1E40AF] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-sm sm:text-base font-bold text-[#00E5FF] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {t(
                 lang,
@@ -693,11 +713,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border border-slate-200 rounded-2xl bg-white shadow-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#1E293B] rounded-2xl diamond-glass overflow-hidden">
             {compatibleDevices.map((device) => (
               <div key={device.name} className="p-5 sm:p-6 flex flex-col justify-between gap-2">
-                <div className="text-base font-bold text-[#0F172A]">{device.name}</div>
-                <div className="text-sm text-slate-600 leading-relaxed">{device.detail}</div>
+                <div className="text-base font-bold text-white">{device.name}</div>
+                <div className="text-sm text-[#94A3B8] leading-relaxed">{device.detail}</div>
               </div>
             ))}
           </div>
@@ -710,21 +730,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
           <div className="lg:col-span-7 space-y-3">
-            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
               {t(
                 lang,
                 'ANDROID TV ENGINEERING & CLOUD SYNCHRONIZATION',
                 'INGÉNIERIE ANDROID TV & SYNCHRONISATION CLOUD'
               )}
             </div>
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0F172A] tracking-tight">
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight">
               {t(
                 lang,
                 'Permanent MAC & Device Key, Synced Playlists, and Total Stability',
                 'MAC et Device Key permanentes, playlists synchronisées et stabilité totale'
               )}
             </h2>
-            <p className="text-slate-600 text-base sm:text-lg leading-relaxed max-w-2xl">
+            <p className="text-[#94A3B8] text-base sm:text-lg leading-relaxed max-w-2xl">
               {t(
                 lang,
                 'Every detail is built for commercial reliability: fixed hardware identifiers after reinstallation, two-way playlist sync, and ultra-smooth D-Pad navigation.',
@@ -736,7 +756,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('activation', { activationTab: 'activate' })}
-              className="inline-flex items-center gap-2 text-base font-bold text-[#D97706] hover:text-[#B45309] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 text-base font-bold text-[#00E5FF] hover:text-[#A855F7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {t(
                 lang,
@@ -752,16 +772,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {coreCapabilities.map((cap) => (
             <div
               key={cap.index}
-              className={`${cap.span} rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-7 flex flex-col justify-between space-y-4 card-interactive`}
+              className={`${cap.span} rounded-2xl diamond-glass p-6 sm:p-7 flex flex-col justify-between space-y-4 card-interactive`}
             >
               <div className="space-y-3">
-                <div className="text-sm font-mono font-bold text-[#D97706] tabular-nums">
+                <div className="text-sm font-mono font-bold text-[#00E5FF] tabular-nums">
                   {cap.index}
                 </div>
-                <h3 className="text-xl font-extrabold text-[#0F172A] tracking-tight">
+                <h3 className="text-xl font-extrabold text-white tracking-tight">
                   {cap.title}
                 </h3>
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
                   {cap.description}
                 </p>
               </div>
@@ -770,25 +790,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         {/* Visual rest showcase banner */}
-        <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 min-h-[280px] sm:h-80 shadow-sm">
+        <div className="relative rounded-2xl overflow-hidden border border-[#1E293B] bg-[#0F172A] min-h-[280px] sm:h-80">
           {!cinemaImgFailed ? (
             <img
               src={CINEMA_IMAGE}
               alt={t(
                 lang,
-                'Modern private home theater equipped with Diamond+ 4K media player',
-                'Salle de cinéma privée moderne équipée du lecteur multimédia 4K Diamond+'
+                'Modern private home theater equipped with DIAMONDPlus 4K media player',
+                'Salle de cinéma privée moderne équipée du lecteur multimédia 4K DIAMONDPlus'
               )}
               referrerPolicy="no-referrer"
               onError={() => setCinemaImgFailed(true)}
               className="w-full h-full object-cover absolute inset-0"
             />
           ) : (
-            <div className="w-full h-full bg-slate-900 absolute inset-0" />
+            <div className="w-full h-full bg-[#0F172A] absolute inset-0" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-slate-950/40" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#070B14]/95 via-[#070B14]/80 to-[#070B14]/40" />
           <div className="relative z-10 p-6 sm:p-10 flex flex-col justify-center max-w-xl space-y-4">
-            <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#FBBF24]">
+            <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
               {t(
                 lang,
                 'TWO-WAY SYNC: TV APP ↔ WEBSITE',
@@ -813,7 +833,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('portal')}
-                className="inline-flex items-center gap-2 px-5 py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3 diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t(lang, 'Open Manage Playlist', 'Ouvrir Manage Playlist')}
                 <ArrowRight className="w-4 h-4" />
@@ -821,7 +841,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('activation', { activationTab: 'activate' })}
-                className="inline-flex items-center gap-2 px-5 py-3 bg-white hover:bg-slate-100 text-[#0F172A] text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3 diamond-glass hover:border-[#00E5FF]/60 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t(lang, 'Activate Client MAC', 'Activer ma MAC Client')}
               </button>
@@ -836,21 +856,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-3">
-            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#D97706]">
+            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#A855F7]">
               {t(
                 lang,
                 `OFFICIAL PRICING & ${portalSettings.trialDays}-DAY FREE TRIAL`,
                 `TARIFS OFFICIELS & ESSAI GRATUIT ${portalSettings.trialDays} JOURS`
               )}
             </div>
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0F172A] tracking-tight">
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight">
               {t(
                 lang,
                 `Try Free for ${portalSettings.trialDays} Days, Activate in 1 Click`,
                 `Testez gratuitement pendant ${portalSettings.trialDays} jours, activez en 1 clic`
               )}
             </h2>
-            <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
+            <p className="text-base sm:text-lg text-[#94A3B8] max-w-2xl leading-relaxed">
               {t(
                 lang,
                 `No credit card is required during your ${portalSettings.trialDays}-day trial. When your trial period expires, log in on this website with your MAC and Device Key to unlock your device.`,
@@ -861,7 +881,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('activation', { activationTab: 'reseller' })}
-            className="inline-flex items-center gap-2 px-5 py-3 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-sm font-bold text-[#1D4ED8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-3 diamond-glass hover:border-[#00E5FF]/60 text-sm font-bold text-[#00E5FF] rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Layers className="w-4 h-4" />
             {t(
@@ -876,41 +896,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {pricingPlans.map((plan) => (
             <div
               key={plan.name}
-              className={`rounded-2xl p-6 sm:p-8 flex flex-col justify-between space-y-8 border card-interactive ${
+              className={`rounded-2xl p-6 sm:p-8 flex flex-col justify-between space-y-8 card-interactive ${
                 plan.highlight
-                  ? 'bg-[#F8FAFC] border-2 border-[#D97706] shadow-sm'
-                  : 'bg-white border-slate-200 shadow-xs'
+                  ? 'bg-[#0F172A]/95 border-2 border-[#00E5FF] diamond-neon-glow'
+                  : 'diamond-glass'
               }`}
             >
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+                  <span
+                    className={`text-xs font-mono font-bold uppercase tracking-wider ${
+                      plan.highlight ? 'text-[#00E5FF]' : 'text-[#A855F7]'
+                    }`}
+                  >
                     {plan.index}
                   </span>
                   {plan.highlight ? (
-                    <Crown className="w-5 h-5 text-[#D97706]" />
+                    <Crown className="w-5 h-5 text-[#00E5FF]" />
                   ) : (
-                    <Sparkles className="w-4 h-4 text-slate-400" />
+                    <Sparkles className="w-4 h-4 text-[#94A3B8]" />
                   )}
                 </div>
 
                 <div>
-                  <h3 className="text-2xl font-extrabold text-[#0F172A]">{plan.name}</h3>
+                  <h3 className="text-2xl font-extrabold text-white">{plan.name}</h3>
                   <div className="mt-3 flex items-baseline gap-3">
-                    <span className="text-3xl sm:text-4xl font-extrabold text-[#0F172A] font-mono tabular-nums">
+                    <span className="text-3xl sm:text-4xl font-extrabold text-white font-mono tabular-nums">
                       {plan.priceMad}
                     </span>
-                    <span className="text-base font-mono font-bold text-[#D97706] tabular-nums">
+                    <span className="text-base font-mono font-bold text-[#00E5FF] tabular-nums">
                       ({plan.priceEur})
                     </span>
                   </div>
-                  <div className="text-sm text-slate-600 mt-1.5 font-medium">{plan.period}</div>
+                  <div className="text-sm text-[#94A3B8] mt-1.5 font-medium">{plan.period}</div>
                 </div>
 
-                <ul className="space-y-3.5 pt-5 border-t border-slate-200 text-sm sm:text-base text-slate-700">
+                <ul className="space-y-3.5 pt-5 border-t border-[#1E293B] text-sm sm:text-base text-slate-200">
                   {plan.features.map((feat) => (
                     <li key={feat} className="flex items-start gap-2.5">
-                      <Check className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+                      <Check className="w-5 h-5 text-[#00E5FF] shrink-0 mt-0.5" />
                       <span>{feat}</span>
                     </li>
                   ))}
@@ -920,7 +944,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {plan.action === 'download' ? (
                 <a
                   href="#download-section"
-                  className="w-full py-4 px-5 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-[#0F172A] text-base font-bold rounded-xl transition-colors text-center"
+                  className="w-full py-4 px-5 bg-[#070B14] hover:border-[#00E5FF]/60 border border-[#1E293B] text-white text-base font-bold rounded-xl transition-all text-center"
                 >
                   {plan.ctaLabel}
                 </a>
@@ -928,10 +952,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('activation', { activationTab: 'activate' })}
-                  className={`w-full py-4 px-5 text-base font-bold rounded-xl transition-colors cursor-pointer ${
+                  className={`w-full py-4 px-5 text-base font-bold rounded-xl transition-all cursor-pointer ${
                     plan.highlight
-                      ? 'bg-[#D97706] hover:bg-[#B45309] text-white'
-                      : 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white'
+                      ? 'diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white'
+                      : 'bg-gradient-to-r from-[#A855F7] to-[#EC4899] hover:brightness-110 text-white shadow-[0_0_15px_rgba(168,85,247,0.3)]'
                   }`}
                 >
                   {plan.ctaLabel}
@@ -947,17 +971,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* =================================================================== */}
       <section id="download-section" className="max-w-7xl mx-auto px-4 sm:px-6 scroll-mt-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-7 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-10 flex flex-col justify-between space-y-8">
+          <div className="lg:col-span-7 rounded-2xl diamond-glass p-6 sm:p-10 flex flex-col justify-between space-y-8">
             <div className="space-y-4">
               <div className="flex items-center gap-3.5">
-                <span className="inline-flex w-14 h-14 rounded-2xl overflow-hidden shrink-0 shadow-sm ring-1 ring-slate-200 bg-[#0A0F1D]">
+                <span className="inline-flex w-14 h-14 rounded-2xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
                   <img
-                    src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
-                    alt="Diamond+ App Icon"
+                    src={DIAMOND_ICON}
+                    alt="DIAMONDPlus App Icon"
                     className="w-full h-full object-cover scale-[1.18]"
                   />
                 </span>
-                <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+                <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
                   {t(
                     lang,
                     `OFFICIAL DOWNLOAD · VERSION ${portalSettings.appVersion} (ANDROID TV & MOBILE)`,
@@ -965,14 +989,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   )}
                 </div>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                 {t(
                   lang,
-                  `Install Diamond+ and start your ${portalSettings.trialDays}-day free trial`,
-                  `Installez Diamond+ et démarrez vos ${portalSettings.trialDays} jours d’essai gratuit`
+                  `Install DIAMONDPlus and start your ${portalSettings.trialDays}-day free trial`,
+                  `Installez DIAMONDPlus et démarrez vos ${portalSettings.trialDays} jours d’essai gratuit`
                 )}
               </h2>
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+              <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
                 {t(
                   lang,
                   'Download the universal Android TV / Mobile APK directly or enter the Downloader code on your Mi Box, Google TV, or Amazon Fire Stick.',
@@ -982,8 +1006,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xs">
-                <div className="text-sm font-bold text-slate-600">
+              <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-5 space-y-3">
+                <div className="text-sm font-bold text-[#94A3B8]">
                   {t(
                     lang,
                     'Downloader Code (Android TV / Fire TV)',
@@ -991,22 +1015,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-wider text-[#D97706] tabular-nums">
+                  <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-wider text-[#00E5FF] tabular-nums">
                     {portalSettings.downloaderCode}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyDownloaderCode}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-xs font-bold text-[#0F172A] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F172A] hover:border-[#00E5FF]/60 border border-[#1E293B] text-xs font-bold text-white rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {copiedCode ? (
                       <>
-                        <Check className="w-4 h-4 text-emerald-600" />
+                        <Check className="w-4 h-4 text-emerald-400" />
                         {t(lang, 'Copied', 'Copié')}
                       </>
                     ) : (
                       <>
-                        <Copy className="w-4 h-4 text-[#1D4ED8]" />
+                        <Copy className="w-4 h-4 text-[#00E5FF]" />
                         {t(lang, 'Copy', 'Copier')}
                       </>
                     )}
@@ -1014,8 +1038,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl bg-white border border-slate-200 p-5 flex flex-col justify-between space-y-3 shadow-2xs">
-                <div className="text-sm font-bold text-slate-600">
+              <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-5 flex flex-col justify-between space-y-3">
+                <div className="text-sm font-bold text-[#94A3B8]">
                   {t(
                     lang,
                     'Direct Android / USB Flash Install',
@@ -1026,7 +1050,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   href={portalSettings.apkDownloadUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-lg transition-colors whitespace-nowrap"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap"
                 >
                   <Download className="w-4 h-4" />
                   {t(lang, 'Download APK', 'Télécharger l’APK')} v{portalSettings.appVersion}
@@ -1035,7 +1059,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   href={GITHUB_ACTIONS_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#1D4ED8] hover:underline transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#00E5FF] hover:underline transition-colors"
                 >
                   {t(lang, 'Check GitHub Actions build', 'Vérifier la compilation GitHub Actions')}
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1043,12 +1067,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div className="pt-4 border-t border-[#1E293B] grid grid-cols-1 sm:grid-cols-3 gap-5">
               <div className="space-y-1.5">
-                <div className="text-sm font-mono font-bold text-[#D97706]">
+                <div className="text-sm font-mono font-bold text-[#00E5FF]">
                   01. {t(lang, `${portalSettings.trialDays}-Day Trial`, `Essai ${portalSettings.trialDays} Jours`)}
                 </div>
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-[#94A3B8] leading-relaxed">
                   {t(
                     lang,
                     `Install the APK via code ${portalSettings.downloaderCode}: your ${portalSettings.trialDays}-day free trial activates immediately.`,
@@ -1057,10 +1081,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </p>
               </div>
               <div className="space-y-1.5">
-                <div className="text-sm font-mono font-bold text-[#D97706]">
+                <div className="text-sm font-mono font-bold text-[#A855F7]">
                   02. {t(lang, 'Permanent MAC', 'MAC Permanente')}
                 </div>
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-[#94A3B8] leading-relaxed">
                   {t(
                     lang,
                     'Your MAC Address and Device Key never change, even if you reinstall the application.',
@@ -1069,10 +1093,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </p>
               </div>
               <div className="space-y-1.5">
-                <div className="text-sm font-mono font-bold text-[#D97706]">
+                <div className="text-sm font-mono font-bold text-[#EC4899]">
                   03. {t(lang, 'Synced Playlists', 'Playlists Synchronisées')}
                 </div>
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-[#94A3B8] leading-relaxed">
                   {t(
                     lang,
                     'Add your playlists from the TV app or from this website: everything is synced automatically.',
@@ -1083,7 +1107,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-slate-200 bg-[#F8FAFC] flex flex-col">
+          <div className="lg:col-span-5 rounded-2xl overflow-hidden diamond-glass flex flex-col">
             <div className="relative flex-1 min-h-[240px]">
               {!hardwareImgFailed ? (
                 <img
@@ -1098,24 +1122,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full bg-slate-100 flex items-center justify-center">
-                  <Smartphone className="w-12 h-12 text-[#1D4ED8]" />
+                <div className="w-full h-full bg-[#070B14] flex items-center justify-center">
+                  <Smartphone className="w-12 h-12 text-[#00E5FF]" />
                 </div>
               )}
             </div>
-            <div className="p-6 space-y-2 border-t border-slate-200 bg-white">
-              <div className="text-base font-extrabold text-[#0F172A]">
+            <div className="p-6 space-y-2 border-t border-[#1E293B] bg-[#0F172A]/90">
+              <div className="text-base font-extrabold text-white">
                 {t(
                   lang,
                   '100% D-Pad Remote Control Support',
                   'Télécommande D-Pad 100 % prise en charge'
                 )}
               </div>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-[#94A3B8] leading-relaxed">
                 {t(
                   lang,
-                  'Ultra-visible Gold #F5A623 selection border on every Movie/Series card, fullscreen Quick-Zap category drawer with the OK button, and clean diamond emblem on the home screen.',
-                  'Contour de sélection Or #F5A623 ultra-visible sur chaque carte Film/Série, tiroir Quick-Zap des catégories en plein écran avec la touche OK et logo diamant épuré sur la page d’accueil.'
+                  'Ultra-visible Neon Cyan #00E5FF glow border on every Movie/Series card, fullscreen Quick-Zap category drawer with the OK button, and clean glowing diamond emblem on the home screen.',
+                  'Contour lumineux Cyan Néon #00E5FF ultra-visible sur chaque carte Film/Série, tiroir Quick-Zap des catégories en plein écran avec la touche OK et logo diamant lumineux sur la page d’accueil.'
                 )}
               </p>
             </div>
@@ -1129,10 +1153,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10">
           <div className="lg:col-span-4 space-y-5">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               {t(lang, 'Frequently Asked Questions', 'Questions fréquentes')}
             </h2>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+            <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
               {t(
                 lang,
                 'Everything you need to know about permanent MAC & playlist retention, TV ↔ Web sync, and the reseller portal.',
@@ -1140,11 +1164,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               )}
             </p>
 
-            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 space-y-4">
-              <div className="text-base font-extrabold text-[#0F172A]">
+            <div className="rounded-2xl diamond-glass p-6 space-y-4">
+              <div className="text-base font-extrabold text-white">
                 {t(lang, 'Customer & Reseller Support', 'Support Client & Revendeurs')}
               </div>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-[#94A3B8] leading-relaxed">
                 {t(
                   lang,
                   'Our team assists you with activating your TV or opening a MAC + Device Key reseller terminal with a credit package.',
@@ -1155,7 +1179,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('contact')}
-                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-3 diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer"
                 >
                   {t(lang, 'Contact Us / Become a Reseller', 'Nous contacter / Devenir Revendeur')}
                   <ArrowRight className="w-4 h-4" />
@@ -1164,8 +1188,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
                     t(
                       lang,
-                      'Hello, I would like to activate my device or get a Diamond+ reseller credit pack.',
-                      'Bonjour, je souhaite activer mon appareil ou obtenir un pack revendeur Diamond+.'
+                      'Hello, I would like to activate my device or get a DIAMONDPlus reseller credit pack.',
+                      'Bonjour, je souhaite activer mon appareil ou obtenir un pack revendeur DIAMONDPlus.'
                     )
                   )}`}
                   target="_blank"
@@ -1180,7 +1204,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-8 divide-y divide-slate-200 border border-slate-200 rounded-2xl bg-white overflow-hidden shadow-xs">
+          <div className="lg:col-span-8 divide-y divide-[#1E293B] rounded-2xl diamond-glass overflow-hidden">
             {faqItems.map((item, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
@@ -1189,19 +1213,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     type="button"
                     onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                     aria-expanded={isOpen}
-                    className="w-full px-5 sm:px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                    className="w-full px-5 sm:px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#00E5FF]/5 transition-colors cursor-pointer"
                   >
-                    <span className="text-base sm:text-lg font-bold text-[#0F172A]">
+                    <span className="text-base sm:text-lg font-bold text-white">
                       {item.question}
                     </span>
                     <ChevronDown
-                      className={`w-5 h-5 text-slate-500 shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-180 text-[#1D4ED8]' : ''
+                      className={`w-5 h-5 text-[#94A3B8] shrink-0 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-[#00E5FF]' : ''
                       }`}
                     />
                   </button>
                   {isOpen && (
-                    <div className="px-5 sm:px-6 pb-6 text-sm sm:text-base text-slate-600 leading-relaxed">
+                    <div className="px-5 sm:px-6 pb-6 text-sm sm:text-base text-[#94A3B8] leading-relaxed">
                       {item.answer}
                     </div>
                   )}

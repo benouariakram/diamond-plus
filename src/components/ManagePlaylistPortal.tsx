@@ -377,27 +377,27 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 lg:py-16 animate-fade-up">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           {/* Left Login Form Card */}
-          <div className="lg:col-span-6 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-10 space-y-7 shadow-xs glow-card">
+          <div className="lg:col-span-6 rounded-2xl diamond-glass p-6 sm:p-10 space-y-7 glow-card">
             <div className="space-y-3">
-              <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+              <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
                 {t(
                   lang,
-                  'Diamond+ Client Portal · Two-Way TV ↔ Web Synchronization',
-                  'Portail Client Diamond+ · Synchronisation Bidirectionnelle TV ↔ Web'
+                  'DIAMONDPlus Client Portal · Two-Way TV ↔ Web Synchronization',
+                  'Portail Client DIAMONDPlus · Synchronisation Bidirectionnelle TV ↔ Web'
                 )}
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                 {t(
                   lang,
                   'Login via MAC Address & Device Key',
                   'Connexion par Adresse MAC & Device Key'
                 )}
               </h1>
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+              <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
                 {t(
                   lang,
-                  'Enter the MAC Address and 6-digit Device Key displayed in your Diamond+ TV application. View all playlists added from your TV app and add new ones remotely.',
-                  'Saisissez l’Adresse MAC et la Device Key à 6 chiffres affichées dans votre application Diamond+. Retrouvez ici toutes les playlists ajoutées depuis votre application TV et ajoutez-en de nouvelles à distance.'
+                  'Enter the MAC Address and 6-digit Device Key displayed in your DIAMONDPlus TV application. View all playlists added from your TV app and add new ones remotely.',
+                  'Saisissez l’Adresse MAC et la Device Key à 6 chiffres affichées dans votre application DIAMONDPlus. Retrouvez ici toutes les playlists ajoutées depuis votre application TV et ajoutez-en de nouvelles à distance.'
                 )}
               </p>
             </div>
@@ -405,7 +405,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             {!showRegisterForm ? (
               <form onSubmit={handleLoginSubmit} className="space-y-5">
                 <div className="space-y-2">
-                  <label htmlFor="mac-input" className="block text-base font-bold text-[#0F172A]">
+                  <label htmlFor="mac-input" className="block text-base font-bold text-white">
                     {t(lang, 'Permanent MAC Address', 'Adresse MAC Permanente')}
                   </label>
                   <input
@@ -417,12 +417,12 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                     value={macInput}
                     onChange={(e) => setMacInput(formatMacInput(e.target.value))}
                     maxLength={17}
-                    className="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-[#0F172A] font-mono font-bold text-lg tracking-wider tabular-nums placeholder:text-slate-400"
+                    className="w-full px-4 py-3.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-white font-mono font-bold text-lg tracking-wider tabular-nums placeholder:text-slate-500"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label htmlFor="key-input" className="block text-base font-bold text-[#0F172A]">
+                  <label htmlFor="key-input" className="block text-base font-bold text-white">
                     {t(lang, 'Device Key (6 digits)', 'Device Key (6 chiffres)')}
                   </label>
                   <input
@@ -436,14 +436,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       setKeyInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
                     }
                     maxLength={6}
-                    className="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-[#0F172A] font-mono font-bold text-lg tracking-[0.25em] tabular-nums placeholder:text-slate-400"
+                    className="w-full px-4 py-3.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-white font-mono font-bold text-lg tracking-[0.25em] tabular-nums placeholder:text-slate-500"
                   />
                 </div>
 
                 {loginError && (
                   <div
                     role="alert"
-                    className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3"
+                    className="text-sm font-semibold text-pink-200 bg-pink-500/15 border border-pink-500/40 rounded-xl px-4 py-3"
                   >
                     {loginError}
                   </div>
@@ -452,7 +452,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 <button
                   type="submit"
                   disabled={submitting || isLoading}
-                  className="w-full py-4 px-5 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-60 text-white text-base font-bold rounded-xl transition-colors cursor-pointer"
+                  className="w-full py-4 px-5 diamond-gradient-cta disabled:opacity-60 text-white text-base font-bold rounded-xl transition-all cursor-pointer"
                 >
                   {submitting
                     ? t(lang, 'Connecting...', 'Connexion en cours...')
@@ -463,14 +463,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       )}
                 </button>
 
-                <div className="pt-3 flex items-center justify-end border-t border-slate-200">
+                <div className="pt-3 flex items-center justify-end border-t border-[#1E293B]">
                   <button
                     type="button"
                     onClick={() => {
                       setLoginError('');
                       setShowRegisterForm(true);
                     }}
-                    className="text-sm font-bold text-slate-600 hover:text-[#0F172A] transition-colors py-2 cursor-pointer whitespace-nowrap"
+                    className="text-sm font-bold text-[#94A3B8] hover:text-[#00E5FF] transition-colors py-2 cursor-pointer whitespace-nowrap"
                   >
                     {t(lang, '+ Register a new MAC', '+ Enregistrer une nouvelle MAC')}
                   </button>
@@ -479,7 +479,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             ) : (
               <form onSubmit={handleRegisterSubmit} className="space-y-5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-extrabold text-[#0F172A]">
+                  <h2 className="text-lg font-extrabold text-white">
                     {t(
                       lang,
                       `Register a Device (${portalSettings.trialDays}-Day Trial)`,
@@ -489,14 +489,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowRegisterForm(false)}
-                    className="text-sm font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                    className="text-sm font-bold text-[#00E5FF] hover:underline cursor-pointer"
                   >
                     {t(lang, 'Back to login', 'Retour connexion')}
                   </button>
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-base font-bold text-[#0F172A]">
+                  <label className="block text-base font-bold text-white">
                     {t(lang, 'New MAC Address', 'Nouvelle Adresse MAC')}
                   </label>
                   <input
@@ -505,13 +505,13 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                     onChange={(e) => setRegMac(formatMacInput(e.target.value))}
                     placeholder="00:1A:79:12:34:56"
                     maxLength={17}
-                    className="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-[#0F172A] font-mono font-bold tabular-nums"
+                    className="w-full px-4 py-3.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-white placeholder:text-slate-500 font-mono font-bold tabular-nums"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className="block text-base font-bold text-[#0F172A]">Device Key</label>
+                    <label className="block text-base font-bold text-white">Device Key</label>
                     <input
                       type="text"
                       value={regKey}
@@ -519,17 +519,17 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                         setRegKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
                       }
                       maxLength={6}
-                      className="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-[#0F172A] font-mono font-bold tabular-nums"
+                      className="w-full px-4 py-3.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-white font-mono font-bold tabular-nums"
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="block text-base font-bold text-[#0F172A]">
+                    <label className="block text-base font-bold text-white">
                       {t(lang, 'Platform', 'Plateforme')}
                     </label>
                     <select
                       value={regPlatform}
                       onChange={(e) => setRegPlatform(e.target.value as DevicePlatform)}
-                      className="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-[#0F172A] text-base font-semibold"
+                      className="w-full px-4 py-3.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-white text-base font-semibold"
                     >
                       <option value="android_tv">Android TV</option>
                       <option value="google_tv">Google TV</option>
@@ -543,7 +543,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 </div>
 
                 {loginError && (
-                  <div className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                  <div className="text-sm font-semibold text-pink-200 bg-pink-500/15 border border-pink-500/40 rounded-xl px-4 py-3">
                     {loginError}
                   </div>
                 )}
@@ -551,7 +551,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-4 px-5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-base font-bold rounded-xl transition-colors cursor-pointer"
+                  className="w-full py-4 px-5 diamond-gradient-cta text-white text-base font-bold rounded-xl transition-all cursor-pointer"
                 >
                   {submitting
                     ? t(lang, 'Registering...', 'Enregistrement...')
@@ -563,17 +563,17 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
 
           {/* Right Panel: Bidirectional Sync + Permanent Identity Info */}
           <div className="lg:col-span-6 space-y-6">
-            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-7 space-y-5 card-interactive">
+            <div className="rounded-2xl diamond-glass p-6 sm:p-7 space-y-5 card-interactive">
               <div className="space-y-2">
-                <div className="text-lg font-extrabold text-[#0F172A] flex items-center gap-2">
-                  <Cloud className="w-5 h-5 text-[#1D4ED8]" />
+                <div className="text-lg font-extrabold text-white flex items-center gap-2">
+                  <Cloud className="w-5 h-5 text-[#00E5FF]" />
                   {t(
                     lang,
                     'Two-Way Sync: TV App ↔ Web Portal',
                     'Synchronisation Bidirectionnelle App TV ↔ Site Web'
                   )}
                 </div>
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
                   {t(
                     lang,
                     'Your MAC Address and Device Key are permanent: even after uninstalling and reinstalling the application, your customer recovers the exact same MAC, Device Key, and all saved playlists.',
@@ -582,12 +582,12 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#1E293B]">
                 <div className="space-y-1.5">
-                  <div className="text-sm font-mono font-bold text-[#D97706]">
+                  <div className="text-sm font-mono font-bold text-[#00E5FF]">
                     01. {t(lang, 'Added on TV', 'Ajout sur TV')}
                   </div>
-                  <p className="text-sm text-slate-600 leading-relaxed">
+                  <p className="text-sm text-[#94A3B8] leading-relaxed">
                     {t(
                       lang,
                       'Any playlist added inside the Android TV app is automatically synced here to your Web account.',
@@ -596,10 +596,10 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-sm font-mono font-bold text-[#D97706]">
+                  <div className="text-sm font-mono font-bold text-[#A855F7]">
                     02. {t(lang, 'Added on Web', 'Ajout sur Web')}
                   </div>
-                  <p className="text-sm text-slate-600 leading-relaxed">
+                  <p className="text-sm text-[#94A3B8] leading-relaxed">
                     {t(
                       lang,
                       'Add an M3U link or Xtream Codes from this website: it appears immediately on your TV.',
@@ -608,10 +608,10 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-sm font-mono font-bold text-[#D97706]">
+                  <div className="text-sm font-mono font-bold text-[#EC4899]">
                     03. {t(lang, 'Reinstallation', 'Réinstallation')}
                   </div>
-                  <p className="text-sm text-slate-600 leading-relaxed">
+                  <p className="text-sm text-[#94A3B8] leading-relaxed">
                     {t(
                       lang,
                       'If the app is reinstalled, the MAC, Device Key, and playlists are restored automatically.',
@@ -644,19 +644,19 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
 
   const licenseAccent =
     connectedDevice.licenseType === 'expired'
-      ? 'text-red-600'
+      ? 'text-[#EC4899]'
       : connectedDevice.licenseType === 'trial_7_days'
-        ? 'text-[#D97706]'
-        : 'text-emerald-700';
+        ? 'text-[#00E5FF]'
+        : 'text-emerald-400';
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8 animate-fade-up">
       {/* Device Summary Bar */}
-      <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-5 sm:p-8 space-y-6 shadow-xs">
+      <div className="rounded-2xl diamond-glass p-5 sm:p-8 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
-              <span className="text-emerald-700 font-bold">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#94A3B8]">
+              <span className="text-emerald-400 font-bold">
                 {t(
                   lang,
                   'Synced Device (TV ↔ Web Portal)',
@@ -671,10 +671,10 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               </span>
             </div>
             <div className="flex flex-wrap items-baseline gap-4">
-              <h1 className="text-2xl sm:text-3xl font-extrabold font-mono text-[#0F172A] tracking-wider tabular-nums">
+              <h1 className="text-2xl sm:text-3xl font-extrabold font-mono text-white tracking-wider tabular-nums">
                 {connectedDevice.macAddress}
               </h1>
-              <span className="text-base text-[#D97706] font-mono font-bold tabular-nums">
+              <span className="text-base text-[#00E5FF] font-mono font-bold tabular-nums">
                 Device Key : {connectedDevice.deviceKey}
               </span>
             </div>
@@ -694,7 +694,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                     setSyncingApk(false);
                   }
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-sm font-bold text-emerald-800 rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-sm font-bold text-emerald-300 rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-4 h-4 ${syncingApk ? 'animate-spin' : ''}`} />
                 {syncingApk
@@ -705,22 +705,22 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('tv-preview')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-sm font-bold text-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Tv className="w-4 h-4 text-[#1D4ED8]" />
+              <Tv className="w-4 h-4 text-[#00E5FF]" />
               {t(lang, 'TV Preview', 'Aperçu TV')}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('activation')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-sm font-bold text-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 diamond-gradient-cta text-sm font-bold text-white rounded-xl transition-all whitespace-nowrap cursor-pointer"
             >
               {t(lang, 'Activate / Extend', 'Activer / Prolonger')}
             </button>
             <button
               type="button"
               onClick={onDisconnectDevice}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-sm font-bold text-slate-700 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-sm font-bold text-[#94A3B8] hover:text-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               {t(lang, 'Switch Device', 'Changer d’appareil')}
@@ -729,9 +729,9 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
         </div>
 
         {/* License Metrics Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-[#1E293B]">
           <div>
-            <div className="text-sm font-semibold text-slate-500">
+            <div className="text-sm font-semibold text-[#94A3B8]">
               {t(lang, 'License Status', 'Statut de la licence')}
             </div>
             <div className={`text-xl font-extrabold mt-1 ${licenseAccent}`}>
@@ -739,22 +739,22 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             </div>
           </div>
           <div>
-            <div className="text-sm font-semibold text-slate-500">
+            <div className="text-sm font-semibold text-[#94A3B8]">
               {connectedDevice.licenseType === 'trial_7_days'
                 ? t(lang, 'Trial Countdown', 'Compte à rebours essai')
                 : t(lang, 'Expiration Date', 'Date d’expiration')}
             </div>
-            <div className="text-xl font-extrabold text-[#0F172A] font-mono tabular-nums mt-1">
+            <div className="text-xl font-extrabold text-white font-mono tabular-nums mt-1">
               {connectedDevice.licenseType === 'trial_7_days' && countdown
                 ? countdown
                 : formattedExpiry}
             </div>
           </div>
           <div>
-            <div className="text-sm font-semibold text-slate-500">
+            <div className="text-sm font-semibold text-[#94A3B8]">
               {t(lang, 'Synced Playlists · PIN Code', 'Playlists synchronisées · Code PIN')}
             </div>
-            <div className="text-xl font-extrabold text-[#0F172A] font-mono tabular-nums mt-1">
+            <div className="text-xl font-extrabold text-white font-mono tabular-nums mt-1">
               {playlists.length} {t(lang, 'active', 'active(s)')} · PIN{' '}
               {connectedDevice.parentalPin}
             </div>
@@ -763,7 +763,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
       </div>
 
       {settingsFeedback && (
-        <div className="rounded-xl bg-blue-50 border border-blue-200 px-5 py-3.5 text-base font-semibold text-[#1D4ED8] flex items-center gap-2.5">
+        <div className="rounded-xl bg-[#00E5FF]/10 border border-[#00E5FF]/40 px-5 py-3.5 text-base font-semibold text-[#00E5FF] flex items-center gap-2.5">
           <Check className="w-5 h-5 shrink-0" />
           <span>{settingsFeedback}</span>
         </div>
@@ -772,17 +772,17 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
       {/* Main Workspace Grid: Playlists Manager + Remote App Settings */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Playlists Manager (8 columns) */}
-        <div className="lg:col-span-8 rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
-          <div className="p-5 sm:p-6 border-b border-slate-200 bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="lg:col-span-8 rounded-2xl diamond-glass overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-[#1E293B] bg-[#070B14]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-xl font-extrabold text-[#0F172A]">
+              <h2 className="text-xl font-extrabold text-white">
                 {t(
                   lang,
                   'Synced Playlists (TV Application & Website)',
                   'Playlists Synchronisées (Application TV & Site Web)'
                 )}
               </h2>
-              <p className="text-sm text-slate-600 mt-0.5">
+              <p className="text-sm text-[#94A3B8] mt-0.5">
                 {t(
                   lang,
                   'Playlists added from your Android TV app or from this website appear here and are preserved even after reinstallation.',
@@ -794,7 +794,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               <button
                 type="button"
                 onClick={() => openPlaylistModal('m3u')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 diamond-gradient-cta text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 {t(lang, 'Add M3U', 'Ajouter M3U')}
@@ -802,9 +802,9 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               <button
                 type="button"
                 onClick={() => openPlaylistModal('xtream')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-[#0F172A] text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
-                <Server className="w-4 h-4 text-[#1D4ED8]" />
+                <Server className="w-4 h-4 text-[#00E5FF]" />
                 {t(lang, 'Add Xtream Codes', 'Ajouter Xtream Codes')}
               </button>
             </div>
@@ -812,14 +812,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
 
           {playlists.length === 0 ? (
             <div className="p-10 sm:p-12 text-center space-y-4">
-              <div className="text-lg font-extrabold text-[#0F172A]">
+              <div className="text-lg font-extrabold text-white">
                 {t(
                   lang,
                   'No playlists attached to this device yet',
                   'Aucune playlist attachée à cet appareil'
                 )}
               </div>
-              <p className="text-sm sm:text-base text-slate-600 max-w-md mx-auto">
+              <p className="text-sm sm:text-base text-[#94A3B8] max-w-md mx-auto">
                 {t(
                   lang,
                   'Add your own M3U/M3U8 link or Xtream Codes credentials here or from the Android TV app: everything will sync automatically.',
@@ -829,41 +829,41 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               <button
                 type="button"
                 onClick={() => openPlaylistModal('m3u')}
-                className="inline-flex items-center gap-2 px-5 py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3 diamond-gradient-cta text-white text-sm font-bold rounded-xl cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 {t(lang, 'Add My First Playlist', 'Ajouter ma première playlist')}
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-[#1E293B]">
               {playlists.map((pl) => (
                 <div
                   key={pl.id}
-                  className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#F8FAFC] transition-colors"
+                  className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#162036]/60 transition-colors"
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                      <span className="text-lg font-extrabold text-[#0F172A] truncate">
+                      <span className="text-lg font-extrabold text-white truncate">
                         {pl.name}
                       </span>
-                      <span className="text-xs font-mono font-bold text-[#1D4ED8]">
+                      <span className="text-xs font-mono font-bold text-[#00E5FF]">
                         {pl.type === 'm3u' ? 'M3U / M3U8' : 'Xtream API'}
                       </span>
                       {pl.isDefault && (
-                        <span className="text-xs text-emerald-700 font-bold">
+                        <span className="text-xs text-emerald-400 font-bold">
                           · {t(lang, 'Active by default', 'Active par défaut')}
                         </span>
                       )}
                       {pl.isPinProtected && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#D97706]">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#EC4899]">
                           · <Lock className="w-3.5 h-3.5" />{' '}
                           {t(lang, 'PIN Protected', 'Protégée par PIN')}
                         </span>
                       )}
                     </div>
 
-                    <div className="text-sm text-slate-600 font-mono truncate max-w-xl">
+                    <div className="text-sm text-[#94A3B8] font-mono truncate max-w-xl">
                       {pl.type === 'm3u'
                         ? pl.m3uUrl
                         : `${pl.serverUrl} · user: ${pl.username}`}
@@ -891,9 +891,9 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                           );
                         }}
                         title={t(lang, 'Set as default', 'Définir par défaut')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-xs font-bold text-[#0F172A] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-xs font-bold text-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                       >
-                        <Star className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                        <Star className="w-3.5 h-3.5 text-[#00E5FF]" />
                         {t(lang, 'Default', 'Par défaut')}
                       </button>
                     )}
@@ -901,7 +901,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       type="button"
                       onClick={() => openPlaylistModal(pl.type, pl)}
                       title={t(lang, 'Edit', 'Modifier')}
-                      className="p-2.5 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-slate-700 hover:text-[#0F172A] rounded-lg transition-colors cursor-pointer"
+                      className="p-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-[#94A3B8] hover:text-white rounded-xl transition-colors cursor-pointer"
                     >
                       <Edit3 className="w-4 h-4" />
                     </button>
@@ -918,7 +918,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                         );
                       }}
                       title={t(lang, 'Delete', 'Supprimer')}
-                      className="p-2.5 bg-[#F8FAFC] hover:bg-red-50 border border-slate-300 hover:border-red-300 text-slate-700 hover:text-red-700 rounded-lg transition-colors cursor-pointer"
+                      className="p-2.5 bg-[#070B14] hover:bg-pink-500/20 border border-[#1E293B] hover:border-pink-500/40 text-[#94A3B8] hover:text-pink-200 rounded-xl transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -930,12 +930,12 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
         </div>
 
         {/* Remote TV App Settings (4 columns) */}
-        <div className="lg:col-span-4 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 space-y-6">
+        <div className="lg:col-span-4 rounded-2xl diamond-glass p-6 space-y-6">
           <div>
-            <h2 className="text-xl font-extrabold text-[#0F172A]">
+            <h2 className="text-xl font-extrabold text-white">
               {t(lang, 'Remote TV Settings', 'Réglages à distance TV')}
             </h2>
-            <p className="text-sm text-slate-600 mt-0.5">
+            <p className="text-sm text-[#94A3B8] mt-0.5">
               {t(
                 lang,
                 'Push commands directly to the Android TV application.',
@@ -945,13 +945,13 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
           </div>
 
           {/* Parental PIN Control */}
-          <div className="space-y-3 pt-4 border-t border-slate-200">
+          <div className="space-y-3 pt-4 border-t border-[#1E293B]">
             <div className="flex items-center justify-between">
-              <span className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-                <Shield className="w-4 h-4 text-[#1D4ED8]" />
+              <span className="text-base font-bold text-white flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#00E5FF]" />
                 {t(lang, 'Parental PIN Code', 'Code PIN parental')}
               </span>
-              <span className="font-mono text-sm font-bold text-slate-700 tabular-nums">
+              <span className="font-mono text-sm font-bold text-[#00E5FF] tabular-nums">
                 {t(lang, 'Current:', 'Actuel :')} {connectedDevice.parentalPin}
               </span>
             </div>
@@ -964,7 +964,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 placeholder={t(lang, 'New PIN (4 digits)', 'Nouveau PIN (4 chiffres)')}
                 value={customPin}
                 onChange={(e) => setCustomPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
-                className="flex-1 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-sm font-mono font-bold text-[#0F172A] tabular-nums"
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500 tabular-nums"
               />
               <button
                 type="button"
@@ -981,7 +981,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                     )
                   );
                 }}
-                className="px-4 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-40 text-white text-sm font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                className="px-4 py-2.5 bg-[#00E5FF] hover:bg-[#38EDFF] disabled:opacity-40 text-[#070B14] text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 {t(lang, 'Apply', 'Appliquer')}
               </button>
@@ -999,17 +999,17 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                   )
                 );
               }}
-              className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-lg transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-sm font-bold text-white rounded-xl transition-colors cursor-pointer"
             >
-              <KeyRound className="w-4 h-4 text-[#1D4ED8]" />
+              <KeyRound className="w-4 h-4 text-[#00E5FF]" />
               {t(lang, 'Reset Default PIN (0000)', 'Réinitialiser le PIN par défaut (0000)')}
             </button>
           </div>
 
           {/* TV Theme */}
-          <div className="space-y-2.5 pt-4 border-t border-slate-200">
-            <label className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-              <Palette className="w-4 h-4 text-[#1D4ED8]" />
+          <div className="space-y-2.5 pt-4 border-t border-[#1E293B]">
+            <label className="text-base font-bold text-white flex items-center gap-2">
+              <Palette className="w-4 h-4 text-[#00E5FF]" />
               {t(lang, 'Default TV App Theme', 'Thème par défaut de l’app TV')}
             </label>
             <select
@@ -1021,18 +1021,18 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                   t(lang, 'TV theme updated remotely.', 'Thème TV mis à jour à distance.')
                 );
               }}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-sm font-semibold text-[#0F172A]"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-semibold text-white"
             >
-              <option value="sapphire_dark">Sapphire Dark (Default Diamond+)</option>
+              <option value="sapphire_dark">DIAMONDPlus Neon Dark (Default)</option>
               <option value="obsidian_pro">Obsidian Pro OLED</option>
               <option value="midnight_cinema">Midnight Cinema</option>
             </select>
           </div>
 
           {/* Stream Format & Language (Default English first) */}
-          <div className="grid grid-cols-2 gap-3 pt-4 border-t border-slate-200">
+          <div className="grid grid-cols-2 gap-3 pt-4 border-t border-[#1E293B]">
             <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-700">
+              <label className="text-sm font-bold text-[#94A3B8]">
                 {t(lang, 'Stream Format', 'Format de flux')}
               </label>
               <select
@@ -1043,14 +1043,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                     t(lang, 'Stream format updated.', 'Format de flux mis à jour.')
                   );
                 }}
-                className="w-full px-3 py-2.5 rounded-lg bg-white border border-slate-300 text-sm text-[#0F172A] font-mono font-bold"
+                className="w-full px-3 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] text-sm text-white font-mono font-bold"
               >
                 <option value="m3u8">HLS (.m3u8)</option>
                 <option value="ts">MPEG-TS (.ts)</option>
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-700">
+              <label className="text-sm font-bold text-[#94A3B8]">
                 {t(lang, 'TV Language', 'Langue TV')}
               </label>
               <select
@@ -1065,7 +1065,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                     )
                   );
                 }}
-                className="w-full px-3 py-2.5 rounded-lg bg-white border border-slate-300 text-sm font-semibold text-[#0F172A]"
+                className="w-full px-3 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] text-sm font-semibold text-white"
               >
                 <option value="en">English (Default)</option>
                 <option value="fr">Français (FR)</option>
@@ -1076,7 +1076,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
           </div>
 
           {/* Clear Remote Cache */}
-          <div className="space-y-2 pt-4 border-t border-slate-200">
+          <div className="space-y-2 pt-4 border-t border-[#1E293B]">
             <button
               type="button"
               onClick={async () => {
@@ -1089,9 +1089,9 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                   )
                 );
               }}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-sm font-bold text-[#0F172A] rounded-lg transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-sm font-bold text-white rounded-xl transition-colors cursor-pointer"
             >
-              <RefreshCw className="w-4 h-4 text-[#1D4ED8]" />
+              <RefreshCw className="w-4 h-4 text-[#00E5FF]" />
               {t(lang, 'Clear TV App Cache', 'Vider le cache de l’application TV')}
             </button>
           </div>
@@ -1103,11 +1103,11 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#070B14]/80 backdrop-blur-md flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-6 sm:p-8 space-y-5 shadow-xl animate-fade-up">
+          <div className="w-full max-w-lg rounded-2xl diamond-glass p-6 sm:p-8 space-y-5 shadow-2xl animate-fade-up">
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-extrabold text-[#0F172A]">
+              <h3 className="text-xl font-extrabold text-white">
                 {editingPlaylist
                   ? t(lang, 'Edit Playlist', 'Modifier la playlist')
                   : modalMode === 'm3u'
@@ -1117,7 +1117,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setModalMode(null)}
-                className="p-1.5 text-slate-500 hover:text-[#0F172A] rounded-lg cursor-pointer"
+                className="p-1.5 text-[#94A3B8] hover:text-white rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1125,7 +1125,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
 
             <form onSubmit={handleSavePlaylistSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-bold text-[#0F172A]">
+                <label className="text-sm font-bold text-white">
                   {t(lang, 'Playlist Name', 'Nom de la playlist')}
                 </label>
                 <input
@@ -1135,14 +1135,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                   placeholder={t(lang, 'Ex: Living Room 4K Main', 'Ex: Salon 4K Principal')}
                   value={plName}
                   onChange={(e) => setPlName(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base text-[#0F172A]"
+                  className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base text-white placeholder:text-slate-500"
                 />
               </div>
 
               {modalMode === 'm3u' ? (
                 <>
                   <div className="space-y-1.5">
-                    <label className="text-sm font-bold text-[#0F172A]">URL M3U / M3U8</label>
+                    <label className="text-sm font-bold text-white">URL M3U / M3U8</label>
                     <input
                       type="url"
                       required
@@ -1150,11 +1150,11 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       placeholder="https://server.example/playlist.m3u8"
                       value={plM3uUrl}
                       onChange={(e) => setPlM3uUrl(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-sm font-mono text-[#0F172A]"
+                      className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono text-white placeholder:text-slate-500"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-sm font-bold text-[#0F172A]">
+                    <label className="text-sm font-bold text-white">
                       {t(lang, 'XMLTV EPG URL (optional)', 'URL EPG XMLTV (optionnelle)')}
                     </label>
                     <input
@@ -1163,14 +1163,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       placeholder="https://server.example/epg.xml.gz"
                       value={plEpgUrl}
                       onChange={(e) => setPlEpgUrl(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-sm font-mono text-[#0F172A]"
+                      className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono text-white placeholder:text-slate-500"
                     />
                   </div>
                 </>
               ) : (
                 <>
                   <div className="space-y-1.5">
-                    <label className="text-sm font-bold text-[#0F172A]">
+                    <label className="text-sm font-bold text-white">
                       {t(lang, 'Server URL', 'URL Serveur')}
                     </label>
                     <input
@@ -1180,12 +1180,12 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       placeholder="http://portal.example.com:8080"
                       value={plServerUrl}
                       onChange={(e) => setPlServerUrl(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-sm font-mono text-[#0F172A]"
+                      className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono text-white placeholder:text-slate-500"
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="text-sm font-bold text-[#0F172A]">
+                      <label className="text-sm font-bold text-white">
                         {t(lang, 'Username', 'Identifiant')}
                       </label>
                       <input
@@ -1194,11 +1194,11 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                         maxLength={BLUEPRINT_LIMITS.USERNAME_MAX}
                         value={plUsername}
                         onChange={(e) => setPlUsername(e.target.value)}
-                        className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base text-[#0F172A]"
+                        className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base text-white"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-sm font-bold text-[#0F172A]">
+                      <label className="text-sm font-bold text-white">
                         {t(lang, 'Password', 'Mot de passe')}
                       </label>
                       <input
@@ -1207,7 +1207,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                         maxLength={BLUEPRINT_LIMITS.PASSWORD_MAX}
                         value={plPassword}
                         onChange={(e) => setPlPassword(e.target.value)}
-                        className="w-full px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-300 focus:border-[#1D4ED8] focus:outline-none text-base text-[#0F172A]"
+                        className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base text-white"
                       />
                     </div>
                   </div>
@@ -1215,12 +1215,12 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               )}
 
               <div className="space-y-2.5 pt-2">
-                <label className="flex items-center gap-3 text-sm sm:text-base font-medium text-[#0F172A] cursor-pointer">
+                <label className="flex items-center gap-3 text-sm sm:text-base font-medium text-white cursor-pointer">
                   <input
                     type="checkbox"
                     checked={plPinProtected}
                     onChange={(e) => setPlPinProtected(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[#1D4ED8]"
+                    className="w-4 h-4 rounded accent-[#00E5FF]"
                   />
                   {t(
                     lang,
@@ -1228,12 +1228,12 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                     'Protéger cette playlist par code PIN parental'
                   )}
                 </label>
-                <label className="flex items-center gap-3 text-sm sm:text-base font-medium text-[#0F172A] cursor-pointer">
+                <label className="flex items-center gap-3 text-sm sm:text-base font-medium text-white cursor-pointer">
                   <input
                     type="checkbox"
                     checked={plDefault}
                     onChange={(e) => setPlDefault(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[#1D4ED8]"
+                    className="w-4 h-4 rounded accent-[#00E5FF]"
                   />
                   {t(
                     lang,
@@ -1244,23 +1244,23 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               </div>
 
               {plError && (
-                <div className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                <div className="text-sm font-semibold text-pink-200 bg-pink-500/15 border border-pink-500/40 rounded-xl px-4 py-3">
                   {plError}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#1E293B]">
                 <button
                   type="button"
                   onClick={() => setModalMode(null)}
-                  className="px-4 py-2.5 text-sm font-bold text-slate-600 hover:text-[#0F172A] cursor-pointer"
+                  className="px-4 py-2.5 text-sm font-bold text-[#94A3B8] hover:text-white cursor-pointer"
                 >
                   {t(lang, 'Cancel', 'Annuler')}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-6 py-2.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold rounded-xl transition-colors cursor-pointer"
+                  className="px-6 py-2.5 diamond-gradient-cta text-white text-sm font-bold rounded-xl transition-all cursor-pointer"
                 >
                   {submitting
                     ? t(lang, 'Saving...', 'Enregistrement...')

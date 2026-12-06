@@ -106,14 +106,14 @@ fun SettingUpSplitScreen(
         ) {
             Text(
                 text = "Setting things up",
-                color = Color(0xFF14110B),
+                color = Color.White,
                 fontSize = if (isCompact) 24.sp else 30.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "Connecting to server...",
-                color = Color(0xFF3A2D12),
+                color = Color.White.copy(alpha = 0.85f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -130,21 +130,21 @@ fun SettingUpSplitScreen(
                         .weight(1f)
                         .height(6.dp)
                         .clip(RoundedCornerShape(99.dp))
-                        .background(Color(0x3314110B))
+                        .background(Color.White.copy(alpha = 0.25f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth((progressPercent / 100f).coerceIn(0.05f, 1f))
                             .clip(RoundedCornerShape(99.dp))
-                            .background(Color(0xFF1A1409))
+                            .background(Color.White)
                     )
                 }
                 Text(
                     text = "$progressPercent%",
-                    color = Color(0xFF1A1409),
+                    color = Color.White,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
 
@@ -948,9 +948,10 @@ private fun RailNavItem(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (focused) Color(0x4DF5A623) else Color.Transparent)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (focused) DiamondProColors.FocusOverlay else Color.Transparent)
             .then(
-                if (focused) Modifier.border(2.5.dp, DiamondProColors.GoldPrimary, RoundedCornerShape(12.dp))
+                if (focused) Modifier.border(2.5.dp, DiamondProColors.NeonCyan, RoundedCornerShape(12.dp))
                 else Modifier
             )
             .onFocusChanged { focused = it.isFocused }
@@ -1053,8 +1054,8 @@ private fun BrowseHeroArtworkCard(
                         colorStops = arrayOf(
                             0.0f to Color.Black.copy(alpha = 0.12f),
                             0.55f to Color.Black.copy(alpha = 0.25f),
-                            0.85f to Color(0xD9070912),
-                            1.0f to Color(0xF5070912)
+                            0.85f to Color(0xD9070B14),
+                            1.0f to Color(0xF5070B14)
                         )
                     )
                 )
@@ -1140,7 +1141,7 @@ fun PlaylistsQrSplitScreen(
                 QrCodeBitmapCard(content = portalUrl, sizeDp = 132.dp)
                 Text(
                     text = tr("Scan or visit https://diamondplus.ai.studio/playlist", "Scannez ou visitez https://diamondplus.ai.studio/playlist"),
-                    color = Color(0xFF4A3104),
+                    color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1164,7 +1165,7 @@ fun PlaylistsQrSplitScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF1A1408))
+                            .background(DiamondProColors.BgMidnight)
                             .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) { openWebPortal(context, portalUrl) }
                             .padding(vertical = 11.dp),
                         horizontalArrangement = Arrangement.Center,

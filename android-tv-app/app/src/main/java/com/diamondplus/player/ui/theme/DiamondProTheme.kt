@@ -7,18 +7,26 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,17 +52,16 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -66,13 +73,19 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -153,21 +166,33 @@ fun Modifier.tvOverscanSafePadding(enabled: Boolean = true): Modifier = composed
 }
 
 /**
- * High-contrast Android TV D-Pad Focus Modifier:
+ * High-contrast Android TV D-Pad Focus Modifier ("DiamondPlus Neon Dark"):
  * - Scales the item when focused
- * - Renders a warm Gold highlight tint overlay (`drawWithContent`) AND a 3dp bright Gold border
- *   so the user always sees clearly which item, poster, or button is focused on TV.
- * - Does NOT add a duplicate `.focusable()` before `.clickable()` so `.clickable()` receives D-Pad OK clicks.
+ * - Emits a Neon Cyan glow shadow (0 0 15px rgba(0, 229, 255, 0.35))
+ * - Renders a translucent Neon Cyan overlay (`drawWithContent`) AND a 3dp `#00E5FF` border
+ *   so the user always sees clearly which item, poster, or button is focused on TV in the dark.
  */
 fun Modifier.diamondFocusable(
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(14.dp),
     focusedScale: Float = 1.04f,
-    focusedBorderColor: Color = DiamondProColors.GoldPrimary,
-    focusedOverlayColor: Color = Color(0x3DF5A623)
+    focusedBorderColor: Color = DiamondProColors.NeonCyan,
+    focusedOverlayColor: Color = DiamondProColors.FocusOverlay
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
         .scale(if (focused) focusedScale else 1f)
+        .then(
+            if (focused) {
+                Modifier.shadow(
+                    elevation = 14.dp,
+                    shape = shape,
+                    ambientColor = focusedBorderColor,
+                    spotColor = focusedBorderColor
+                )
+            } else {
+                Modifier
+            }
+        )
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
         .drawWithContent {
             drawContent()
@@ -185,20 +210,32 @@ fun Modifier.diamondFocusable(
 }
 
 /**
- * Complete Android TV D-Pad + Touch Clickable Modifier:
- * Combines high-contrast visual focus highlight (3dp Gold border + Gold surface tint + scale)
+ * Complete Android TV D-Pad + Touch Clickable Modifier ("DiamondPlus Neon Dark"):
+ * Combines high-contrast Neon Cyan focus highlight (glow shadow + 3dp #00E5FF border + tint + scale)
  * with explicit D-Pad OK / Center / Enter key handling and touch click support.
  */
 fun Modifier.tvFocusableClickable(
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(14.dp),
     focusedScale: Float = 1.04f,
-    focusedBorderColor: Color = DiamondProColors.GoldPrimary,
-    focusedOverlayColor: Color = Color(0x3DF5A623),
+    focusedBorderColor: Color = DiamondProColors.NeonCyan,
+    focusedOverlayColor: Color = DiamondProColors.FocusOverlay,
     onClick: () -> Unit
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
         .scale(if (focused) focusedScale else 1f)
+        .then(
+            if (focused) {
+                Modifier.shadow(
+                    elevation = 14.dp,
+                    shape = shape,
+                    ambientColor = focusedBorderColor,
+                    spotColor = focusedBorderColor
+                )
+            } else {
+                Modifier
+            }
+        )
         .clip(shape)
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
         .onPreviewKeyEvent { event ->
@@ -232,35 +269,50 @@ fun Modifier.tvFocusableClickable(
 }
 
 object DiamondProColors {
-    val BgMidnight = Color(0xFF070912)
-    val BgDeepPanel = Color(0xFF0B0E1A)
-    val SurfaceCard = Color(0xFF0F1322)
-    val SurfaceElevated = Color(0xFF141A2C)
-    val BorderSubtle = Color(0xFF1F263D)
-    val BorderLight = Color(0xFF2B3452)
+    // DiamondPlus Neon Dark Palette
+    val BgMidnight = Color(0xFF070B14)          // Deep Midnight Navy (#070B14)
+    val BgDeepPanel = Color(0xFF0A1020)
+    val SurfaceCard = Color(0xCC0F172A)         // Glassmorphism 80% Surface (#0F172A @ 80%)
+    val SurfaceElevated = Color(0xE6162036)
+    val BorderSubtle = Color(0xFF1E293B)        // Thin Glass Border (#1E293B)
+    val BorderLight = Color(0xFF334155)
 
-    val GoldPrimary = Color(0xFFF5A623)
-    val GoldGradientStart = Color(0xFFFAD051)
-    val GoldGradientEnd = Color(0xFFE58600)
-    val GoldTint = Color(0x22F5A623)
-    val GoldBorder = Color(0xB3F5A623)
+    // Primary & Secondary Neon Accents
+    val NeonCyan = Color(0xFF00E5FF)            // Primary Neon Cyan (#00E5FF)
+    val NeonIndigo = Color(0xFF6366F1)          // Gradient Mid Indigo (#6366F1)
+    val NeonPurple = Color(0xFFA855F7)          // Secondary Violet (#A855F7)
+    val NeonFuchsia = Color(0xFFD946EF)         // Signature Gradient End (#D946EF)
+    val NeonMagenta = Color(0xFFEC4899)         // Secondary Magenta (#EC4899)
+    val FocusOverlay = Color(0x3300E5FF)        // High-contrast TV Focus Tint
+
+    // Semantic aliases preserved for all screens (mapped to Neon Cyan / Signature Gradient)
+    val GoldPrimary = NeonCyan
+    val GoldGradientStart = NeonCyan
+    val GoldGradientEnd = NeonFuchsia
+    val GoldTint = Color(0x2600E5FF)
+    val GoldBorder = Color(0xB300E5FF)
 
     val Emerald = Color(0xFF10B981)
     val EmeraldTint = Color(0x1E10B981)
     val EmeraldBorder = Color(0x6610B981)
 
-    val Crimson = Color(0xFFEF4444)
-    val CrimsonDark = Color(0xFFDC2626)
-    val CrimsonTint = Color(0x22EF4444)
-    val CrimsonBorder = Color(0x66EF4444)
+    val Crimson = Color(0xFFEC4899)
+    val CrimsonDark = Color(0xFFDB2777)
+    val CrimsonTint = Color(0x26EC4899)
+    val CrimsonBorder = Color(0x66EC4899)
 
-    val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFF8C96AD)
-    val TextMuted = Color(0xFF5A647B)
+    val TextPrimary = Color(0xFFFFFFFF)         // Pure White (#FFFFFF)
+    val TextSecondary = Color(0xFF94A3B8)       // Soft Slate Blue-Gray (#94A3B8)
+    val TextMuted = Color(0xFF64748B)
 
-    val GoldPanelBrush = Brush.linearGradient(
-        colors = listOf(GoldGradientStart, GoldPrimary, GoldGradientEnd)
+    // Signature Gradient: linear-gradient(135deg, #00E5FF 0%, #6366F1 50%, #D946EF 100%)
+    val SignatureGradientBrush = Brush.linearGradient(
+        colors = listOf(NeonCyan, NeonIndigo, NeonFuchsia)
     )
+    val SecondaryNeonBrush = Brush.linearGradient(
+        colors = listOf(NeonPurple, NeonMagenta)
+    )
+    val GoldPanelBrush = SignatureGradientBrush
 }
 
 @Composable
@@ -273,47 +325,68 @@ fun DiamondProLogo(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
     ) {
         val iconSize = when {
-            !showText -> if (compact) 40.dp else 48.dp
-            compact -> 32.dp
-            else -> 40.dp
+            !showText -> if (compact) 42.dp else 52.dp
+            compact -> 34.dp
+            else -> 42.dp
         }
         Image(
             painter = painterResource(id = R.drawable.ic_diamond_logo),
-            contentDescription = "Diamond+",
+            contentDescription = "DIAMONDPlus",
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(iconSize)
-                .clip(RoundedCornerShape(if (compact) 8.dp else 10.dp))
+                .shadow(
+                    elevation = 10.dp,
+                    shape = RoundedCornerShape(if (compact) 10.dp else 12.dp),
+                    ambientColor = DiamondProColors.NeonCyan,
+                    spotColor = DiamondProColors.NeonCyan
+                )
+                .clip(RoundedCornerShape(if (compact) 10.dp else 12.dp))
+                .border(
+                    width = 1.dp,
+                    color = DiamondProColors.NeonCyan.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(if (compact) 10.dp else 12.dp)
+                )
         )
 
         if (showText) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Diamond+",
-                        color = Color.White,
-                        fontSize = if (compact) 15.sp else 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.5).sp
-                    )
-                    if (showProBadge) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(DiamondProColors.GoldPrimary.copy(alpha = 0.18f))
-                                .border(1.dp, DiamondProColors.GoldPrimary.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "PRO",
-                                color = DiamondProColors.GoldPrimary,
-                                fontSize = if (compact) 9.sp else 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.ExtraBold)) {
+                            append("DIAMOND")
                         }
+                        withStyle(SpanStyle(color = DiamondProColors.NeonCyan, fontWeight = FontWeight.ExtraBold)) {
+                            append("Plus")
+                        }
+                    },
+                    fontSize = if (compact) 16.sp else 21.sp,
+                    letterSpacing = (-0.4).sp
+                )
+                if (showProBadge) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(DiamondProColors.NeonCyan.copy(alpha = 0.14f))
+                            .border(
+                                1.dp,
+                                DiamondProColors.NeonCyan.copy(alpha = 0.55f),
+                                RoundedCornerShape(6.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "4K",
+                            color = DiamondProColors.NeonCyan,
+                            fontSize = if (compact) 9.sp else 10.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
             }
@@ -345,36 +418,59 @@ fun CloseCircleButton(
     }
 }
 
+/**
+ * Reliable Search Bar across Android TV, Fire TV, Google TV, Tablets, and Mobile:
+ * - On Android TV: pressing OK/Center/Enter opens [DiamondTvSearchDialog] backed by a native
+ *   Android [EditText] with `SOFT_INPUT_STATE_ALWAYS_VISIBLE` + forced [InputMethodManager.showSoftInput]
+ *   so the Leanback on-screen keyboard ALWAYS pops up on Mi Box, Shield, Google TV, and Fire Stick.
+ *   When closed via Done/Search or Back, focus returns cleanly to the search bar so D-Pad navigation
+ *   (Left/Right/Up/Down) never gets stuck.
+ * - On Mobile / Tablet: supports instant inline editing with native IME trigger.
+ */
 @Composable
 fun DiamondSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    height: Dp = 42.dp
+    height: Dp = 44.dp
 ) {
+    val context = LocalContext.current
+    val isTv = remember(context) { isTvDevice(context) }
     var containerFocused by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
+    var showTvDialog by remember { mutableStateOf(false) }
     var restoreFocusOnExit by remember { mutableStateOf(false) }
     var imeWasOpenDuringEdit by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val hostView = LocalView.current
     val containerFocusRequester = remember { FocusRequester() }
     val textFieldFocusRequester = remember { FocusRequester() }
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
     val shape = RoundedCornerShape(12.dp)
 
-    // When entering editing mode, focus the BasicTextField and show keyboard.
-    // When exiting editing mode via Back/IME-hide/Done, restore focus to the container after recomposition
-    // so D-Pad Left/Right/Up/Down immediately navigate to neighboring buttons.
+    // Restore focus cleanly to the search bar container after closing the Android TV search dialog
+    LaunchedEffect(showTvDialog) {
+        if (!showTvDialog && restoreFocusOnExit) {
+            restoreFocusOnExit = false
+            delay(80)
+            runCatching { containerFocusRequester.requestFocus() }
+        }
+    }
+
+    // Mobile/Tablet inline editing lifecycle
     LaunchedEffect(isEditing) {
+        if (isTv) return@LaunchedEffect
         if (isEditing) {
             restoreFocusOnExit = true
             imeWasOpenDuringEdit = false
             delay(40)
             runCatching { textFieldFocusRequester.requestFocus() }
             keyboardController?.show()
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT)
         } else {
             imeWasOpenDuringEdit = false
             keyboardController?.hide()
@@ -386,9 +482,8 @@ fun DiamondSearchBar(
         }
     }
 
-    // Automatically exit editing mode & restore D-Pad navigation when the TV remote Back key hides the keyboard
     LaunchedEffect(isEditing, isImeVisible) {
-        if (isEditing) {
+        if (!isTv && isEditing) {
             if (isImeVisible) {
                 imeWasOpenDuringEdit = true
             } else if (imeWasOpenDuringEdit) {
@@ -399,28 +494,52 @@ fun DiamondSearchBar(
         }
     }
 
-    BackHandler(enabled = isEditing) {
+    BackHandler(enabled = !isTv && isEditing) {
         keyboardController?.hide()
         restoreFocusOnExit = true
         isEditing = false
     }
 
-    val isHighlighted = containerFocused || isEditing
+    fun openSearchInput() {
+        if (isTv) {
+            restoreFocusOnExit = true
+            showTvDialog = true
+        } else {
+            isEditing = true
+        }
+    }
+
+    val isHighlighted = containerFocused || isEditing || showTvDialog
 
     Box(
         modifier = modifier
             .height(height)
+            .then(
+                if (isHighlighted) {
+                    Modifier.shadow(
+                        elevation = 14.dp,
+                        shape = shape,
+                        ambientColor = DiamondProColors.NeonCyan,
+                        spotColor = DiamondProColors.NeonCyan
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
-            .background(if (containerFocused && !isEditing) Color(0x3DF5A623) else DiamondProColors.SurfaceCard)
+            .background(
+                if (containerFocused && !isEditing) DiamondProColors.FocusOverlay
+                else DiamondProColors.SurfaceCard
+            )
             .border(
                 width = if (isHighlighted) 2.5.dp else 1.dp,
-                color = if (isHighlighted) DiamondProColors.GoldPrimary else DiamondProColors.BorderLight,
+                color = if (isHighlighted) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
                 shape = shape
             )
             .focusRequester(containerFocusRequester)
             .onFocusChanged { state ->
                 containerFocused = state.isFocused
-                if (!state.hasFocus && isEditing) {
+                if (!isTv && !state.hasFocus && isEditing) {
                     restoreFocusOnExit = false
                     isEditing = false
                     keyboardController?.hide()
@@ -428,21 +547,20 @@ fun DiamondSearchBar(
             }
             .onPreviewKeyEvent { event ->
                 val code = event.nativeKeyEvent.keyCode
-                if (!isEditing) {
-                    // Navigation mode: OK / Enter enters typing mode; D-Pad arrows navigate freely!
+                if (isTv || !isEditing) {
                     val isSelectKey = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
                         code == android.view.KeyEvent.KEYCODE_ENTER ||
-                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                        code == android.view.KeyEvent.KEYCODE_SEARCH
                     when {
                         isSelectKey && event.type == KeyEventType.KeyDown -> true
                         isSelectKey && event.type == KeyEventType.KeyUp -> {
-                            isEditing = true
+                            openSearchInput()
                             true
                         }
                         else -> false
                     }
                 } else {
-                    // Editing mode: Back / Up / Down (or Left/Right when keyboard is hidden) immediately exit edit mode & move focus
                     when {
                         (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) -> {
                             if (event.type == KeyEventType.KeyUp) {
@@ -493,8 +611,8 @@ fun DiamondSearchBar(
                 }
             }
             .then(
-                if (!isEditing) {
-                    Modifier.clickable { isEditing = true }
+                if (isTv || !isEditing) {
+                    Modifier.clickable { openSearchInput() }
                 } else {
                     Modifier
                 }
@@ -510,15 +628,15 @@ fun DiamondSearchBar(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
-                contentDescription = "Rechercher",
-                tint = if (isHighlighted || query.isNotEmpty()) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
+                contentDescription = "Search",
+                tint = if (isHighlighted || query.isNotEmpty()) DiamondProColors.NeonCyan else DiamondProColors.TextSecondary,
                 modifier = Modifier.size(18.dp)
             )
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (isEditing) {
+                if (!isTv && isEditing) {
                     BasicTextField(
                         value = query,
                         onValueChange = onQueryChange,
@@ -528,7 +646,7 @@ fun DiamondSearchBar(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        cursorBrush = SolidColor(DiamondProColors.GoldPrimary),
+                        cursorBrush = SolidColor(DiamondProColors.NeonCyan),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
@@ -565,7 +683,7 @@ fun DiamondSearchBar(
                         text = query.ifEmpty { placeholder },
                         color = if (query.isEmpty()) DiamondProColors.TextSecondary else Color.White,
                         fontSize = 13.sp,
-                        fontWeight = if (query.isEmpty()) FontWeight.Normal else FontWeight.Medium,
+                        fontWeight = if (query.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -582,10 +700,246 @@ fun DiamondSearchBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Effacer",
-                        tint = DiamondProColors.TextSecondary,
+                        contentDescription = "Clear",
+                        tint = DiamondProColors.NeonCyan,
                         modifier = Modifier.size(14.dp)
                     )
+                }
+            }
+        }
+    }
+
+    if (showTvDialog) {
+        DiamondTvSearchDialog(
+            initialQuery = query,
+            placeholder = placeholder,
+            onQueryChange = onQueryChange,
+            onDismiss = { showTvDialog = false }
+        )
+    }
+}
+
+/**
+ * Dedicated Android TV Search Input Dialog using a real native Android [EditText].
+ * Guarantees that Gboard TV / Leanback soft keyboard opens immediately on Mi Box,
+ * Google TV, Fire TV, and Android TV boxes across Live TV, Movies, Series, Multi-Screen, and Player.
+ */
+@Composable
+private fun DiamondTvSearchDialog(
+    initialQuery: String,
+    placeholder: String,
+    onQueryChange: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draft by remember { mutableStateOf(initialQuery) }
+    var editTextRef by remember { mutableStateOf<EditText?>(null) }
+    val context = LocalContext.current
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val dialogView = LocalView.current
+        SideEffect {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            window?.let { win ->
+                win.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+                win.setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+                )
+            }
+        }
+
+        LaunchedEffect(editTextRef) {
+            val et = editTextRef ?: return@LaunchedEffect
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            // Force native focus + soft keyboard show with short retries for Mi Box / Leanback IME
+            delay(80)
+            et.requestFocus()
+            et.setSelection(et.text?.length ?: 0)
+            @Suppress("DEPRECATION")
+            imm?.showSoftInput(et, InputMethodManager.SHOW_FORCED)
+            delay(220)
+            if (et.hasFocus()) {
+                @Suppress("DEPRECATION")
+                imm?.showSoftInput(et, InputMethodManager.SHOW_FORCED)
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xCC070B14))
+                .padding(horizontal = 36.dp, vertical = 28.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth(0.72f)
+                    .widthIn(min = 340.dp, max = 660.dp)
+                    .shadow(
+                        elevation = 20.dp,
+                        shape = RoundedCornerShape(16.dp),
+                        ambientColor = DiamondProColors.NeonCyan,
+                        spotColor = DiamondProColors.NeonCyan
+                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xF00F172A))
+                    .border(
+                        BorderStroke(1.5.dp, DiamondProColors.NeonCyan.copy(alpha = 0.7f)),
+                        RoundedCornerShape(16.dp)
+                    )
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = DiamondProColors.NeonCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = tr("Search", "Rechercher"),
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Text(
+                        text = tr("Type with TV keyboard · Press Search / Back", "Tapez avec le clavier TV · Appuyez sur Rechercher / Retour"),
+                        color = DiamondProColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(DiamondProColors.BgMidnight)
+                        .border(2.dp, DiamondProColors.NeonCyan, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth(),
+                        factory = { ctx ->
+                            EditText(ctx).apply {
+                                hint = placeholder
+                                setText(initialQuery)
+                                setTextColor(android.graphics.Color.WHITE)
+                                setHintTextColor(android.graphics.Color.parseColor("#94A3B8"))
+                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                                typeface = Typeface.DEFAULT_BOLD
+                                background = null
+                                gravity = Gravity.CENTER_VERTICAL
+                                isSingleLine = true
+                                isFocusable = true
+                                isFocusableInTouchMode = true
+                                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                                imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                                setSelection(text?.length ?: 0)
+
+                                addTextChangedListener(object : TextWatcher {
+                                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                                        val value = s?.toString().orEmpty()
+                                        draft = value
+                                        onQueryChange(value)
+                                    }
+                                    override fun afterTextChanged(s: Editable?) = Unit
+                                })
+
+                                setOnEditorActionListener { v, actionId, keyEvent ->
+                                    val isDone = actionId == EditorInfo.IME_ACTION_SEARCH ||
+                                        actionId == EditorInfo.IME_ACTION_DONE ||
+                                        actionId == EditorInfo.IME_ACTION_GO ||
+                                        (keyEvent != null && keyEvent.keyCode == android.view.KeyEvent.KEYCODE_ENTER)
+                                    if (isDone) {
+                                        val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                        imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                                        onDismiss()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+
+                                editTextRef = this
+                            }
+                        },
+                        update = { et ->
+                            if (et.text?.toString() != draft) {
+                                et.setText(draft)
+                                et.setSelection(draft.length)
+                            }
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (draft.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.BgMidnight)
+                                .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(10.dp))
+                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
+                                    draft = ""
+                                    onQueryChange("")
+                                    editTextRef?.setText("")
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = tr("Clear", "Effacer"),
+                                color = DiamondProColors.TextSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.SignatureGradientBrush)
+                            .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
+                                editTextRef?.let { et ->
+                                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                    imm?.hideSoftInputFromWindow(et.windowToken, 0)
+                                }
+                                onDismiss()
+                            }
+                            .padding(horizontal = 22.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = tr("Search", "Valider"),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
             }
         }
@@ -607,7 +961,7 @@ fun QrCodeBitmapCard(
             for (y in 0 until height) {
                 val offset = y * width
                 for (x in 0 until width) {
-                    pixels[offset + x] = if (matrix.get(x, y)) 0xFF070912.toInt() else 0xFFFFFFFF.toInt()
+                    pixels[offset + x] = if (matrix.get(x, y)) 0xFF070B14.toInt() else 0xFFFFFFFF.toInt()
                 }
             }
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
