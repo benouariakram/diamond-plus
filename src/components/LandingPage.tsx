@@ -30,7 +30,10 @@ import { t, type WebLanguage } from '../lib/i18n';
 interface LandingPageProps {
   lang?: WebLanguage;
   portalSettings?: PortalSettings;
-  onNavigate: (section: AppSection) => void;
+  onNavigate: (
+    section: AppSection,
+    options?: { activationTab?: 'activate' | 'reseller' }
+  ) => void;
   onQuickDeviceAction?: (
     mac: string,
     key: string,
@@ -468,11 +471,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               <button
                 type="button"
-                onClick={() => onNavigate('activation')}
+                onClick={() => onNavigate('activation', { activationTab: 'activate' })}
                 className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-[#D97706] hover:bg-[#B45309] text-white text-base font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
               >
                 <Zap className="w-4 h-4" />
-                {t(lang, 'Activate License / Reseller', 'Activer Licence / Revendeur')}
+                {t(lang, 'Activate License', 'Activer Licence')}
               </button>
 
               <a
@@ -617,24 +620,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               />
             </div>
 
-            <div className="lg:col-span-3 flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-2.5">
+            <div className="lg:col-span-3 flex">
               <button
                 type="button"
                 disabled={quickBusy}
                 onClick={() => void handleQuickSubmit('portal')}
-                className="flex-1 py-3 px-4 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full py-3 px-4 bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 {quickBusy
                   ? t(lang, 'Opening...', 'Ouverture...')
                   : t(lang, 'My Playlists', 'Mes Playlists')}
-              </button>
-              <button
-                type="button"
-                disabled={quickBusy}
-                onClick={() => void handleQuickSubmit('activation')}
-                className="flex-1 py-3 px-4 bg-white hover:bg-slate-100 border-2 border-[#D97706] text-[#B45309] text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {t(lang, 'Activate License', 'Activer Licence')}
               </button>
             </div>
           </div>
@@ -686,7 +681,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('activation')}
+              onClick={() => onNavigate('activation', { activationTab: 'reseller' })}
               className="text-sm sm:text-base font-bold text-[#1D4ED8] hover:text-[#1E40AF] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {t(
@@ -740,7 +735,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="lg:col-span-5 flex lg:justify-end">
             <button
               type="button"
-              onClick={() => onNavigate('activation')}
+              onClick={() => onNavigate('activation', { activationTab: 'activate' })}
               className="inline-flex items-center gap-2 text-base font-bold text-[#D97706] hover:text-[#B45309] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {t(
@@ -825,10 +820,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('activation')}
+                onClick={() => onNavigate('activation', { activationTab: 'activate' })}
                 className="inline-flex items-center gap-2 px-5 py-3 bg-white hover:bg-slate-100 text-[#0F172A] text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {t(lang, 'Activation & Reseller Portal', 'Espace Activation & Revendeurs')}
+                {t(lang, 'Activate Client MAC', 'Activer ma MAC Client')}
               </button>
             </div>
           </div>
@@ -865,7 +860,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('activation')}
+            onClick={() => onNavigate('activation', { activationTab: 'reseller' })}
             className="inline-flex items-center gap-2 px-5 py-3 bg-[#F8FAFC] hover:bg-slate-100 border border-slate-300 text-sm font-bold text-[#1D4ED8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Layers className="w-4 h-4" />
@@ -932,7 +927,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={() => onNavigate('activation')}
+                  onClick={() => onNavigate('activation', { activationTab: 'activate' })}
                   className={`w-full py-4 px-5 text-base font-bold rounded-xl transition-colors cursor-pointer ${
                     plan.highlight
                       ? 'bg-[#D97706] hover:bg-[#B45309] text-white'

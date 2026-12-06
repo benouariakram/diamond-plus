@@ -81,6 +81,9 @@ function DiamondPlusWorkspace() {
   }, []);
 
   const [activeSection, setActiveSection] = useState<AppSection>(initialQuery.section);
+  const [activationViewMode, setActivationViewMode] = useState<'activate' | 'reseller'>(() =>
+    initialQuery.mac ? 'activate' : 'reseller'
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Website Language State (Default: English 'en', 2nd: Français 'fr')
@@ -265,21 +268,27 @@ function DiamondPlusWorkspace() {
     return demoState.playlists[targetId] || [];
   }, [connectedDevice, clientPlaylists, previewDevice, demoState.playlists]);
 
-  const handleNavigate = useCallback((section: AppSection) => {
-    setActiveSection(section);
-    setMobileMenuOpen(false);
-    if (typeof window !== 'undefined') {
-      const targetPath = SECTION_ROUTES[section] || '/accueil';
-      if (window.location.pathname !== targetPath) {
-        try {
-          window.history.pushState({ section }, '', targetPath);
-        } catch {
-          // Ignore pushState restrictions in sandboxed environments
-        }
+  const handleNavigate = useCallback(
+    (section: AppSection, options?: { activationTab?: 'activate' | 'reseller' }) => {
+      if (section === 'activation') {
+        setActivationViewMode(options?.activationTab ?? 'reseller');
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }, []);
+      setActiveSection(section);
+      setMobileMenuOpen(false);
+      if (typeof window !== 'undefined') {
+        const targetPath = SECTION_ROUTES[section] || '/accueil';
+        if (window.location.pathname !== targetPath) {
+          try {
+            window.history.pushState({ section }, '', targetPath);
+          } catch {
+            // Ignore pushState restrictions in sandboxed environments
+          }
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    []
+  );
 
   const handleSignInGoogle = async () => {
     try {
@@ -992,7 +1001,12 @@ function DiamondPlusWorkspace() {
             onSetDefaultPlaylist={handleSetDefaultPlaylist}
             onUpdateDeviceSettings={handleUpdateDeviceSettings}
             onForceSyncDevice={() => handleForceSyncDevice()}
-            onNavigate={handleNavigate}
+            onNavigate={(section) =>
+              handleNavigate(
+                section,
+                section === 'activation' ? { activationTab: 'activate' } : undefined
+              )
+            }
           />
         )}
 
@@ -1006,6 +1020,7 @@ function DiamondPlusWorkspace() {
             portalSettings={portalSettings}
             initialMac={initialQuery.mac}
             initialKey={initialQuery.key}
+            initialViewMode={activationViewMode}
             onSignInGoogle={handleSignInGoogle}
             onActivateMac={handleActivateMac}
             onDeleteDevice={handleDeleteDevice}

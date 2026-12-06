@@ -55,6 +55,7 @@ interface ActivationResellerPortalProps {
   portalSettings?: PortalSettings;
   initialMac?: string;
   initialKey?: string;
+  initialViewMode?: 'activate' | 'reseller';
   onSignInGoogle: () => Promise<void>;
   onActivateMac: (params: {
     macAddress: string;
@@ -75,13 +76,20 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   portalSettings = DEFAULT_PORTAL_SETTINGS,
   initialMac = '',
   initialKey = '',
+  initialViewMode,
   onDeleteDevice,
   onNavigate,
   onOpenDevicePlaylists,
 }) => {
   const [viewMode, setViewMode] = useState<'activate' | 'reseller'>(
-    initialMac ? 'activate' : 'reseller'
+    initialViewMode ?? (initialMac ? 'activate' : 'reseller')
   );
+
+  useEffect(() => {
+    if (initialViewMode) {
+      setViewMode(initialViewMode);
+    }
+  }, [initialViewMode]);
   const [targetMac, setTargetMac] = useState(initialMac ? formatMacInput(initialMac) : '');
   const [targetKey, setTargetKey] = useState(initialKey ? initialKey.replace(/\D/g, '').slice(0, 6) : '');
   const [selectedPlan, setSelectedPlan] = useState<'active_yearly' | 'active_lifetime'>(
