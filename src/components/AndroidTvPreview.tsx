@@ -210,6 +210,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             <div className="lg:col-span-5 bg-[#070912] p-8 flex flex-col items-center justify-evenly gap-6">
               <div className="text-center space-y-2">
                 <div className="inline-flex items-center gap-2.5 text-2xl font-extrabold text-white">
+                  <span className="inline-flex w-10 h-10 rounded-xl overflow-hidden shrink-0 bg-[#0A0F1D]">
+                    <img
+                      src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
+                      alt="Diamond+"
+                      className="w-full h-full object-cover scale-[1.18]"
+                    />
+                  </span>
                   <span>Diamond+</span>
                   <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 border border-[#F5A623]/60 text-[11px] text-[#F5A623]">
                     PRO
@@ -317,8 +324,14 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             {/* Left Vertical Rail on TV/Tablet */}
             {viewportMode !== 'mobile' && (
               <aside className="w-24 sm:w-28 bg-[#0B0E1A] border-r border-[#1F263D] p-3 flex flex-col items-center gap-4 shrink-0">
-                <div className="text-xs font-extrabold text-white tracking-tight pt-1">
-                  Diamond<span className="text-[#F5A623]">+</span>
+                <div className="pt-1">
+                  <span className="inline-flex w-11 h-11 rounded-xl overflow-hidden bg-[#0A0F1D] shadow-sm">
+                    <img
+                      src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
+                      alt="Diamond+"
+                      className="w-full h-full object-cover scale-[1.18]"
+                    />
+                  </span>
                 </div>
 
                 <div className="w-full flex-1 rounded-2xl bg-[#0F1322] border border-[#1F263D] divide-y divide-[#1F263D] flex flex-col justify-between overflow-hidden">
@@ -553,6 +566,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
                   <div className="inline-flex items-center gap-2 text-lg font-extrabold text-white">
+                    <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-[#0A0F1D]">
+                      <img
+                        src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
+                        alt="Diamond+"
+                        className="w-full h-full object-cover scale-[1.18]"
+                      />
+                    </span>
                     <span>Diamond+</span>
                     <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 text-[10px] text-[#F5A623]">
                       PRO
@@ -644,6 +664,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
           <div className="p-7 sm:p-9 flex flex-col justify-between flex-1 gap-6 min-h-[540px]">
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-2 text-lg font-extrabold text-white">
+                <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 bg-[#0A0F1D]">
+                  <img
+                    src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
+                    alt="Diamond+"
+                    className="w-full h-full object-cover scale-[1.18]"
+                  />
+                </span>
                 <span>Diamond+</span>
                 <span className="px-2 py-0.5 rounded bg-[#F5A623]/20 border border-[#F5A623]/50 text-[10px] text-[#F5A623]">
                   PRO
@@ -1141,8 +1168,17 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 <ChevronLeft className="w-5 h-5" />
                 {screen === 'replay' ? 'Replay' : 'Live TV'}
               </button>
-              <span className="text-xs font-extrabold text-white hidden sm:inline">
-                Diamond<span className="text-[#F5A623]">+</span>
+              <span className="hidden sm:inline-flex items-center gap-2 text-xs font-extrabold text-white">
+                <span className="inline-flex w-7 h-7 rounded-lg overflow-hidden shrink-0 bg-[#0A0F1D]">
+                  <img
+                    src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
+                    alt="Diamond+"
+                    className="w-full h-full object-cover scale-[1.18]"
+                  />
+                </span>
+                <span>
+                  Diamond<span className="text-[#F5A623]">+</span>
+                </span>
               </span>
               <div className="relative flex-1 max-w-xl">
                 <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />

@@ -58,12 +58,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -75,6 +77,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.diamondplus.player.R
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
@@ -272,29 +275,19 @@ fun DiamondProLogo(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
     ) {
-        Canvas(modifier = Modifier.size(if (compact) 28.dp else 34.dp)) {
-            val w = size.width
-            val h = size.height
-            val outer = Path().apply {
-                moveTo(w * 0.50f, h * 0.08f)
-                lineTo(w * 0.90f, h * 0.38f)
-                lineTo(w * 0.50f, h * 0.92f)
-                lineTo(w * 0.10f, h * 0.38f)
-                close()
-            }
-            drawPath(path = outer, color = DiamondProColors.GoldPrimary.copy(alpha = 0.25f))
-            drawPath(path = outer, color = DiamondProColors.GoldPrimary, style = Stroke(width = w * 0.08f))
-            val inner = Path().apply {
-                moveTo(w * 0.10f, h * 0.38f)
-                lineTo(w * 0.90f, h * 0.38f)
-                moveTo(w * 0.50f, h * 0.08f)
-                lineTo(w * 0.35f, h * 0.38f)
-                lineTo(w * 0.50f, h * 0.92f)
-                lineTo(w * 0.65f, h * 0.38f)
-                close()
-            }
-            drawPath(path = inner, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = w * 0.045f))
+        val iconSize = when {
+            !showText -> if (compact) 40.dp else 48.dp
+            compact -> 32.dp
+            else -> 40.dp
         }
+        Image(
+            painter = painterResource(id = R.drawable.ic_diamond_logo),
+            contentDescription = "Diamond+",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(iconSize)
+                .clip(RoundedCornerShape(if (compact) 8.dp else 10.dp))
+        )
 
         if (showText) {
             Column {

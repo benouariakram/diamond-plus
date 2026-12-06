@@ -784,16 +784,13 @@ function DiamondPlusWorkspace() {
             }}
             className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-display font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-              <path
-                d="M18 3L32 14L18 33L4 14L18 3Z"
-                stroke="#D97706"
-                strokeWidth="2.5"
-                fill="#F59E0B"
-                fillOpacity="0.18"
+            <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 shadow-xs ring-1 ring-slate-200 bg-[#0A0F1D]">
+              <img
+                src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
+                alt="Diamond+"
+                className="w-full h-full object-cover scale-[1.18]"
               />
-              <path d="M4 14H32M18 3L12.5 14L18 33L23.5 14L18 3Z" stroke="#D97706" strokeWidth="1.6" />
-            </svg>
+            </span>
             <span>
               Diamond<span className="text-[#D97706]">+</span>
             </span>
@@ -1078,16 +1075,13 @@ function DiamondPlusWorkspace() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-3">
               <div className="inline-flex items-center gap-2.5 text-xl font-display font-extrabold text-[#0F172A]">
-                <svg width="24" height="24" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                  <path
-                    d="M18 3L32 14L18 33L4 14L18 3Z"
-                    stroke="#D97706"
-                    strokeWidth="2.5"
-                    fill="#F59E0B"
-                    fillOpacity="0.18"
+                <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 shadow-xs ring-1 ring-slate-200 bg-[#0A0F1D]">
+                  <img
+                    src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
+                    alt="Diamond+"
+                    className="w-full h-full object-cover scale-[1.18]"
                   />
-                  <path d="M4 14H32M18 3L12.5 14L18 33L23.5 14L18 3Z" stroke="#D97706" strokeWidth="1.6" />
-                </svg>
+                </span>
                 <span>
                   Diamond<span className="text-[#D97706]">+</span>
                 </span>

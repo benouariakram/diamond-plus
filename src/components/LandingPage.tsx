@@ -949,12 +949,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
           <div className="lg:col-span-7 rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 sm:p-10 flex flex-col justify-between space-y-8">
             <div className="space-y-4">
-              <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
-                {t(
-                  lang,
-                  `OFFICIAL DOWNLOAD · VERSION ${portalSettings.appVersion} (ANDROID TV & MOBILE)`,
-                  `TÉLÉCHARGEMENT OFFICIEL · VERSION ${portalSettings.appVersion} (ANDROID TV & MOBILE)`
-                )}
+              <div className="flex items-center gap-3.5">
+                <span className="inline-flex w-14 h-14 rounded-2xl overflow-hidden shrink-0 shadow-sm ring-1 ring-slate-200 bg-[#0A0F1D]">
+                  <img
+                    src="/assets/aistudio/1796512543198_0ed14dd6.jpg"
+                    alt="Diamond+ App Icon"
+                    className="w-full h-full object-cover scale-[1.18]"
+                  />
+                </span>
+                <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#1D4ED8]">
+                  {t(
+                    lang,
+                    `OFFICIAL DOWNLOAD · VERSION ${portalSettings.appVersion} (ANDROID TV & MOBILE)`,
+                    `TÉLÉCHARGEMENT OFFICIEL · VERSION ${portalSettings.appVersion} (ANDROID TV & MOBILE)`
+                  )}
+                </div>
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
                 {t(
