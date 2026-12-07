@@ -290,12 +290,16 @@ private fun DiamondProRootHost(
     }.collectAsState(initial = emptyList())
 
     val continueWatching by mediaDao.observeContinueWatching().collectAsState(initial = emptyList())
+    val allWatchProgress by mediaDao.observeAllWatchProgress().collectAsState(initial = emptyList())
+    val watchProgressMap = remember(allWatchProgress) { allWatchProgress.associateBy { it.contentId } }
     val downloads by offlineDownloadManager.downloads.collectAsState()
 
     // Active playback state
     var activeChannel by remember { mutableStateOf<ChannelEntity?>(null) }
     var activeChannelEpg by remember { mutableStateOf<EpgNowNext?>(null) }
     var playingMediaId by remember { mutableStateOf("") }
+    var playingContentType by remember { mutableStateOf("MOVIE") }
+    var playingSeriesId by remember { mutableStateOf<String?>(null) }
     var playingTitle by remember { mutableStateOf("") }
     var playingSubtitle by remember { mutableStateOf("") }
     var playingPosterUrl by remember { mutableStateOf("") }
@@ -407,14 +411,19 @@ private fun DiamondProRootHost(
         posterUrl: String,
         streamUrl: String,
         originRoute: ProRoute,
-        explicitStartMs: Long? = null
+        explicitStartMs: Long? = null,
+        contentType: String = "MOVIE",
+        seriesId: String? = null
     ) {
         scope.launch {
+            val savedProgress = mediaDao.getWatchProgress(mediaId)
             val resumeMs = explicitStartMs
+                ?: savedProgress?.takeIf { !it.isCompleted }?.positionMs
                 ?: localSettings.watchProgressMs[mediaId]
-                ?: mediaDao.getWatchProgress(mediaId)?.positionMs
                 ?: 0L
             playingMediaId = mediaId
+            playingContentType = contentType
+            playingSeriesId = seriesId
             playingTitle = title
             playingSubtitle = subtitle
             playingPosterUrl = posterUrl
@@ -719,13 +728,15 @@ private fun DiamondProRootHost(
                     onOpenSeries = { route = ProRoute.SERIES },
                     onResumeWatch = { item ->
                         launchVodOrOfflinePlayback(
-                            mediaId = item.mediaId,
+                            mediaId = item.contentId,
                             title = item.title,
                             subtitle = item.subtitle,
                             posterUrl = item.posterUrl,
                             streamUrl = item.streamUrl,
                             originRoute = ProRoute.HOME,
-                            explicitStartMs = item.positionMs
+                            explicitStartMs = item.positionMs,
+                            contentType = item.contentType,
+                            seriesId = item.seriesId
                         )
                     }
                 )
@@ -837,7 +848,7 @@ private fun DiamondProRootHost(
                         liveCategoriesCount = liveCategories.size,
                         moviesCategoriesCount = movieCategories.size,
                         seriesCategoriesCount = seriesCategories.size,
-                        watchProgressCount = continueWatching.size,
+                        watchProgressCount = allWatchProgress.size,
                         onSelectLanguage = { lang ->
                             persistSettingsOnly(localSettings.copy(language = lang))
                         },
@@ -1071,6 +1082,7 @@ private fun DiamondProRootHost(
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteVodIds = localSettings.favoriteVodIds,
                     watchProgressMs = localSettings.watchProgressMs,
+                    watchProgressMap = watchProgressMap,
                     downloads = downloads,
                     onBack = { route = ProRoute.HOME },
                     onSwitchToLiveTv = { route = ProRoute.LIVE_TV },
@@ -1114,16 +1126,18 @@ private fun DiamondProRootHost(
                             streamUrl = streamUrl
                         )
                     },
-                    onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs ->
+                    onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs, seriesId, posterUrl ->
                         val matchedVod = allMovies.find { it.id == itemId }
                         launchVodOrOfflinePlayback(
                             mediaId = itemId,
                             title = title,
                             subtitle = subtitle,
-                            posterUrl = matchedVod?.posterUrl.orEmpty(),
+                            posterUrl = posterUrl.ifBlank { matchedVod?.posterUrl.orEmpty() },
                             streamUrl = streamUrl,
                             originRoute = ProRoute.MOVIES,
-                            explicitStartMs = resumeMs
+                            explicitStartMs = resumeMs,
+                            contentType = "MOVIE",
+                            seriesId = seriesId
                         )
                     }
                 )
@@ -1143,6 +1157,7 @@ private fun DiamondProRootHost(
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteVodIds = localSettings.favoriteVodIds,
                     watchProgressMs = localSettings.watchProgressMs,
+                    watchProgressMap = watchProgressMap,
                     downloads = downloads,
                     onBack = { route = ProRoute.HOME },
                     onSwitchToLiveTv = { route = ProRoute.LIVE_TV },
@@ -1184,15 +1199,18 @@ private fun DiamondProRootHost(
                             streamUrl = streamUrl
                         )
                     },
-                    onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs ->
+                    onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs, seriesId, posterUrl ->
+                        val matchedSeries = seriesId?.let { sid -> allSeries.find { it.id == sid } }
                         launchVodOrOfflinePlayback(
                             mediaId = itemId,
                             title = title,
                             subtitle = subtitle,
-                            posterUrl = "",
+                            posterUrl = posterUrl.ifBlank { matchedSeries?.posterUrl.orEmpty() },
                             streamUrl = streamUrl,
                             originRoute = ProRoute.SERIES,
-                            explicitStartMs = resumeMs
+                            explicitStartMs = resumeMs,
+                            contentType = "EPISODE",
+                            seriesId = seriesId
                         )
                     }
                 )
@@ -1244,23 +1262,38 @@ private fun DiamondProRootHost(
                         playingIsLive = true
                         playingStartPositionMs = 0L
                     },
-                    onProgressUpdate = { posMs ->
-                        if (!playingIsLive && playingMediaId.isNotBlank() && posMs > 5_000L) {
-                            val updatedMap = localSettings.watchProgressMs + (playingMediaId to posMs)
+                    onProgressUpdate = { posMs, durMs ->
+                        val completed = computeIsWatchCompleted(posMs, durMs)
+                        if (!playingIsLive && playingMediaId.isNotBlank() && (posMs > 5_000L || completed)) {
+                            val updatedMap = if (completed) {
+                                localSettings.watchProgressMs - playingMediaId
+                            } else {
+                                localSettings.watchProgressMs + (playingMediaId to posMs)
+                            }
                             localSettings = localSettings.copy(watchProgressMs = updatedMap)
+                            val savedSettingsSnapshot = localSettings
+                            val mediaIdSnapshot = playingMediaId
+                            val contentTypeSnapshot = playingContentType
+                            val seriesIdSnapshot = playingSeriesId
+                            val titleSnapshot = playingTitle
+                            val subtitleSnapshot = playingSubtitle
+                            val posterSnapshot = playingPosterUrl
+                            val urlSnapshot = playingUrl
                             scope.launch(Dispatchers.IO) {
-                                localPlaylistStore.saveSettings(localSettings)
+                                localPlaylistStore.saveSettings(savedSettingsSnapshot)
                                 mediaDao.upsertWatchProgress(
                                     WatchProgressEntity(
-                                        mediaId = playingMediaId,
-                                        title = playingTitle,
-                                        subtitle = playingSubtitle,
-                                        mediaType = if (returnRoute == ProRoute.SERIES) "episode" else "movie",
-                                        posterUrl = playingPosterUrl,
-                                        streamUrl = playingUrl,
+                                        contentId = mediaIdSnapshot,
+                                        contentType = contentTypeSnapshot,
+                                        seriesId = seriesIdSnapshot,
+                                        title = titleSnapshot,
+                                        subtitle = subtitleSnapshot,
+                                        posterUrl = posterSnapshot,
+                                        streamUrl = urlSnapshot,
                                         positionMs = posMs,
-                                        durationMs = 0L,
-                                        updatedAt = System.currentTimeMillis()
+                                        durationMs = durMs,
+                                        isCompleted = completed,
+                                        lastUpdated = System.currentTimeMillis()
                                     )
                                 )
                             }

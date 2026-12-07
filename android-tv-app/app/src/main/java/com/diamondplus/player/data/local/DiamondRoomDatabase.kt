@@ -59,18 +59,30 @@ data class EpgProgramEntity(
     val endUtcMillis: Long
 )
 
-@Entity(tableName = "watch_progress", indices = [Index("updatedAt")])
-data class WatchProgressEntity(
-    @PrimaryKey val mediaId: String,
-    val title: String,
-    val subtitle: String,
-    val mediaType: String, // "movie", "series", "live"
-    val posterUrl: String = "",
-    val streamUrl: String,
-    val positionMs: Long,
-    val durationMs: Long,
-    val updatedAt: Long
+@Entity(
+    tableName = "watch_progress",
+    indices = [Index("lastUpdated"), Index("seriesId"), Index("isCompleted")]
 )
+data class WatchProgressEntity(
+    @PrimaryKey val contentId: String,
+    val contentType: String, // "MOVIE" or "EPISODE"
+    val seriesId: String? = null,
+    val title: String = "",
+    val subtitle: String = "",
+    val posterUrl: String = "",
+    val streamUrl: String = "",
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isCompleted: Boolean = false,
+    val lastUpdated: Long = System.currentTimeMillis()
+)
+
+fun computeIsWatchCompleted(positionMs: Long, durationMs: Long): Boolean {
+    if (durationMs <= 0L || positionMs <= 0L) return false
+    val ratio = positionMs.toDouble() / durationMs.toDouble()
+    val remainingMs = (durationMs - positionMs).coerceAtLeast(0L)
+    return ratio >= 0.90 || (durationMs >= 180_000L && remainingMs <= 120_000L)
+}
 
 @Entity(tableName = "downloads", indices = [Index("status"), Index("createdAt")])
 data class DownloadItemEntity(
@@ -219,12 +231,18 @@ interface DiamondMediaDao {
     @Query("DELETE FROM epg_programs")
     suspend fun clearEpg()
 
-    // Watch Progress (Continue Watching)
-    @Query("SELECT * FROM watch_progress ORDER BY updatedAt DESC LIMIT 20")
+    // Watch Progress (Continue Watching, Resume Dialog & Watched Badges)
+    @Query("SELECT * FROM watch_progress WHERE isCompleted = 0 AND positionMs > 15000 ORDER BY lastUpdated DESC LIMIT 20")
     fun observeContinueWatching(): Flow<List<WatchProgressEntity>>
 
-    @Query("SELECT * FROM watch_progress WHERE mediaId = :mediaId LIMIT 1")
-    suspend fun getWatchProgress(mediaId: String): WatchProgressEntity?
+    @Query("SELECT * FROM watch_progress ORDER BY lastUpdated DESC")
+    fun observeAllWatchProgress(): Flow<List<WatchProgressEntity>>
+
+    @Query("SELECT * FROM watch_progress WHERE seriesId = :seriesId ORDER BY lastUpdated DESC")
+    fun observeSeriesWatchProgress(seriesId: String): Flow<List<WatchProgressEntity>>
+
+    @Query("SELECT * FROM watch_progress WHERE contentId = :contentId LIMIT 1")
+    suspend fun getWatchProgress(contentId: String): WatchProgressEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWatchProgress(progress: WatchProgressEntity)
@@ -295,7 +313,7 @@ interface DiamondMediaDao {
         WatchProgressEntity::class,
         DownloadItemEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class DiamondRoomDatabase : RoomDatabase() {

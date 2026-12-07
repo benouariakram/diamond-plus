@@ -356,7 +356,7 @@ fun HomeBrowseScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth().height(72.dp)
             ) {
-                items(continueWatching, key = { it.mediaId }) { item ->
+                items(continueWatching, key = { it.contentId }) { item ->
                     val fraction = if (item.durationMs > 0L) {
                         (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0.04f, 1f)
                     } else 0.1f

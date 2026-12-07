@@ -3,14 +3,16 @@ package com.diamondplus.player.ui.player
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.diamondplus.player.R
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -19,14 +21,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,14 +39,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -63,13 +73,13 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.diamondplus.player.R
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
-import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -135,7 +145,6 @@ fun buildFastDiamondExoPlayer(
     val httpFactory = OkHttpDataSource.Factory(okHttpClient)
         .setUserAgent("VLC/3.0.20 LibVLC/3.0.20")
 
-    // DefaultDataSource wraps httpFactory so BOTH remote HTTP/HTTPS AND offline file:// work seamlessly
     val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
 
     val extractorsFactory = DefaultExtractorsFactory()
@@ -150,7 +159,7 @@ fun buildFastDiamondExoPlayer(
 
 /**
  * Live Inline Mini-Player embedded in Column 3 of Live TV (single click starts live playback immediately,
- * double click opens Fullscreen!).
+ * double click opens Fullscreen). PlayerView focus is strictly blocked so TV D-Pad stays in Compose.
  */
 @kotlin.OptIn(ExperimentalFoundationApi::class)
 @OptIn(UnstableApi::class)
@@ -233,12 +242,19 @@ fun Media3InlineMiniPlayer(
                 (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                     player = miniPlayer
                     useController = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                     keepScreenOn = true
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }
             },
             update = { view ->
                 if (view.player !== miniPlayer) view.player = miniPlayer
+                view.useController = false
+                view.isFocusable = false
+                view.isFocusableInTouchMode = false
+                view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 view.keepScreenOn = true
             },
             modifier = Modifier.fillMaxSize()
@@ -246,7 +262,7 @@ fun Media3InlineMiniPlayer(
 
         if (buffering && errorMsg == null) {
             CircularProgressIndicator(
-                color = DiamondProColors.GoldPrimary,
+                color = DiamondProColors.NeonCyan,
                 strokeWidth = 2.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -262,7 +278,7 @@ fun Media3InlineMiniPlayer(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .background(Color(0xCC0D101B), RoundedCornerShape(8.dp))
+                    .background(Color(0xCC070B14), RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             )
         }
@@ -287,7 +303,7 @@ fun Media3InlineMiniPlayer(
             )
             Text(
                 text = "Plein écran ⛶",
-                color = DiamondProColors.GoldPrimary,
+                color = DiamondProColors.NeonCyan,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -296,15 +312,15 @@ fun Media3InlineMiniPlayer(
 }
 
 /**
- * Full-Featured Commercial Media3 Fullscreen Player:
- * - OK / Enter opens transparent Categories & Channels Quick-Zap Overlay without leaving video
- * - Back closes Quick-Zap Overlay or exits fullscreen directly back to Categories / Channels
- * - Audio Track selector + Built-in & External (.srt) Subtitle importer
- * - Aspect Ratio switcher (Fit / Fill / Zoom 16:9)
- * - Picture-in-Picture (PiP) trigger
- * - External Player launcher (VLC / MX Player)
- * - Auto-saves Continue Watching position & resumes seamlessly
- * - Real-time EPG overlay bar
+ * Full-Featured Commercial Media3 Fullscreen Player optimized for Android TV & Amazon Fire TV remotes:
+ * - PlayerView completely blocks native View focus (`FOCUS_BLOCK_DESCENDANTS`, non-focusable)
+ * - Root key handler never swallows D-Pad events while controls are visible; processes KeyDown only
+ * - Hidden controls: DPAD_CENTER / UP / DOWN opens OSD and auto-focuses Pause; DPAD_LEFT / RIGHT seeks -10s / +10s
+ * - Hardware remote keys: MEDIA_PLAY_PAUSE, MEDIA_REWIND, MEDIA_FAST_FORWARD work anytime
+ * - BackHandler hides controls first, then exits player when controls are already hidden
+ * - Focus-safe custom TV Seekbar (DPAD_LEFT/RIGHT seeks -10s/+10s, DOWN -> Pause, UP -> Verrou/PiP)
+ * - Verrou (Lock) locks D-pad exclusively to the Unlock button
+ * - Auto-saves watch progress (positionMs & durationMs) every 10s, on Pause, on ON_STOP, on ENDED, and onDispose
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -325,22 +341,28 @@ fun Media3FullscreenPlayer(
     epgNowNext: EpgNowNext? = null,
     isInPipMode: Boolean = false,
     onSelectChannelFromDrawer: (ChannelEntity) -> Unit = {},
-    onProgressUpdate: (positionMs: Long) -> Unit = {},
+    onProgressUpdate: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
     onRequestPip: () -> Unit = {},
     onChannelUp: () -> Unit,
     onChannelDown: () -> Unit,
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
-    var osdVisible by remember { mutableStateOf(true) }
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var lastInteractionTick by remember { mutableIntStateOf(0) }
+    var seekFeedbackText by remember { mutableStateOf<String?>(null) }
     var showQuickZap by remember { mutableStateOf(false) }
     var showTrackDialog by remember { mutableStateOf(false) }
     var controlsLocked by remember { mutableStateOf(false) }
+
     var localZapCategoryId by remember(currentCategoryId) { mutableStateOf(currentCategoryId) }
     var localZapSearch by remember(zapSearchQuery) { mutableStateOf(zapSearchQuery) }
     val activeZapCategoryId = if (onZapCategoryChange != null) currentCategoryId else localZapCategoryId
     val activeZapSearch = if (onZapSearchChange != null) zapSearchQuery else localZapSearch
+
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
     var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl) }
@@ -351,8 +373,11 @@ fun Media3FullscreenPlayer(
     var autoTriedSw by remember(streamUrl) { mutableStateOf(false) }
     var retryCounter by remember(streamUrl) { mutableIntStateOf(0) }
     var playbackError by remember(streamUrl) { mutableStateOf<String?>(null) }
-    var currentPosMs by remember { mutableLongStateOf(initialPositionMs) }
-    var totalDurMs by remember { mutableLongStateOf(0L) }
+    var currentPosMs by remember(streamUrl) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
+    var totalDurMs by remember(streamUrl) { mutableLongStateOf(0L) }
+
+    val latestProgressCallback by rememberUpdatedState(onProgressUpdate)
+    val latestIsLiveTv by rememberUpdatedState(isLiveTv)
 
     // External .srt subtitle picker
     val subtitlePicker = rememberLauncherForActivityResult(
@@ -378,22 +403,81 @@ fun Media3FullscreenPlayer(
         buildFastDiamondExoPlayer(context, okHttpClient, trackSelector, softwareMode)
     }
 
-    // Intercept Android system Back button so it never exits the app
+    fun saveProgressNow(forceCompleted: Boolean = false) {
+        if (latestIsLiveTv) return
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: totalDurMs
+        val rawPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val pos = if (forceCompleted && dur > 0L) dur else rawPos
+        if (pos > 0L || dur > 0L) {
+            latestProgressCallback(pos, dur)
+        }
+    }
+
+    fun showSeekBadge(label: String) {
+        seekFeedbackText = label
+    }
+
+    LaunchedEffect(seekFeedbackText) {
+        if (seekFeedbackText != null) {
+            delay(1_100)
+            seekFeedbackText = null
+        }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: totalDurMs
+        val current = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val target = if (dur > 0L) {
+            (current + deltaMs).coerceIn(0L, dur)
+        } else {
+            (current + deltaMs).coerceAtLeast(0L)
+        }
+        exoPlayer.seekTo(target)
+        currentPosMs = target
+        lastInteractionTick += 1
+        showSeekBadge(if (deltaMs < 0L) "-10s · ${formatDurationMs(target)}" else "+10s · ${formatDurationMs(target)}")
+    }
+
+    fun togglePlayPause() {
+        if (exoPlayer.isPlaying) {
+            exoPlayer.pause()
+            saveProgressNow()
+        } else {
+            exoPlayer.play()
+        }
+        lastInteractionTick += 1
+    }
+
+    // Focus requesters for clean TV & Fire TV D-pad routing
+    val rootFocusRequester = remember { FocusRequester() }
+    val pauseFocusRequester = remember { FocusRequester() }
+    val seekbarFocusRequester = remember { FocusRequester() }
+    val lockFocusRequester = remember { FocusRequester() }
+    val unlockFocusRequester = remember { FocusRequester() }
+    val quickZapCategoryFocusRequester = remember { FocusRequester() }
+    val quickZapChannelFocusRequester = remember { FocusRequester() }
+    val catListState = rememberLazyListState()
+    val chanListState = rememberLazyListState()
+
+    // BackHandler: close dialogs/drawers -> hide controls -> exit player (saving progress)
     BackHandler {
         when {
-            controlsLocked -> controlsLocked = false
+            controlsLocked -> {
+                controlsVisible = true
+                runCatching { unlockFocusRequester.requestFocus() }
+            }
             showTrackDialog -> showTrackDialog = false
             showQuickZap -> showQuickZap = false
+            controlsVisible -> controlsVisible = false
             else -> {
-                if (!isLiveTv && exoPlayer.duration > 0L) {
-                    onProgressUpdate(exoPlayer.currentPosition)
-                }
+                saveProgressNow()
                 onExit()
             }
         }
     }
 
-    LaunchedEffect(activeUrl, externalSubtitleUri, exoPlayer, retryCounter) {
+    // Load media item & seek to initialPositionMs (Resume or Start Over)
+    LaunchedEffect(activeUrl, externalSubtitleUri, exoPlayer, retryCounter, initialPositionMs) {
         playbackError = null
         isBuffering = true
         val mediaItemBuilder = MediaItem.Builder().setUri(activeUrl)
@@ -409,25 +493,52 @@ fun Media3FullscreenPlayer(
             mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
         }
         exoPlayer.setMediaItem(mediaItemBuilder.build())
-        if (!isLiveTv && initialPositionMs > 2000L) {
+        if (!isLiveTv && initialPositionMs > 1_000L) {
             exoPlayer.seekTo(initialPositionMs)
+            currentPosMs = initialPositionMs
+        } else {
+            currentPosMs = 0L
         }
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
     }
 
-    // Periodic progress tracker + Continue Watching auto-save
+    // Smooth UI progress ticker (500ms) + Room save every 10 seconds while playing
     LaunchedEffect(exoPlayer, streamUrl, isLiveTv) {
+        var elapsedSinceSaveMs = 0L
         while (true) {
-            delay(2_000)
-            currentPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-            totalDurMs = exoPlayer.duration.coerceAtLeast(0L)
-            if (!isLiveTv && totalDurMs > 30_000L && currentPosMs > 5_000L) {
-                onProgressUpdate(currentPosMs)
+            delay(500L)
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val dur = exoPlayer.duration.coerceAtLeast(0L)
+            currentPosMs = pos
+            if (dur > 0L) totalDurMs = dur
+
+            if (!isLiveTv && exoPlayer.isPlaying) {
+                elapsedSinceSaveMs += 500L
+                if (elapsedSinceSaveMs >= 10_000L) {
+                    elapsedSinceSaveMs = 0L
+                    if (pos > 0L || dur > 0L) {
+                        latestProgressCallback(pos, dur)
+                    }
+                }
             }
         }
     }
 
+    // Save progress immediately when Activity stops (ON_STOP)
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                saveProgressNow()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // ExoPlayer state listener + save progress on Pause, STATE_ENDED, and onDispose
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -435,6 +546,8 @@ fun Media3FullscreenPlayer(
                 if (playing) {
                     isBuffering = false
                     playbackError = null
+                } else {
+                    saveProgressNow()
                 }
             }
 
@@ -442,6 +555,10 @@ fun Media3FullscreenPlayer(
                 isBuffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_READY) {
                     playbackError = null
+                    val d = exoPlayer.duration
+                    if (d > 0L) totalDurMs = d
+                } else if (state == Player.STATE_ENDED) {
+                    saveProgressNow(forceCompleted = true)
                 }
             }
 
@@ -459,23 +576,44 @@ fun Media3FullscreenPlayer(
                     return
                 }
                 playbackError = "Flux indisponible (${error.errorCodeName})"
-                osdVisible = true
+                controlsVisible = true
             }
         }
         exoPlayer.addListener(listener)
         onDispose {
-            if (!isLiveTv && exoPlayer.duration > 30_000L && exoPlayer.currentPosition > 5_000L) {
-                onProgressUpdate(exoPlayer.currentPosition)
-            }
+            saveProgressNow()
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
     }
 
-    LaunchedEffect(osdVisible, playbackError, showQuickZap, showTrackDialog, controlsLocked) {
-        if (osdVisible && playbackError == null && !showQuickZap && !showTrackDialog && !controlsLocked) {
-            delay(5_500)
-            osdVisible = false
+    // Auto-hide OSD controls after 5.5s of inactivity
+    LaunchedEffect(controlsVisible, lastInteractionTick, playbackError, showQuickZap, showTrackDialog, controlsLocked, isPlaying) {
+        if (controlsVisible && playbackError == null && !showQuickZap && !showTrackDialog && !controlsLocked && isPlaying) {
+            delay(5_500L)
+            controlsVisible = false
+        }
+    }
+
+    // Automatic focus orchestration across states (controls visible -> Pause; hidden -> root; locked -> Unlock)
+    LaunchedEffect(controlsVisible, controlsLocked, showQuickZap, showTrackDialog, isInPipMode) {
+        if (isInPipMode || showTrackDialog) return@LaunchedEffect
+        when {
+            controlsLocked -> {
+                delay(60L)
+                runCatching { unlockFocusRequester.requestFocus() }
+            }
+            showQuickZap -> {
+                // Handled by Quick-Zap LaunchedEffect below
+            }
+            controlsVisible -> {
+                delay(60L)
+                runCatching { pauseFocusRequester.requestFocus() }
+            }
+            else -> {
+                delay(50L)
+                runCatching { rootFocusRequester.requestFocus() }
+            }
         }
     }
 
@@ -491,13 +629,6 @@ fun Media3FullscreenPlayer(
             Toast.makeText(context, "Aucun lecteur externe (VLC/MX) trouvé.", Toast.LENGTH_SHORT).show()
         }
     }
-
-    val rootFocusRequester = remember { FocusRequester() }
-    val quickZapCategoryFocusRequester = remember { FocusRequester() }
-    val quickZapChannelFocusRequester = remember { FocusRequester() }
-    val catListState = rememberLazyListState()
-    val chanListState = rememberLazyListState()
-    var rootHasFocus by remember { mutableStateOf(false) }
 
     val drawerCategories = remember(liveCategories) {
         val base = liveCategories.filter { it.id != "RECENT" }.toMutableList()
@@ -527,13 +658,6 @@ fun Media3FullscreenPlayer(
         }
     }
 
-    LaunchedEffect(Unit) {
-        delay(80)
-        if (!showQuickZap && !showTrackDialog) {
-            runCatching { rootFocusRequester.requestFocus() }
-        }
-    }
-
     LaunchedEffect(showQuickZap) {
         if (showQuickZap) {
             val catIdx = drawerCategories.indexOfFirst { it.id == activeZapCategoryId }.coerceAtLeast(0)
@@ -553,176 +677,148 @@ fun Media3FullscreenPlayer(
             if (!focused && drawerCategories.isNotEmpty()) {
                 runCatching { quickZapCategoryFocusRequester.requestFocus() }
             }
-            // Secondary focus pass for slower Android TV boxes
-            delay(100)
-            if (showQuickZap) {
-                if (filteredZapChannels.isNotEmpty()) {
-                    runCatching { quickZapChannelFocusRequester.requestFocus() }
-                } else if (drawerCategories.isNotEmpty()) {
-                    runCatching { quickZapCategoryFocusRequester.requestFocus() }
-                }
-            }
-        } else {
-            delay(60)
-            runCatching { rootFocusRequester.requestFocus() }
         }
     }
+
+    val hasVodSeekbar = !isLiveTv && totalDurMs > 0L
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(rootFocusRequester)
-            .onFocusChanged { rootHasFocus = it.isFocused }
-            .focusable(enabled = !showQuickZap && !showTrackDialog)
+            // Root is focusable ONLY when controls/overlays are hidden so it never steals focus from OSD buttons!
+            .focusable(enabled = !controlsVisible && !showQuickZap && !showTrackDialog && !controlsLocked)
             .onPreviewKeyEvent { event ->
+                // Strictly act on KeyDown only (never trigger actions on both KeyDown and KeyUp)
+                if (event.type != KeyEventType.KeyDown) {
+                    return@onPreviewKeyEvent false
+                }
                 val code = event.nativeKeyEvent.keyCode
-                // When Quick-Zap drawer or Audio/Subtitle dialog is open, ONLY intercept Back/Escape
-                // so D-Pad Up/Down/Left/Right and OK/Enter go directly to the focused drawer items!
-                if (showTrackDialog || showQuickZap) {
-                    val isBackKey = code == android.view.KeyEvent.KEYCODE_BACK ||
-                        code == android.view.KeyEvent.KEYCODE_ESCAPE
-                    when {
-                        isBackKey && event.type == KeyEventType.KeyDown -> true
-                        isBackKey && event.type == KeyEventType.KeyUp -> {
-                            if (showTrackDialog) {
-                                showTrackDialog = false
-                            } else {
-                                showQuickZap = false
-                            }
+
+                // 1. When Verrou (Lock) is active: block ALL D-pad navigation so focus stays locked on Unlock Verrou button
+                if (controlsLocked) {
+                    return@onPreviewKeyEvent when (code) {
+                        KeyEvent.KEYCODE_DPAD_UP,
+                        KeyEvent.KEYCODE_DPAD_DOWN,
+                        KeyEvent.KEYCODE_DPAD_LEFT,
+                        KeyEvent.KEYCODE_DPAD_RIGHT,
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        KeyEvent.KEYCODE_MEDIA_REWIND,
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                            controlsVisible = true
+                            runCatching { unlockFocusRequester.requestFocus() }
                             true
                         }
                         else -> false
                     }
-                } else {
-                    val isSelectKey = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                        code == android.view.KeyEvent.KEYCODE_ENTER ||
-                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-                    val isBackKey = code == android.view.KeyEvent.KEYCODE_BACK ||
-                        code == android.view.KeyEvent.KEYCODE_ESCAPE
-                    val isSideKey = code == android.view.KeyEvent.KEYCODE_DPAD_LEFT ||
-                        code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-                    val isChannelUpKey = code == android.view.KeyEvent.KEYCODE_DPAD_UP ||
-                        code == android.view.KeyEvent.KEYCODE_CHANNEL_UP
-                    val isChannelDownKey = code == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
-                        code == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN
-                    val isMenuKey = code == android.view.KeyEvent.KEYCODE_MENU ||
-                        code == android.view.KeyEvent.KEYCODE_GUIDE ||
-                        code == android.view.KeyEvent.KEYCODE_INFO
+                }
 
-                    if (event.type == KeyEventType.KeyDown) {
-                        when {
-                            isBackKey -> true
-                            isMenuKey -> true
-                            isSelectKey && (controlsLocked || !osdVisible || rootHasFocus) -> true
-                            !controlsLocked && !osdVisible && (isSideKey || isChannelUpKey || isChannelDownKey) -> true
-                            else -> false
+                // 2. Hardware Fire TV & Android TV remote media buttons work ANYTIME
+                when (code) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_SPACE -> {
+                        togglePlayPause()
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        seekBy(-10_000L)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                        seekBy(10_000L)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_CHANNEL_UP -> {
+                        if (isLiveTv && !showQuickZap && !showTrackDialog) {
+                            onChannelUp()
+                            return@onPreviewKeyEvent true
                         }
-                    } else if (event.type == KeyEventType.KeyUp) {
-                        when {
-                            isBackKey -> {
-                                if (osdVisible) {
-                                    osdVisible = false
-                                } else {
-                                    onExit()
-                                }
-                                true
-                            }
-                            isSelectKey -> {
-                                when {
-                                    controlsLocked -> {
-                                        controlsLocked = false
-                                        osdVisible = true
-                                        true
-                                    }
-                                    // If user is focused on the video surface (or OSD is hidden), OK opens Quick-Zap directly on Live TV!
-                                    isLiveTv && (!osdVisible || rootHasFocus) -> {
-                                        showQuickZap = true
-                                        osdVisible = false
-                                        true
-                                    }
-                                    !osdVisible -> {
-                                        osdVisible = true
-                                        true
-                                    }
-                                    rootHasFocus -> {
-                                        osdVisible = false
-                                        true
-                                    }
-                                    else -> {
-                                        // Let focused OSD button handle OK
-                                        false
-                                    }
-                                }
-                            }
-                            isMenuKey -> {
-                                if (isLiveTv) {
-                                    showQuickZap = !showQuickZap
-                                    osdVisible = false
-                                } else {
-                                    osdVisible = !osdVisible
-                                }
-                                true
-                            }
-                            isChannelUpKey -> {
-                                if (!controlsLocked && !osdVisible) {
-                                    osdVisible = true
-                                    onChannelUp()
-                                    true
-                                } else false
-                            }
-                            isChannelDownKey -> {
-                                if (!controlsLocked && !osdVisible) {
-                                    osdVisible = true
-                                    onChannelDown()
-                                    true
-                                } else false
-                            }
-                            isSideKey -> {
-                                if (!controlsLocked && !osdVisible) {
-                                    if (isLiveTv) {
-                                        showQuickZap = true
-                                        osdVisible = false
-                                    } else {
-                                        osdVisible = true
-                                    }
-                                    true
-                                } else false
-                            }
-                            code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-                                code == android.view.KeyEvent.KEYCODE_SPACE -> {
-                                if (!controlsLocked) {
-                                    osdVisible = true
-                                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                                }
-                                true
-                            }
-                            else -> false
+                    }
+                    KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                        if (isLiveTv && !showQuickZap && !showTrackDialog) {
+                            onChannelDown()
+                            return@onPreviewKeyEvent true
                         }
-                    } else false
+                    }
+                    KeyEvent.KEYCODE_MENU,
+                    KeyEvent.KEYCODE_GUIDE,
+                    KeyEvent.KEYCODE_INFO -> {
+                        if (!showTrackDialog) {
+                            if (isLiveTv) {
+                                showQuickZap = !showQuickZap
+                                controlsVisible = false
+                            } else {
+                                controlsVisible = !controlsVisible
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                }
+
+                // 3. When Quick-Zap drawer or Audio/Subtitle dialog is open, let Compose focus handle everything natively
+                if (showTrackDialog || showQuickZap) {
+                    return@onPreviewKeyEvent false
+                }
+
+                // 4. When controlsVisible == true: NEVER swallow DPAD_UP/DOWN/LEFT/RIGHT or DPAD_CENTER/ENTER!
+                //    Reset the auto-hide timer and let Compose's native focus system handle all button navigation & clicks.
+                if (controlsVisible) {
+                    lastInteractionTick += 1
+                    return@onPreviewKeyEvent false
+                }
+
+                // 5. When controlsVisible == false:
+                //    - DPAD_CENTER / ENTER / DPAD_UP / DPAD_DOWN -> show controls and auto-focus Pause button
+                //    - DPAD_LEFT / DPAD_RIGHT -> seek -10s / +10s directly
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        controlsVisible = true
+                        lastInteractionTick += 1
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        seekBy(-10_000L)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        seekBy(10_000L)
+                        true
+                    }
+                    else -> false
                 }
             }
+            // Touch-only tap gesture on background (never uses .clickable() so it cannot intercept D-pad focus!)
             .pointerInput(controlsLocked, showQuickZap) {
                 detectTapGestures {
-                    if (controlsLocked) {
-                        osdVisible = !osdVisible
-                    } else if (showQuickZap) {
-                        showQuickZap = false
-                    } else {
-                        osdVisible = !osdVisible
+                    when {
+                        controlsLocked -> {
+                            controlsVisible = true
+                            runCatching { unlockFocusRequester.requestFocus() }
+                        }
+                        showQuickZap -> showQuickZap = false
+                        else -> {
+                            controlsVisible = !controlsVisible
+                            lastInteractionTick += 1
+                        }
                     }
                 }
             }
     ) {
+        // Video Surface: Completely non-focusable so ExoPlayer / PlayerView NEVER steals D-pad focus
         AndroidView(
             factory = { ctx ->
                 (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                     player = exoPlayer
                     useController = false
-                    keepScreenOn = true
                     isFocusable = false
                     isFocusableInTouchMode = false
-                    descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    keepScreenOn = true
                     resizeMode = aspectMode.resizeMode
                 }
             },
@@ -731,19 +827,48 @@ fun Media3FullscreenPlayer(
                 if (view.resizeMode != aspectMode.resizeMode) {
                     view.resizeMode = aspectMode.resizeMode
                 }
+                view.useController = false
                 view.isFocusable = false
                 view.isFocusableInTouchMode = false
+                view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 view.keepScreenOn = true
             },
             modifier = Modifier.fillMaxSize()
         )
 
+        // Subtle Seek Feedback Badge (when seeking with DPAD_LEFT / RIGHT or REWIND / FAST_FORWARD)
+        AnimatedVisibility(
+            visible = seekFeedbackText != null && !isInPipMode,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(bottom = 96.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xDD070B14))
+                    .border(1.5.dp, DiamondProColors.NeonCyan, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = seekFeedbackText.orEmpty(),
+                    color = DiamondProColors.NeonCyan,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        // Buffering Indicator
         if (isBuffering && playbackError == null && !isInPipMode) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xBB0D101B))
+                    .background(Color(0xCC070B14))
+                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
                     .padding(horizontal = 22.dp, vertical = 14.dp)
             ) {
                 Row(
@@ -751,7 +876,7 @@ fun Media3FullscreenPlayer(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     CircularProgressIndicator(
-                        color = DiamondProColors.GoldPrimary,
+                        color = DiamondProColors.NeonCyan,
                         strokeWidth = 2.5.dp,
                         modifier = Modifier.size(20.dp)
                     )
@@ -765,12 +890,13 @@ fun Media3FullscreenPlayer(
             }
         }
 
+        // Playback Error Overlay
         if (playbackError != null && !isInPipMode) {
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xE80D101B))
+                    .background(Color(0xEE070B14))
                     .border(1.dp, Color(0x66FCA5A5), RoundedCornerShape(16.dp))
                     .padding(horizontal = 26.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -783,38 +909,36 @@ fun Media3FullscreenPlayer(
                     fontWeight = FontWeight.Bold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
+                    PlayerControlButton(
+                        icon = Icons.Rounded.Refresh,
+                        label = "Réessayer",
+                        isPrimary = true,
                         onClick = {
                             playbackError = null
                             retryCounter += 1
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
-                    ) {
-                        Text("Réessayer", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
-                    }
+                        }
+                    )
                     val altUrl = swapLiveExtension(activeUrl)
                     if (altUrl != null) {
-                        Button(
+                        PlayerControlButton(
+                            icon = Icons.Rounded.SwapHoriz,
+                            label = if (altUrl.endsWith(".m3u8")) "HLS (.m3u8)" else "TS (.ts)",
                             onClick = {
                                 playbackError = null
                                 activeUrl = altUrl
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2433))
-                        ) {
-                            Text(if (altUrl.endsWith(".m3u8")) "HLS (.m3u8)" else "TS (.ts)", color = Color.White)
-                        }
+                            }
+                        )
                     }
-                    Button(
-                        onClick = { launchExternalPlayer() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2433))
-                    ) {
-                        Text("VLC / MX", color = Color.White)
-                    }
+                    PlayerControlButton(
+                        icon = Icons.Rounded.OpenInNew,
+                        label = "VLC / MX",
+                        onClick = { launchExternalPlayer() }
+                    )
                 }
             }
         }
 
-        // TRANSPARENT QUICK-ZAP OVERLAY (OK / Enter during Live Fullscreen)
+        // TRANSPARENT QUICK-ZAP OVERLAY (Live TV Categories & Channels)
         if (showQuickZap && !isInPipMode && !controlsLocked) {
             val focusCatIndex by remember(drawerCategories, activeZapCategoryId) {
                 derivedStateOf {
@@ -844,8 +968,8 @@ fun Media3FullscreenPlayer(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(0.68f)
-                        .background(Color(0xEB0A0D16))
-                        .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.45f))
+                        .background(Color(0xEB070B14))
+                        .border(1.dp, DiamondProColors.NeonCyan.copy(alpha = 0.45f))
                         .pointerInput(Unit) { detectTapGestures { /* absorb taps inside drawer */ } }
                         .padding(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -854,7 +978,7 @@ fun Media3FullscreenPlayer(
                     Column(modifier = Modifier.weight(0.40f).fillMaxHeight()) {
                         Text(
                             "CATÉGORIES",
-                            color = DiamondProColors.GoldPrimary,
+                            color = DiamondProColors.NeonCyan,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(bottom = 8.dp)
@@ -877,10 +1001,10 @@ fun Media3FullscreenPlayer(
                                             }
                                         }
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selected) DiamondProColors.GoldTint else Color(0x66161B29))
+                                        .background(if (selected) DiamondProColors.GoldTint else Color(0xCC0F172A))
                                         .border(
                                             1.5.dp,
-                                            if (selected) DiamondProColors.GoldPrimary else Color.Transparent,
+                                            if (selected) DiamondProColors.NeonCyan else Color.Transparent,
                                             RoundedCornerShape(8.dp)
                                         )
                                         .tvFocusableClickable(
@@ -900,7 +1024,7 @@ fun Media3FullscreenPlayer(
                                 ) {
                                     Text(
                                         text = cat.name,
-                                        color = if (selected) DiamondProColors.GoldPrimary else Color.White,
+                                        color = if (selected) DiamondProColors.NeonCyan else Color.White,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -993,10 +1117,10 @@ fun Media3FullscreenPlayer(
                                                 }
                                             }
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(if (active) DiamondProColors.GoldTint else Color(0x66161B29))
+                                            .background(if (active) DiamondProColors.GoldTint else Color(0xCC0F172A))
                                             .border(
                                                 1.5.dp,
-                                                if (active) DiamondProColors.GoldPrimary else Color.Transparent,
+                                                if (active) DiamondProColors.NeonCyan else Color.Transparent,
                                                 RoundedCornerShape(8.dp)
                                             )
                                             .tvFocusableClickable(
@@ -1012,7 +1136,7 @@ fun Media3FullscreenPlayer(
                                     ) {
                                         Text(
                                             text = ch.name,
-                                            color = if (active) DiamondProColors.GoldPrimary else Color.White,
+                                            color = if (active) DiamondProColors.NeonCyan else Color.White,
                                             fontSize = 12.sp,
                                             lineHeight = 16.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -1024,7 +1148,7 @@ fun Media3FullscreenPlayer(
                                             Icon(
                                                 Icons.Rounded.PlayArrow,
                                                 contentDescription = null,
-                                                tint = DiamondProColors.GoldPrimary,
+                                                tint = DiamondProColors.NeonCyan,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -1048,28 +1172,30 @@ fun Media3FullscreenPlayer(
             }
         }
 
-        // SCREEN LOCK UNLOCK CHIP
-        if (controlsLocked && osdVisible && !isInPipMode) {
+        // SCREEN LOCK UNLOCK BUTTON (Only focusable control when Verrou is active)
+        if (controlsLocked && !isInPipMode) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 24.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xDD0A0D16))
-                    .border(1.dp, DiamondProColors.GoldPrimary, RoundedCornerShape(12.dp))
-                    .clickable { controlsLocked = false }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(top = 20.dp, end = 24.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.LockOpen, contentDescription = "Déverrouiller", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
-                    Text("Déverrouiller l'écran", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+                PlayerControlButton(
+                    icon = Icons.Rounded.LockOpen,
+                    label = "Déverrouiller (Verrou)",
+                    isPrimary = true,
+                    modifier = Modifier.focusRequester(unlockFocusRequester),
+                    onClick = {
+                        controlsLocked = false
+                        controlsVisible = true
+                        lastInteractionTick += 1
+                    }
+                )
             }
         }
 
         // MAIN TRANSPARENT OSD OVERLAY (Hidden automatically in PiP mode or when locked)
         AnimatedVisibility(
-            visible = osdVisible && !showQuickZap && !isInPipMode && !controlsLocked,
+            visible = controlsVisible && !showQuickZap && !isInPipMode && !controlsLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -1080,22 +1206,34 @@ fun Media3FullscreenPlayer(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = 0.78f),
+                                Color(0xCC070B14),
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.90f)
+                                Color(0xE6070B14)
                             )
                         )
                     )
                     .padding(horizontal = 24.dp, vertical = 18.dp)
             ) {
-                // Top Info + EPG Bar
+                // Top Info + EPG Bar + Top Action Buttons (Chaînes, Verrou, PiP)
                 Row(
-                    modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         val epgTitle = epgNowNext?.currentTitle?.takeIf { it.isNotBlank() } ?: epgSubtitle
                         val timeRange = epgNowNext?.currentTimeRange.orEmpty()
                         Text(
@@ -1105,16 +1243,21 @@ fun Media3FullscreenPlayer(
                                 if (softwareMode) "SW" else "HW",
                                 aspectMode.label
                             ).joinToString(" · "),
-                            color = DiamondProColors.GoldPrimary,
+                            color = DiamondProColors.NeonCyan,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (epgNowNext != null && epgNowNext.progressFraction > 0f) {
                             LinearProgressIndicator(
                                 progress = { epgNowNext.progressFraction },
-                                color = DiamondProColors.GoldPrimary,
+                                color = DiamondProColors.NeonCyan,
                                 trackColor = Color.White.copy(alpha = 0.2f),
-                                modifier = Modifier.fillMaxWidth(0.55f).height(4.dp).clip(RoundedCornerShape(99.dp))
+                                modifier = Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(99.dp))
                             )
                             if (epgNowNext.nextTitle.isNotBlank()) {
                                 Text(
@@ -1126,135 +1269,152 @@ fun Media3FullscreenPlayer(
                         }
                     }
 
+                    val topRowDownTarget = if (hasVodSeekbar) seekbarFocusRequester else pauseFocusRequester
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (isLiveTv) {
-                            OsdChipButton(
+                            PlayerControlButton(
                                 icon = Icons.Rounded.List,
                                 label = "Chaînes (OK)",
+                                modifier = Modifier.focusProperties { down = topRowDownTarget },
                                 onClick = {
                                     showQuickZap = true
-                                    osdVisible = false
+                                    controlsVisible = false
                                 }
                             )
                         }
-                        OsdChipButton(
+                        PlayerControlButton(
                             icon = Icons.Rounded.Lock,
                             label = "Verrou",
-                            onClick = { controlsLocked = true }
+                            modifier = Modifier
+                                .focusRequester(lockFocusRequester)
+                                .focusProperties { down = topRowDownTarget },
+                            onClick = {
+                                controlsLocked = true
+                                controlsVisible = true
+                            }
                         )
-                        OsdChipButton(
+                        PlayerControlButton(
                             icon = Icons.Rounded.PictureInPictureAlt,
                             label = "PiP",
+                            modifier = Modifier.focusProperties { down = topRowDownTarget },
                             onClick = onRequestPip
                         )
                     }
                 }
 
-                // Bottom Controls + VOD Seekbar
+                // Bottom Controls + Focus-Safe TV Seekbar
                 Column(
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (!isLiveTv && totalDurMs > 0L) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(formatDurationMs(currentPosMs), color = Color.White, fontSize = 11.sp)
-                            Slider(
-                                value = currentPosMs.toFloat().coerceIn(0f, totalDurMs.toFloat()),
-                                valueRange = 0f..totalDurMs.toFloat().coerceAtLeast(1f),
-                                onValueChange = { pos ->
-                                    currentPosMs = pos.toLong()
-                                    exoPlayer.seekTo(currentPosMs)
-                                },
-                                colors = SliderDefaults.colors(
-                                    thumbColor = DiamondProColors.GoldPrimary,
-                                    activeTrackColor = DiamondProColors.GoldPrimary
-                                ),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(formatDurationMs(totalDurMs), color = DiamondProColors.TextSecondary, fontSize = 11.sp)
-                        }
+                    if (hasVodSeekbar) {
+                        TvPlayerSeekbar(
+                            currentPositionMs = currentPosMs,
+                            durationMs = totalDurMs,
+                            seekbarFocusRequester = seekbarFocusRequester,
+                            upFocusRequester = lockFocusRequester,
+                            downFocusRequester = pauseFocusRequester,
+                            onSeekTo = { targetMs ->
+                                exoPlayer.seekTo(targetMs)
+                                currentPosMs = targetMs
+                                lastInteractionTick += 1
+                            },
+                            onStepSeek = { deltaMs -> seekBy(deltaMs) },
+                            onTogglePlayPause = { togglePlayPause() }
+                        )
                     }
+
+                    val bottomRowUpTarget = if (hasVodSeekbar) seekbarFocusRequester else lockFocusRequester
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
-                            onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
-                        ) {
-                            Icon(
-                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = Color(0xFF14110B),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (isPlaying) "Pause" else "Lecture", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
+                        PlayerControlButton(
+                            icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            label = if (isPlaying) "Pause" else "Lecture",
+                            isPrimary = true,
+                            modifier = Modifier
+                                .focusRequester(pauseFocusRequester)
+                                .focusProperties { up = bottomRowUpTarget },
+                            onClick = { togglePlayPause() }
+                        )
 
                         if (!isLiveTv) {
-                            OsdChipButton(
+                            PlayerControlButton(
                                 icon = Icons.Rounded.Replay10,
                                 label = "-10s",
-                                onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }
+                                modifier = Modifier.focusProperties { up = bottomRowUpTarget },
+                                onClick = { seekBy(-10_000L) }
                             )
-                            OsdChipButton(
+                            PlayerControlButton(
                                 icon = Icons.Rounded.Forward10,
                                 label = "+10s",
-                                onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }
+                                modifier = Modifier.focusProperties { up = bottomRowUpTarget },
+                                onClick = { seekBy(10_000L) }
                             )
                         }
 
-                        OsdChipButton(
+                        PlayerControlButton(
                             icon = Icons.Rounded.Subtitles,
                             label = "Audio / Sous-titres",
+                            modifier = Modifier.focusProperties { up = bottomRowUpTarget },
                             onClick = { showTrackDialog = true }
                         )
 
-                        OsdChipButton(
+                        PlayerControlButton(
                             icon = Icons.Rounded.AspectRatio,
                             label = aspectMode.label,
+                            modifier = Modifier.focusProperties { up = bottomRowUpTarget },
                             onClick = {
                                 val entries = AspectMode.entries
                                 aspectMode = entries[(entries.indexOf(aspectMode) + 1) % entries.size]
+                                lastInteractionTick += 1
                             }
                         )
 
-                        OsdChipButton(
+                        PlayerControlButton(
                             icon = Icons.Rounded.OpenInNew,
                             label = "VLC / MX",
+                            modifier = Modifier.focusProperties { up = bottomRowUpTarget },
                             onClick = { launchExternalPlayer() }
                         )
 
                         val altUrl = swapLiveExtension(activeUrl)
                         if (altUrl != null) {
-                            OsdChipButton(
+                            PlayerControlButton(
                                 icon = Icons.Rounded.SwapHoriz,
                                 label = if (altUrl.endsWith(".m3u8")) "HLS" else "TS",
+                                modifier = Modifier.focusProperties { up = bottomRowUpTarget },
                                 onClick = { activeUrl = altUrl }
                             )
                         }
 
-                        OsdChipButton(
+                        PlayerControlButton(
                             icon = Icons.Rounded.Memory,
                             label = if (softwareMode) "HW" else "SW",
-                            onClick = { softwareMode = !softwareMode }
+                            modifier = Modifier.focusProperties { up = bottomRowUpTarget },
+                            onClick = {
+                                softwareMode = !softwareMode
+                                lastInteractionTick += 1
+                            }
                         )
 
-                        Button(
-                            onClick = onExit,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2433))
-                        ) {
-                            Text("Retour", color = Color.White, fontSize = 12.sp)
-                        }
+                        PlayerControlButton(
+                            icon = Icons.Rounded.ArrowBack,
+                            label = "Retour",
+                            modifier = Modifier.focusProperties { up = bottomRowUpTarget },
+                            onClick = {
+                                saveProgressNow()
+                                onExit()
+                            }
+                        )
                     }
                 }
             }
@@ -1274,24 +1434,248 @@ fun Media3FullscreenPlayer(
     }
 }
 
+/**
+ * TV & Fire TV Optimized Control Button:
+ * - Handles DPAD_CENTER, ENTER, and NUMPAD_ENTER strictly on KeyDown (consuming KeyUp so clickable never double-fires)
+ * - Touch click supported via clickable()
+ * - Smooth animated scale + bright Neon Cyan (#00E5FF) border & glow when focused
+ */
 @Composable
-private fun OsdChipButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun PlayerControlButton(
+    icon: ImageVector,
     label: String,
+    isPrimary: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    var isFocused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) 1.08f else 1f,
+        label = "playerBtnScale"
+    )
+    val shape = RoundedCornerShape(12.dp)
+    val bgColor = when {
+        isPrimary -> DiamondProColors.NeonCyan
+        isFocused -> Color(0xE60F172A)
+        else -> Color(0xCC0F172A)
+    }
+    val borderColor = when {
+        isFocused -> DiamondProColors.NeonCyan
+        isPrimary -> DiamondProColors.NeonCyan
+        else -> Color.White.copy(alpha = 0.20f)
+    }
+    val borderWidth = if (isFocused) 2.5.dp else 1.dp
+    val contentColor = if (isPrimary) Color(0xFF070B14) else Color.White
+
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xCC161B29))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
-            .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier = modifier
+            .scale(scale)
+            .then(
+                if (isFocused) {
+                    Modifier.shadow(
+                        elevation = 14.dp,
+                        shape = shape,
+                        ambientColor = DiamondProColors.NeonCyan,
+                        spotColor = DiamondProColors.NeonCyan
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clip(shape)
+            .background(bgColor)
+            .border(borderWidth, borderColor, shape)
+            .onFocusChanged { isFocused = it.isFocused || it.hasFocus }
+            .onPreviewKeyEvent { event ->
+                val code = event.nativeKeyEvent.keyCode
+                val isSelectKey = code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                    code == KeyEvent.KEYCODE_ENTER ||
+                    code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                when {
+                    isSelectKey && event.type == KeyEventType.KeyDown -> {
+                        onClick()
+                        true
+                    }
+                    // Consume matching KeyUp so Foundation clickable() does not fire a second time
+                    isSelectKey && event.type == KeyEventType.KeyUp -> true
+                    else -> false
+                }
+            }
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (isPrimary) 14.dp else 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (isPrimary) Color(0xFF070B14) else if (isFocused) DiamondProColors.NeonCyan else Color.White,
+            modifier = Modifier.size(if (isPrimary) 18.dp else 15.dp)
+        )
+        Text(
+            text = label,
+            color = contentColor,
+            fontSize = 12.sp,
+            fontWeight = if (isPrimary || isFocused) FontWeight.ExtraBold else FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Custom Focus-Safe TV Seekbar:
+ * Never traps D-pad focus like Material Slider.
+ * - DPAD_LEFT / DPAD_RIGHT seeks -10s / +10s
+ * - DPAD_DOWN moves focus to Pause button
+ * - DPAD_UP moves focus to Verrou / PiP top row
+ * - Supports tap & drag scrubbing on touch screens
+ */
+@Composable
+private fun TvPlayerSeekbar(
+    currentPositionMs: Long,
+    durationMs: Long,
+    seekbarFocusRequester: FocusRequester,
+    upFocusRequester: FocusRequester,
+    downFocusRequester: FocusRequester,
+    onSeekTo: (Long) -> Unit,
+    onStepSeek: (Long) -> Unit,
+    onTogglePlayPause: () -> Unit
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
+    val fraction = if (durationMs > 0L) {
+        (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = formatDurationMs(currentPositionMs),
+            color = if (isFocused) DiamondProColors.NeonCyan else Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (isFocused) Color(0x2600E5FF) else Color.Transparent)
+                .border(
+                    width = if (isFocused) 2.dp else 0.dp,
+                    color = if (isFocused) DiamondProColors.NeonCyan else Color.Transparent,
+                    shape = RoundedCornerShape(10.dp)
+                )
+                .focusRequester(seekbarFocusRequester)
+                .focusProperties {
+                    down = downFocusRequester
+                    up = upFocusRequester
+                }
+                .onFocusChanged { isFocused = it.isFocused }
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    val code = event.nativeKeyEvent.keyCode
+                    if (event.type != KeyEventType.KeyDown) {
+                        return@onPreviewKeyEvent code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                            code == KeyEvent.KEYCODE_ENTER ||
+                            code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                    }
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                            onStepSeek(-10_000L)
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            onStepSeek(10_000L)
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            runCatching { downFocusRequester.requestFocus() }
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_UP -> {
+                            runCatching { upFocusRequester.requestFocus() }
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            onTogglePlayPause()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                .padding(horizontal = 8.dp)
+                .onSizeChanged { size ->
+                    trackWidthPx = size.width.toFloat().coerceAtLeast(1f)
+                }
+                .pointerInput(durationMs) {
+                    detectTapGestures { offset ->
+                        if (durationMs > 0L) {
+                            val pct = (offset.x / trackWidthPx).coerceIn(0f, 1f)
+                            onSeekTo((pct * durationMs).toLong())
+                        }
+                    }
+                }
+                .pointerInput(durationMs) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        if (durationMs > 0L) {
+                            val pct = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
+                            onSeekTo((pct * durationMs).toLong())
+                        }
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            // Background track
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isFocused) 7.dp else 5.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(Color.White.copy(alpha = 0.25f))
+            ) {
+                // Active Neon Cyan filled progress bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(DiamondProColors.NeonCyan, DiamondProColors.NeonIndigo, DiamondProColors.NeonFuchsia)
+                            )
+                        )
+                )
+            }
+
+            // Thumb dot positioned accurately along track
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val thumbSize = if (isFocused) 16.dp else 12.dp
+                val offsetX = ((maxWidth - thumbSize) * fraction).coerceAtLeast(0.dp)
+                Box(
+                    modifier = Modifier
+                        .offset(x = offsetX)
+                        .size(thumbSize)
+                        .shadow(if (isFocused) 10.dp else 4.dp, CircleShape, ambientColor = DiamondProColors.NeonCyan, spotColor = DiamondProColors.NeonCyan)
+                        .clip(CircleShape)
+                        .background(DiamondProColors.NeonCyan)
+                        .border(2.dp, Color.White, CircleShape)
+                )
+            }
+        }
+
+        Text(
+            text = formatDurationMs(durationMs),
+            color = DiamondProColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -1349,10 +1733,17 @@ private fun AudioSubtitleTrackDialog(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Audio & Sous-titres", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("Fermer ✕", color = DiamondProColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onDismiss))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .tvFocusableClickable(RoundedCornerShape(8.dp), onClick = onDismiss)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text("Fermer ✕", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                }
             }
 
-            Text("PISTES AUDIO", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("PISTES AUDIO", color = DiamondProColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             if (audioTracks.isEmpty()) {
                 Text("Piste audio par défaut active", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
             } else {
@@ -1362,8 +1753,8 @@ private fun AudioSubtitleTrackDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (opt.isSelected) DiamondProColors.GoldTint else DiamondProColors.BgMidnight)
-                            .border(1.dp, if (opt.isSelected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable {
+                            .border(1.dp, if (opt.isSelected) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                            .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) {
                                 trackSelector.setParameters(
                                     trackSelector.buildUponParameters()
                                         .setOverrideForType(TrackSelectionOverride(opt.trackGroup.mediaTrackGroup, opt.trackIndex))
@@ -1374,7 +1765,7 @@ private fun AudioSubtitleTrackDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(opt.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        if (opt.isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
+                        if (opt.isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1382,17 +1773,23 @@ private fun AudioSubtitleTrackDialog(
             HorizontalDivider(color = DiamondProColors.BorderSubtle)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("SOUS-TITRES", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "+ Importer .srt",
-                    color = Color(0xFF38BDF8),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable {
-                        onDismiss()
-                        onPickExternalSrt()
-                    }
-                )
+                Text("SOUS-TITRES", color = DiamondProColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .tvFocusableClickable(RoundedCornerShape(8.dp)) {
+                            onDismiss()
+                            onPickExternalSrt()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        "+ Importer .srt",
+                        color = DiamondProColors.NeonCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             Row(
@@ -1400,7 +1797,7 @@ private fun AudioSubtitleTrackDialog(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(DiamondProColors.BgMidnight)
-                    .clickable {
+                    .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) {
                         trackSelector.setParameters(
                             trackSelector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         )
@@ -1417,8 +1814,8 @@ private fun AudioSubtitleTrackDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (opt.isSelected) DiamondProColors.GoldTint else DiamondProColors.BgMidnight)
-                        .border(1.dp, if (opt.isSelected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                        .clickable {
+                        .border(1.dp, if (opt.isSelected) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                        .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) {
                             trackSelector.setParameters(
                                 trackSelector.buildUponParameters()
                                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
@@ -1430,7 +1827,7 @@ private fun AudioSubtitleTrackDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(opt.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    if (opt.isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
+                    if (opt.isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(16.dp))
                 }
             }
         }

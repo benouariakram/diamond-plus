@@ -36,22 +36,38 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.view.KeyEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.DownloadStatus
 import com.diamondplus.player.data.local.OfflineDownloadItem
 import com.diamondplus.player.data.local.VodEntity
+import com.diamondplus.player.data.local.WatchProgressEntity
 import com.diamondplus.player.data.remote.SeriesEpisodeItem
 import com.diamondplus.player.data.remote.SeriesRichDetail
 import com.diamondplus.player.data.remote.VodRichDetail
+import com.diamondplus.player.ui.player.formatDurationMs
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
 import com.diamondplus.player.ui.theme.DiamondSearchBar
+import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
 import com.diamondplus.player.ui.theme.tvFocusableClickable
+import kotlinx.coroutines.delay
 import java.io.File
 
 private enum class VodSortMode(val label: String) {
@@ -77,6 +93,7 @@ fun VodCatalogProScreen(
     hiddenCategories: Set<String>,
     favoriteVodIds: Set<String>,
     watchProgressMs: Map<String, Long>,
+    watchProgressMap: Map<String, WatchProgressEntity> = emptyMap(),
     downloads: List<OfflineDownloadItem>,
     onBack: () -> Unit,
     onSwitchToLiveTv: () -> Unit,
@@ -90,7 +107,7 @@ fun VodCatalogProScreen(
     onLoadVodDetail: suspend (VodEntity) -> VodRichDetail,
     onLoadSeriesDetail: suspend (VodEntity) -> SeriesRichDetail,
     onStartDownload: (id: String, title: String, subtitle: String, mediaType: String, posterUrl: String, streamUrl: String) -> Boolean,
-    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long) -> Unit
+    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long, seriesId: String?, posterUrl: String) -> Unit
 ) {
     val isSeriesScreen = title.equals("Series", ignoreCase = true)
     val layoutClass = rememberDeviceLayoutClass()
@@ -188,6 +205,7 @@ fun VodCatalogProScreen(
             isSeries = isSeriesScreen || detailTarget.mediaType.equals("series", true),
             isFavorite = detailTarget.id in favoriteVodIds,
             watchProgressMs = watchProgressMs,
+            watchProgressMap = watchProgressMap,
             downloads = downloads,
             onBack = { selectedItemForDetail = null },
             onToggleFavorite = { onToggleFavoriteVod(detailTarget.id) },
@@ -669,6 +687,15 @@ fun VodCatalogProScreen(
                             val isSavedOffline = downloads.any {
                                 it.id == item.id && it.status == DownloadStatus.COMPLETED
                             }
+                            val progress = watchProgressMap[item.id]
+                            val isWatched = progress?.isCompleted == true
+                            val watchedPosMs = progress?.positionMs ?: (watchProgressMs[item.id] ?: 0L)
+                            val watchedDurMs = progress?.durationMs ?: 0L
+                            val showPartialBar = !isWatched && watchedPosMs > 15_000L
+                            val progressFraction = if (watchedDurMs > 0L) {
+                                (watchedPosMs.toFloat() / watchedDurMs.toFloat()).coerceIn(0.05f, 1f)
+                            } else 0.25f
+
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(2f / 3f)
@@ -689,8 +716,8 @@ fun VodCatalogProScreen(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
-                                // Bottom gradient + Title (2 lines max, clean lineHeight)
-                                Box(
+                                // Bottom gradient + Title + Thin Cyan Progress Bar (when partially watched)
+                                Column(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
@@ -699,7 +726,6 @@ fun VodCatalogProScreen(
                                                 listOf(Color.Transparent, Color(0xCC05070E), Color(0xF205070E))
                                             )
                                         )
-                                        .padding(horizontal = 8.dp, vertical = 8.dp)
                                 ) {
                                     Text(
                                         text = item.title,
@@ -708,8 +734,24 @@ fun VodCatalogProScreen(
                                         lineHeight = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                                     )
+                                    if (showPartialBar) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(3.5.dp)
+                                                .background(Color.White.copy(alpha = 0.22f))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxHeight()
+                                                    .fillMaxWidth(progressFraction)
+                                                    .background(DiamondProColors.NeonCyan)
+                                            )
+                                        }
+                                    }
                                 }
 
                                 // Top-left Rating Badge
@@ -731,12 +773,24 @@ fun VodCatalogProScreen(
                                     }
                                 }
 
-                                // Top-right Favorite / Downloaded badge
-                                if (isFav || isSavedOffline) {
+                                // Top-right Watched / Downloaded / Favorite badges
+                                if (isWatched || isFav || isSavedOffline) {
                                     Row(
                                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
+                                        if (isWatched) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(21.dp)
+                                                    .clip(CircleShape)
+                                                    .background(DiamondProColors.Emerald)
+                                                    .border(1.dp, Color.White, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.Check, contentDescription = "Watched", tint = Color(0xFF070B14), modifier = Modifier.size(13.dp))
+                                            }
+                                        }
                                         if (isSavedOffline) {
                                             Box(
                                                 modifier = Modifier
@@ -773,12 +827,24 @@ fun VodCatalogProScreen(
 // ============================================================================
 // FULL-SCREEN CINEMATIC MOVIE & SERIES DETAIL SCREEN (Matches Screenshot 3!)
 // ============================================================================
+private data class PendingPlayRequest(
+    val title: String,
+    val subtitle: String,
+    val streamUrl: String,
+    val itemId: String,
+    val seriesId: String?,
+    val posterUrl: String,
+    val savedPositionMs: Long,
+    val savedDurationMs: Long
+)
+
 @Composable
 fun VodFullDetailScreen(
     vod: VodEntity,
     isSeries: Boolean,
     isFavorite: Boolean,
     watchProgressMs: Map<String, Long>,
+    watchProgressMap: Map<String, WatchProgressEntity> = emptyMap(),
     downloads: List<OfflineDownloadItem>,
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -786,9 +852,17 @@ fun VodFullDetailScreen(
     onLoadVodDetail: suspend () -> VodRichDetail,
     onLoadSeriesDetail: suspend () -> SeriesRichDetail,
     onStartDownload: (id: String, title: String, subtitle: String, mediaType: String, posterUrl: String, streamUrl: String) -> Boolean,
-    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long) -> Unit
+    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long, seriesId: String?, posterUrl: String) -> Unit
 ) {
-    BackHandler { onBack() }
+    var pendingResumeRequest by remember { mutableStateOf<PendingPlayRequest?>(null) }
+
+    BackHandler {
+        if (pendingResumeRequest != null) {
+            pendingResumeRequest = null
+        } else {
+            onBack()
+        }
+    }
     val context = LocalContext.current
     val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
@@ -831,21 +905,108 @@ fun VodFullDetailScreen(
     val movieStreamUrl = vodDetail?.streamUrl ?: vod.streamUrl
 
     val currentDownload = downloads.find { it.id == vod.id }
-    val savedResumeMs = watchProgressMs[vod.id] ?: 0L
+    val movieProgress = watchProgressMap[vod.id]
+    val movieIsWatched = movieProgress?.isCompleted == true
+    val savedResumeMs = movieProgress?.positionMs ?: (watchProgressMs[vod.id] ?: 0L)
+
+    // Helper: shows Resume/Start Over dialog whenever saved progress > 15s and not completed
+    fun requestPlayWithResumeCheck(
+        playTitle: String,
+        playSubtitle: String,
+        playUrl: String,
+        itemId: String,
+        seriesId: String?,
+        itemPosterUrl: String
+    ) {
+        val progress = watchProgressMap[itemId]
+        val posMs = progress?.positionMs ?: (watchProgressMs[itemId] ?: 0L)
+        val durMs = progress?.durationMs ?: 0L
+        val completed = progress?.isCompleted == true
+        if (posMs > 15_000L && !completed) {
+            pendingResumeRequest = PendingPlayRequest(
+                title = playTitle,
+                subtitle = playSubtitle,
+                streamUrl = playUrl,
+                itemId = itemId,
+                seriesId = seriesId,
+                posterUrl = itemPosterUrl,
+                savedPositionMs = posMs,
+                savedDurationMs = durMs
+            )
+        } else {
+            onPlayStream(playTitle, playSubtitle, playUrl, itemId, 0L, seriesId, itemPosterUrl)
+        }
+    }
+
+    // Smart Series Episode Resolver:
+    // 1. Most recently watched unfinished episode ("Continue S1 E4")
+    // 2. Next unwatched episode right after the last completed episode ("Play Next · S1 E5")
+    // 3. Fallback to first episode ("Play S1 E1")
+    val sortedAllEpisodes = remember(seriesDetail) {
+        seriesDetail?.episodes.orEmpty().sortedWith(
+            compareBy<SeriesEpisodeItem>(
+                { it.seasonNumber.toIntOrNull() ?: 999 },
+                { it.episodeNum.toIntOrNull() ?: 999 }
+            )
+        )
+    }
+    val smartSeriesAction = remember(sortedAllEpisodes, watchProgressMap, watchProgressMs) {
+        if (sortedAllEpisodes.isEmpty()) {
+            null
+        } else {
+            // 1. Most recently updated unfinished episode (> 15s)
+            val inProgressEp = sortedAllEpisodes
+                .mapNotNull { ep ->
+                    val epId = "ep_${ep.id}"
+                    val prog = watchProgressMap[epId]
+                    val pos = prog?.positionMs ?: (watchProgressMs[epId] ?: 0L)
+                    val completed = prog?.isCompleted == true
+                    if (!completed && pos > 15_000L) ep to (prog?.lastUpdated ?: 1L) else null
+                }
+                .maxByOrNull { it.second }
+                ?.first
+
+            if (inProgressEp != null) {
+                inProgressEp to "Continue S${inProgressEp.seasonNumber} E${inProgressEp.episodeNum}"
+            } else {
+                // 2. Next unwatched episode after the last completed episode
+                val lastCompletedIdx = sortedAllEpisodes.indexOfLast { ep ->
+                    watchProgressMap["ep_${ep.id}"]?.isCompleted == true
+                }
+                if (lastCompletedIdx >= 0) {
+                    val nextUnwatched = sortedAllEpisodes
+                        .drop(lastCompletedIdx + 1)
+                        .firstOrNull { ep -> watchProgressMap["ep_${ep.id}"]?.isCompleted != true }
+                        ?: sortedAllEpisodes.firstOrNull { ep -> watchProgressMap["ep_${ep.id}"]?.isCompleted != true }
+                    if (nextUnwatched != null) {
+                        nextUnwatched to "Play Next · S${nextUnwatched.seasonNumber} E${nextUnwatched.episodeNum}"
+                    } else {
+                        val firstEp = sortedAllEpisodes.first()
+                        firstEp to "Rewatch S${firstEp.seasonNumber} E${firstEp.episodeNum}"
+                    }
+                } else {
+                    val firstEp = sortedAllEpisodes.first()
+                    firstEp to "Play S${firstEp.seasonNumber} E${firstEp.episodeNum}"
+                }
+            }
+        }
+    }
 
     val triggerPrimaryPlay: () -> Unit = {
         if (isSeries) {
-            val firstEp = seriesDetail?.episodes?.firstOrNull()
-            if (firstEp != null) {
+            val targetEp = smartSeriesAction?.first ?: sortedAllEpisodes.firstOrNull()
+            if (targetEp != null) {
+                val epDownloadId = "ep_${targetEp.id}"
                 val offlineUri = downloads.find {
-                    it.id == "ep_${firstEp.id}" && it.status == DownloadStatus.COMPLETED
+                    it.id == epDownloadId && it.status == DownloadStatus.COMPLETED
                 }?.let { File(it.localFilePath).toURI().toString() }
-                onPlayStream(
-                    "$title · S${firstEp.seasonNumber}E${firstEp.episodeNum}",
-                    firstEp.title,
-                    offlineUri ?: firstEp.streamUrl,
-                    "ep_${firstEp.id}",
-                    watchProgressMs["ep_${firstEp.id}"] ?: 0L
+                requestPlayWithResumeCheck(
+                    playTitle = "$title · S${targetEp.seasonNumber}E${targetEp.episodeNum}",
+                    playSubtitle = targetEp.title,
+                    playUrl = offlineUri ?: targetEp.streamUrl,
+                    itemId = epDownloadId,
+                    seriesId = vod.id,
+                    itemPosterUrl = targetEp.thumbnailUrl.ifBlank { posterUrl }
                 )
             } else {
                 Toast.makeText(context, "Chargement des épisodes...", Toast.LENGTH_SHORT).show()
@@ -853,12 +1014,13 @@ fun VodFullDetailScreen(
         } else {
             val offlineUri = currentDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
                 ?.let { File(it.localFilePath).toURI().toString() }
-            onPlayStream(
-                title,
-                genre.ifBlank { "Film VOD" },
-                offlineUri ?: movieStreamUrl,
-                vod.id,
-                savedResumeMs
+            requestPlayWithResumeCheck(
+                playTitle = title,
+                playSubtitle = genre.ifBlank { "Film VOD" },
+                playUrl = offlineUri ?: movieStreamUrl,
+                itemId = vod.id,
+                seriesId = null,
+                itemPosterUrl = posterUrl
             )
         }
     }
@@ -1066,22 +1228,54 @@ fun VodFullDetailScreen(
 
                 if (!isSeries) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        if (movieIsWatched) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(DiamondProColors.EmeraldTint)
+                                    .border(1.dp, DiamondProColors.Emerald, RoundedCornerShape(99.dp))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(14.dp))
+                                Text("Watched", color = DiamondProColors.Emerald, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        } else if (savedResumeMs > 15_000L) {
+                            val durMs = movieProgress?.durationMs ?: 0L
+                            val stoppedLabel = if (durMs > 0L) {
+                                "Stopped at ${formatDurationMs(savedResumeMs)} / ${formatDurationMs(durMs)}"
+                            } else {
+                                "Stopped at ${formatDurationMs(savedResumeMs)}"
+                            }
+                            Text(
+                                text = stoppedLabel,
+                                color = DiamondProColors.NeonCyan,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Button(
                                 onClick = triggerPrimaryPlay,
-                                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.NeonCyan),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
                                     .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = Color.White)
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF070B14), modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = if (savedResumeMs > 15_000L) "Reprendre" else "Regarder",
-                                    color = Color(0xFF14110B),
+                                    text = when {
+                                        !movieIsWatched && savedResumeMs > 15_000L -> "Resume (${formatDurationMs(savedResumeMs)})"
+                                        movieIsWatched -> "Watch Again"
+                                        else -> "Regarder"
+                                    },
+                                    color = Color(0xFF070B14),
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp
                                 )
@@ -1104,6 +1298,41 @@ fun VodFullDetailScreen(
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                } else if (smartSeriesAction != null) {
+                    // Smart Primary Series Button ("Continue S1 E4" / "Play Next · S1 E5" / "Play S1 E1")
+                    val watchedCount = sortedAllEpisodes.count { watchProgressMap["ep_${it.id}"]?.isCompleted == true }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        if (watchedCount > 0) {
+                            Text(
+                                text = "$watchedCount / ${sortedAllEpisodes.size} episodes watched",
+                                color = DiamondProColors.Emerald,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = triggerPrimaryPlay,
+                                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.NeonCyan),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
+                                    .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = Color.White)
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF070B14), modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = smartSeriesAction.second,
+                                    color = Color(0xFF070B14),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp,
                                     maxLines = 1
                                 )
                             }
@@ -1203,23 +1432,26 @@ fun VodFullDetailScreen(
                     displayedEpisodes.forEach { ep ->
                         val epDownloadId = "ep_${ep.id}"
                         val epDownload = downloads.find { it.id == epDownloadId }
-                        val epResume = watchProgressMs[epDownloadId] ?: 0L
+                        val epProgress = watchProgressMap[epDownloadId]
+                        val epFallbackResume = watchProgressMs[epDownloadId] ?: 0L
                         EpisodeCardRow(
                             seriesTitle = title,
                             episode = ep,
                             posterFallback = posterUrl,
                             downloadState = epDownload,
-                            hasResume = epResume > 15_000L,
+                            watchProgress = epProgress,
+                            fallbackResumeMs = epFallbackResume,
                             isCompact = isCompact,
                             onPlay = {
                                 val offlineUri = epDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
                                     ?.let { File(it.localFilePath).toURI().toString() }
-                                onPlayStream(
-                                    "$title · S${ep.seasonNumber}E${ep.episodeNum}",
-                                    ep.title,
-                                    offlineUri ?: ep.streamUrl,
-                                    epDownloadId,
-                                    epResume
+                                requestPlayWithResumeCheck(
+                                    playTitle = "$title · S${ep.seasonNumber}E${ep.episodeNum}",
+                                    playSubtitle = ep.title,
+                                    playUrl = offlineUri ?: ep.streamUrl,
+                                    itemId = epDownloadId,
+                                    seriesId = vod.id,
+                                    itemPosterUrl = ep.thumbnailUrl.ifBlank { posterUrl }
                                 )
                             },
                             onDownload = {
@@ -1484,6 +1716,242 @@ fun VodFullDetailScreen(
                 }
             }
         }
+        // Resume or Start Over Dialog (Dark Cyan UI + TV/Fire TV auto-focus)
+        val resumeReq = pendingResumeRequest
+        if (resumeReq != null) {
+            ResumeOrStartOverDialog(
+                title = resumeReq.title,
+                positionMs = resumeReq.savedPositionMs,
+                durationMs = resumeReq.savedDurationMs,
+                onResume = {
+                    pendingResumeRequest = null
+                    onPlayStream(
+                        resumeReq.title,
+                        resumeReq.subtitle,
+                        resumeReq.streamUrl,
+                        resumeReq.itemId,
+                        resumeReq.savedPositionMs,
+                        resumeReq.seriesId,
+                        resumeReq.posterUrl
+                    )
+                },
+                onStartOver = {
+                    pendingResumeRequest = null
+                    onPlayStream(
+                        resumeReq.title,
+                        resumeReq.subtitle,
+                        resumeReq.streamUrl,
+                        resumeReq.itemId,
+                        0L,
+                        resumeReq.seriesId,
+                        resumeReq.posterUrl
+                    )
+                },
+                onDismiss = { pendingResumeRequest = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ResumeOrStartOverDialog(
+    title: String,
+    positionMs: Long,
+    durationMs: Long,
+    onResume: () -> Unit,
+    onStartOver: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val resumeFocusRequester = remember { FocusRequester() }
+    val startOverFocusRequester = remember { FocusRequester() }
+
+    var resumeFocused by remember { mutableStateOf(false) }
+    var startOverFocused by remember { mutableStateOf(false) }
+
+    val resumeScale by animateFloatAsState(if (resumeFocused) 1.05f else 1f, label = "resumeScale")
+    val startOverScale by animateFloatAsState(if (startOverFocused) 1.05f else 1f, label = "startOverScale")
+
+    val stoppedTimestamp = formatDurationMs(positionMs)
+    val subtitleText = if (durationMs > 0L) {
+        "Stopped at $stoppedTimestamp / ${formatDurationMs(durationMs)}"
+    } else {
+        "Stopped at $stoppedTimestamp"
+    }
+    val progressFraction = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0.05f, 1f)
+    } else 0.25f
+
+    LaunchedEffect(Unit) {
+        delay(70L)
+        runCatching { resumeFocusRequester.requestFocus() }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        ImmersiveDialogBars()
+        BackHandler { onDismiss() }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xF50F172A))
+                .border(1.5.dp, DiamondProColors.NeonCyan.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "RESUME PLAYBACK",
+                    color = DiamondProColors.NeonCyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.4.sp
+                )
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitleText,
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Visual Progress Preview Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(Color.White.copy(alpha = 0.16f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progressFraction)
+                        .background(DiamondProColors.NeonCyan)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Button 1 (Primary, Cyan): Resume from HH:MM:SS
+                val primaryShape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .scale(resumeScale)
+                        .then(
+                            if (resumeFocused) {
+                                Modifier.shadow(14.dp, primaryShape, ambientColor = DiamondProColors.NeonCyan, spotColor = DiamondProColors.NeonCyan)
+                            } else Modifier
+                        )
+                        .clip(primaryShape)
+                        .background(DiamondProColors.NeonCyan)
+                        .border(
+                            width = if (resumeFocused) 2.5.dp else 1.dp,
+                            color = if (resumeFocused) Color.White else DiamondProColors.NeonCyan,
+                            shape = primaryShape
+                        )
+                        .focusRequester(resumeFocusRequester)
+                        .focusProperties { right = startOverFocusRequester }
+                        .onFocusChanged { resumeFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            val code = event.nativeKeyEvent.keyCode
+                            val isSelect = code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                                code == KeyEvent.KEYCODE_ENTER ||
+                                code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                            when {
+                                isSelect && event.type == KeyEventType.KeyDown -> {
+                                    onResume()
+                                    true
+                                }
+                                isSelect && event.type == KeyEventType.KeyUp -> true
+                                else -> false
+                            }
+                        }
+                        .clickable(onClick = onResume)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF070B14), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "Resume from $stoppedTimestamp",
+                        color = Color(0xFF070B14),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Button 2 (Secondary, Outlined): Start from Beginning
+                val secondaryShape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .scale(startOverScale)
+                        .then(
+                            if (startOverFocused) {
+                                Modifier.shadow(12.dp, secondaryShape, ambientColor = DiamondProColors.NeonCyan, spotColor = DiamondProColors.NeonCyan)
+                            } else Modifier
+                        )
+                        .clip(secondaryShape)
+                        .background(Color(0xFF070B14))
+                        .border(
+                            width = if (startOverFocused) 2.5.dp else 1.2.dp,
+                            color = if (startOverFocused) DiamondProColors.NeonCyan else DiamondProColors.BorderLight,
+                            shape = secondaryShape
+                        )
+                        .focusRequester(startOverFocusRequester)
+                        .focusProperties { left = resumeFocusRequester }
+                        .onFocusChanged { startOverFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            val code = event.nativeKeyEvent.keyCode
+                            val isSelect = code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                                code == KeyEvent.KEYCODE_ENTER ||
+                                code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                            when {
+                                isSelect && event.type == KeyEventType.KeyDown -> {
+                                    onStartOver()
+                                    true
+                                }
+                                isSelect && event.type == KeyEventType.KeyUp -> true
+                                else -> false
+                            }
+                        }
+                        .clickable(onClick = onStartOver)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Replay,
+                        contentDescription = null,
+                        tint = if (startOverFocused) DiamondProColors.NeonCyan else Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "Start from Beginning",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1493,17 +1961,30 @@ private fun EpisodeCardRow(
     episode: SeriesEpisodeItem,
     posterFallback: String,
     downloadState: OfflineDownloadItem?,
-    hasResume: Boolean,
+    watchProgress: WatchProgressEntity? = null,
+    fallbackResumeMs: Long = 0L,
     isCompact: Boolean = false,
     onPlay: () -> Unit,
     onDownload: () -> Unit
 ) {
+    val isWatched = watchProgress?.isCompleted == true
+    val savedPosMs = watchProgress?.positionMs ?: fallbackResumeMs
+    val savedDurMs = watchProgress?.durationMs ?: 0L
+    val isPartiallyWatched = !isWatched && savedPosMs > 15_000L
+    val progressFraction = if (savedDurMs > 0L) {
+        (savedPosMs.toFloat() / savedDurMs.toFloat()).coerceIn(0.05f, 1f)
+    } else 0.25f
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xCC0E121D))
-            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+            .background(Color(0xCC0F172A))
+            .border(
+                1.dp,
+                if (isWatched) DiamondProColors.Emerald.copy(alpha = 0.45f) else DiamondProColors.BorderSubtle,
+                RoundedCornerShape(12.dp)
+            )
             .tvFocusableClickable(
                 shape = RoundedCornerShape(12.dp),
                 focusedScale = 1.02f,
@@ -1513,35 +1994,112 @@ private fun EpisodeCardRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 12.dp)
     ) {
-        AsyncImage(
-            model = episode.thumbnailUrl.ifBlank { posterFallback },
-            contentDescription = episode.title,
-            contentScale = ContentScale.Crop,
+        // Episode Thumbnail + Watched Badge OR Thin Cyan Progress Bar
+        Box(
             modifier = Modifier
-                .width(if (isCompact) 92.dp else 116.dp)
+                .width(if (isCompact) 96.dp else 122.dp)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(DiamondProColors.SurfaceElevated)
-        )
+        ) {
+            AsyncImage(
+                model = episode.thumbnailUrl.ifBlank { posterFallback },
+                contentDescription = episode.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            if (isWatched) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(DiamondProColors.Emerald)
+                        .border(1.5.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Watched",
+                        tint = Color(0xFF070B14),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            if (isPartiallyWatched) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(3.5.dp)
+                        .background(Color.Black.copy(alpha = 0.65f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progressFraction)
+                            .background(DiamondProColors.NeonCyan)
+                    )
+                }
+            }
+        }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "E${episode.episodeNum} · ${episode.title}",
-                color = Color.White,
-                fontSize = if (isCompact) 12.5.sp else 13.5.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (episode.duration.isNotBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
-                    text = episode.duration,
-                    color = DiamondProColors.GoldPrimary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold
+                    text = "E${episode.episodeNum} · ${episode.title}",
+                    color = Color.White,
+                    fontSize = if (isCompact) 12.5.sp else 13.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                if (isWatched) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(DiamondProColors.EmeraldTint)
+                            .border(1.dp, DiamondProColors.Emerald, RoundedCornerShape(99.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(11.dp))
+                        Text("Watched", color = DiamondProColors.Emerald, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
             }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (episode.duration.isNotBlank()) {
+                    Text(
+                        text = episode.duration,
+                        color = DiamondProColors.NeonCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                if (isPartiallyWatched) {
+                    Text(
+                        text = "Stopped at ${formatDurationMs(savedPosMs)}",
+                        color = DiamondProColors.NeonCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             if (episode.plot.isNotBlank()) {
                 Text(
                     text = episode.plot,
@@ -1580,22 +2138,31 @@ private fun EpisodeCardRow(
             ) {
                 when (downloadState?.status) {
                     DownloadStatus.COMPLETED -> Icon(Icons.Rounded.DownloadDone, contentDescription = "Saved", tint = DiamondProColors.Emerald, modifier = Modifier.size(16.dp))
-                    DownloadStatus.DOWNLOADING -> Text("${downloadState?.progressPercent ?: 0}%", color = DiamondProColors.GoldPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    DownloadStatus.DOWNLOADING -> Text("${downloadState?.progressPercent ?: 0}%", color = DiamondProColors.NeonCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     else -> Icon(Icons.Rounded.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }
 
             Button(
                 onClick = onPlay,
-                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.NeonCyan),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = if (isCompact) 9.dp else 12.dp, vertical = 6.dp),
                 modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp), focusedBorderColor = Color.White)
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF070B14), modifier = Modifier.size(15.dp))
                 if (!isCompact) {
                     Spacer(Modifier.width(4.dp))
-                    Text(if (hasResume) "Reprendre" else "Lire", color = Color(0xFF14110B), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                    Text(
+                        text = when {
+                            isPartiallyWatched -> "Resume"
+                            isWatched -> "Rewatch"
+                            else -> "Play"
+                        },
+                        color = Color(0xFF070B14),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 11.sp
+                    )
                 }
             }
         }
