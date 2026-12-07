@@ -675,19 +675,29 @@ fun HomeBrowseScreen(
                 // Top Status & Actions Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Playlist Profile & Active Remaining Days Status (MAC & Key hidden on Home Page)
+                    val profileShape = RoundedCornerShape(14.dp)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .tvFocusableClickable(shape = RoundedCornerShape(14.dp), onClick = onOpenPlaylists)
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .wrapContentWidth()
+                            .widthIn(max = 340.dp)
+                            .clip(profileShape)
+                            .border(1.dp, DiamondProColors.GoldBorder, profileShape)
+                            .tvFocusableClickable(
+                                shape = profileShape,
+                                focusedScale = 1.02f,
+                                focusedBorderColor = DiamondProColors.NeonCyan,
+                                focusedOverlayColor = Color.Transparent,
+                                focusedBorderWidth = 1.5.dp,
+                                showFocusGlow = false,
+                                onClick = onOpenPlaylists
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Box(
                             modifier = Modifier
@@ -711,8 +721,7 @@ fun HomeBrowseScreen(
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -730,6 +739,8 @@ fun HomeBrowseScreen(
                             }
                         }
                     }
+
+                    Spacer(Modifier.weight(1f))
 
                     // Right Quick Action Pills
                     Row(

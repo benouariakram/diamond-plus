@@ -219,13 +219,15 @@ fun Modifier.tvFocusableClickable(
     focusedScale: Float = 1.04f,
     focusedBorderColor: Color = DiamondProColors.NeonCyan,
     focusedOverlayColor: Color = DiamondProColors.FocusOverlay,
+    focusedBorderWidth: Dp = 3.dp,
+    showFocusGlow: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
         .scale(if (focused) focusedScale else 1f)
         .then(
-            if (focused) {
+            if (focused && showFocusGlow) {
                 Modifier.shadow(
                     elevation = 14.dp,
                     shape = shape,
@@ -255,13 +257,13 @@ fun Modifier.tvFocusableClickable(
         .clickable(onClick = onClick)
         .drawWithContent {
             drawContent()
-            if (focused) {
+            if (focused && focusedOverlayColor != Color.Transparent) {
                 drawRect(color = focusedOverlayColor)
             }
         }
         .then(
             if (focused) {
-                Modifier.border(3.dp, focusedBorderColor, shape)
+                Modifier.border(focusedBorderWidth, focusedBorderColor, shape)
             } else {
                 Modifier
             }
