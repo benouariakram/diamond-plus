@@ -784,15 +784,19 @@ fun VodCatalogProScreen(
                                 (watchedPosMs.toFloat() / watchedDurMs.toFloat()).coerceIn(0.05f, 1f)
                             } else 0.25f
 
+                            var isPosterFocused by remember { mutableStateOf(false) }
+                            val posterShape = RoundedCornerShape(12.dp)
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(posterShape)
                                     .background(DiamondProColors.SurfaceCard)
-                                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                    .border(1.dp, DiamondProColors.BorderSubtle, posterShape)
+                                    .onFocusChanged { isPosterFocused = it.isFocused || it.hasFocus }
                                     .tvFocusableClickable(
-                                        shape = RoundedCornerShape(12.dp),
-                                        focusedScale = 1.05f,
+                                        shape = posterShape,
+                                        focusedBorderWidth = 3.dp,
+                                        focusedBorderColor = DiamondProColors.NeonCyan,
                                         focusedOverlayColor = DiamondProColors.FocusOverlay,
                                         onClick = { selectedItemForDetail = item }
                                     )
@@ -902,6 +906,15 @@ fun VodCatalogProScreen(
                                             }
                                         }
                                     }
+                                }
+
+                                // Explicit top-layer Neon Cyan focus frame directly over cover poster
+                                if (isPosterFocused) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .border(3.dp, DiamondProColors.NeonCyan, posterShape)
+                                    )
                                 }
                             }
                         }

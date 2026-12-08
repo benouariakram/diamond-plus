@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -171,22 +170,21 @@ fun Modifier.tvOverscanSafePadding(enabled: Boolean = true): Modifier = composed
 
 /**
  * High-contrast Android TV D-Pad Focus Modifier ("DiamondPlus Neon Dark"):
- * - Scales the item when focused
- * - Emits a Neon Cyan glow shadow (0 0 15px rgba(0, 229, 255, 0.35))
- * - Renders a translucent Neon Cyan overlay (`drawWithContent`) AND a 3dp `#00E5FF` border
- *   so the user always sees clearly which item, poster, or button is focused on TV in the dark.
+ * - Clean transparent/dark interior (no inner glow or cyan fill)
+ * - Draws a crisp 3dp `#00E5FF` Neon Cyan rounded border ON TOP of content
+ *   strictly within the unscaled clip bounds so it is never clipped off by a caller's `.clip()`.
  */
+@Suppress("UNUSED_PARAMETER")
 fun Modifier.diamondFocusable(
     shape: Shape = RoundedCornerShape(14.dp),
-    focusedScale: Float = 1.03f,
+    focusedScale: Float = 1.0f,
     focusedBorderColor: Color = DiamondProColors.NeonCyan,
     focusedOverlayColor: Color = Color.Transparent,
-    focusedBorderWidth: Dp = 2.5.dp,
+    focusedBorderWidth: Dp = 3.dp,
     showFocusGlow: Boolean = false
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
-        .scale(if (focused) focusedScale else 1f)
         .then(
             if (focused && showFocusGlow) {
                 Modifier.shadow(
@@ -229,20 +227,21 @@ fun Modifier.diamondFocusable(
 /**
  * Complete Android TV D-Pad + Touch Clickable Modifier ("DiamondPlus Neon Dark"):
  * Clean transparent/dark interior with a crisp Neon Cyan rounded border drawn ON TOP of content
- * on focus, plus explicit D-Pad OK / Center / Enter key handling and touch click support.
+ * on focus (unclipped even when caller applies `.clip(...)` first), plus explicit D-Pad OK / Center / Enter
+ * key handling and touch click support.
  */
+@Suppress("UNUSED_PARAMETER")
 fun Modifier.tvFocusableClickable(
     shape: Shape = RoundedCornerShape(14.dp),
-    focusedScale: Float = 1.03f,
+    focusedScale: Float = 1.0f,
     focusedBorderColor: Color = DiamondProColors.NeonCyan,
     focusedOverlayColor: Color = Color.Transparent,
-    focusedBorderWidth: Dp = 2.5.dp,
+    focusedBorderWidth: Dp = 3.dp,
     showFocusGlow: Boolean = false,
     onClick: () -> Unit
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
-        .scale(if (focused) focusedScale else 1f)
         .then(
             if (focused && showFocusGlow) {
                 Modifier.shadow(
@@ -256,22 +255,6 @@ fun Modifier.tvFocusableClickable(
             }
         )
         .clip(shape)
-        .onFocusChanged { focused = it.isFocused || it.hasFocus }
-        .onPreviewKeyEvent { event ->
-            val code = event.nativeKeyEvent.keyCode
-            val isSelectKey = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                code == android.view.KeyEvent.KEYCODE_ENTER ||
-                code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-            when {
-                isSelectKey && event.type == KeyEventType.KeyDown -> true
-                isSelectKey && event.type == KeyEventType.KeyUp -> {
-                    onClick()
-                    true
-                }
-                else -> false
-            }
-        }
-        .clickable(onClick = onClick)
         .drawWithContent {
             drawContent()
             if (focused) {
@@ -296,6 +279,22 @@ fun Modifier.tvFocusableClickable(
                 }
             }
         }
+        .onFocusChanged { focused = it.isFocused || it.hasFocus }
+        .onPreviewKeyEvent { event ->
+            val code = event.nativeKeyEvent.keyCode
+            val isSelectKey = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                code == android.view.KeyEvent.KEYCODE_ENTER ||
+                code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+            when {
+                isSelectKey && event.type == KeyEventType.KeyDown -> true
+                isSelectKey && event.type == KeyEventType.KeyUp -> {
+                    onClick()
+                    true
+                }
+                else -> false
+            }
+        }
+        .clickable(onClick = onClick)
 }
 
 object DiamondProColors {

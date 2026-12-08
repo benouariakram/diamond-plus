@@ -1024,19 +1024,21 @@ private fun BrowseHeroArtworkCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var isFocused by remember { mutableStateOf(false) }
+    val cardShape = RoundedCornerShape(20.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .background(DiamondProColors.SurfaceCard)
             .border(
                 width = 1.dp,
                 color = DiamondProColors.BorderSubtle,
-                shape = RoundedCornerShape(20.dp)
+                shape = cardShape
             )
+            .onFocusChanged { isFocused = it.isFocused || it.hasFocus }
             .tvFocusableClickable(
-                shape = RoundedCornerShape(20.dp),
-                focusedScale = 1.03f,
-                focusedBorderWidth = 3.dp,
+                shape = cardShape,
+                focusedBorderWidth = 3.5.dp,
                 focusedBorderColor = DiamondProColors.NeonCyan,
                 onClick = onClick
             )
@@ -1072,13 +1074,17 @@ private fun BrowseHeroArtworkCard(
                 .size(32.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.52f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                .border(
+                    width = if (isFocused) 1.5.dp else 1.dp,
+                    color = if (isFocused) DiamondProColors.NeonCyan else Color.White.copy(alpha = 0.22f),
+                    shape = CircleShape
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.NorthEast,
                 contentDescription = null,
-                tint = Color.White,
+                tint = if (isFocused) DiamondProColors.NeonCyan else Color.White,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -1101,6 +1107,15 @@ private fun BrowseHeroArtworkCard(
                 color = DiamondProColors.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
+            )
+        }
+
+        // Explicit top-layer Neon Cyan focus frame directly over artwork (never clipped)
+        if (isFocused) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(3.5.dp, DiamondProColors.NeonCyan, cardShape)
             )
         }
     }
