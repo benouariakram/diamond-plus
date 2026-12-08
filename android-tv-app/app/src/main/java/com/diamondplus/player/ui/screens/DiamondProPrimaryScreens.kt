@@ -468,7 +468,7 @@ fun HomeBrowseScreen(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(DiamondProColors.GoldTint)
+                                .background(Color.Transparent)
                                 .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
                                 .clickable(onClick = onReload),
                             contentAlignment = Alignment.Center
@@ -703,7 +703,7 @@ fun HomeBrowseScreen(
                             modifier = Modifier
                                 .size(if (isShortHeight) 36.dp else 40.dp)
                                 .clip(CircleShape)
-                                .background(DiamondProColors.SurfaceCard)
+                                .background(DiamondProColors.BgMidnight)
                                 .border(1.dp, DiamondProColors.BorderLight, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
@@ -751,9 +751,14 @@ fun HomeBrowseScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(99.dp))
-                                .background(DiamondProColors.GoldTint)
+                                .background(Color.Transparent)
                                 .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(99.dp))
-                                .tvFocusableClickable(shape = RoundedCornerShape(99.dp), onClick = onReload)
+                                .tvFocusableClickable(
+                                    shape = RoundedCornerShape(99.dp),
+                                    focusedOverlayColor = Color.Transparent,
+                                    showFocusGlow = false,
+                                    onClick = onReload
+                                )
                                 .padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)

@@ -36,6 +36,16 @@ jobs:
         with:
           gradle-version: 8.13
 
+      - name: Install Permanent Signing Keystore (preserves MAC & Device Key across updates)
+        run: |
+          if [ ! -f "../debug.keystore" ]; then
+            echo "ERROR: Missing permanent debug.keystore in repository root!"
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          cp ../debug.keystore "$HOME/.android/debug.keystore"
+          keytool -list -keystore ../debug.keystore -storepass android -alias androiddebugkey
+
       - name: Compile Debug APK (prêt à installer sur Android & Android TV)
         run: |
           gradle assembleDebug --stacktrace

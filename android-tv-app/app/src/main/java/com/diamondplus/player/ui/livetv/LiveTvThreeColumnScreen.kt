@@ -726,8 +726,8 @@ fun LiveTvThreeColumnScreen(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0x2200E5FF))
-                                                .border(1.dp, Color(0x7700E5FF), RoundedCornerShape(6.dp))
+                                                .background(Color.Transparent)
+                                                .border(1.dp, Color(0x8800E5FF), RoundedCornerShape(6.dp))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
@@ -761,8 +761,8 @@ fun LiveTvThreeColumnScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF0A1326))
-                                    .border(1.dp, Color(0x5500E5FF), RoundedCornerShape(10.dp))
+                                    .background(Color.Transparent)
+                                    .border(1.dp, Color(0x6600E5FF), RoundedCornerShape(10.dp))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
@@ -1151,7 +1151,7 @@ private fun UpcomingEpgProgramRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (isFocused) Color(0x2600E5FF) else Color.Transparent)
+                .background(Color.Transparent)
                 .border(
                     width = if (isFocused) 1.dp else 0.dp,
                     color = if (isFocused) Color(0xAA00E5FF) else Color.Transparent,

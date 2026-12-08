@@ -174,17 +174,18 @@ fun Modifier.tvOverscanSafePadding(enabled: Boolean = true): Modifier = composed
  */
 fun Modifier.diamondFocusable(
     shape: Shape = RoundedCornerShape(14.dp),
-    focusedScale: Float = 1.04f,
+    focusedScale: Float = 1.03f,
     focusedBorderColor: Color = DiamondProColors.NeonCyan,
-    focusedOverlayColor: Color = DiamondProColors.FocusOverlay
+    focusedOverlayColor: Color = Color.Transparent,
+    showFocusGlow: Boolean = false
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
         .scale(if (focused) focusedScale else 1f)
         .then(
-            if (focused) {
+            if (focused && showFocusGlow) {
                 Modifier.shadow(
-                    elevation = 14.dp,
+                    elevation = 10.dp,
                     shape = shape,
                     ambientColor = focusedBorderColor,
                     spotColor = focusedBorderColor
@@ -196,13 +197,13 @@ fun Modifier.diamondFocusable(
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
         .drawWithContent {
             drawContent()
-            if (focused) {
+            if (focused && focusedOverlayColor != Color.Transparent) {
                 drawRect(color = focusedOverlayColor)
             }
         }
         .then(
             if (focused) {
-                Modifier.border(3.dp, focusedBorderColor, shape)
+                Modifier.border(2.dp, focusedBorderColor, shape)
             } else {
                 Modifier
             }
@@ -211,16 +212,16 @@ fun Modifier.diamondFocusable(
 
 /**
  * Complete Android TV D-Pad + Touch Clickable Modifier ("DiamondPlus Neon Dark"):
- * Combines high-contrast Neon Cyan focus highlight (glow shadow + 3dp #00E5FF border + tint + scale)
- * with explicit D-Pad OK / Center / Enter key handling and touch click support.
+ * Clean transparent/dark interior with a crisp Neon Cyan rounded border on focus
+ * and explicit D-Pad OK / Center / Enter key handling + touch click support.
  */
 fun Modifier.tvFocusableClickable(
     shape: Shape = RoundedCornerShape(14.dp),
-    focusedScale: Float = 1.04f,
+    focusedScale: Float = 1.03f,
     focusedBorderColor: Color = DiamondProColors.NeonCyan,
-    focusedOverlayColor: Color = DiamondProColors.FocusOverlay,
-    focusedBorderWidth: Dp = 3.dp,
-    showFocusGlow: Boolean = true,
+    focusedOverlayColor: Color = Color.Transparent,
+    focusedBorderWidth: Dp = 2.dp,
+    showFocusGlow: Boolean = false,
     onClick: () -> Unit
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
@@ -229,7 +230,7 @@ fun Modifier.tvFocusableClickable(
         .then(
             if (focused && showFocusGlow) {
                 Modifier.shadow(
-                    elevation = 14.dp,
+                    elevation = 10.dp,
                     shape = shape,
                     ambientColor = focusedBorderColor,
                     spotColor = focusedBorderColor
@@ -285,13 +286,13 @@ object DiamondProColors {
     val NeonPurple = Color(0xFFA855F7)          // Secondary Violet (#A855F7)
     val NeonFuchsia = Color(0xFFD946EF)         // Signature Gradient End (#D946EF)
     val NeonMagenta = Color(0xFFEC4899)         // Secondary Magenta (#EC4899)
-    val FocusOverlay = Color(0x3300E5FF)        // High-contrast TV Focus Tint
+    val FocusOverlay = Color.Transparent        // Clean transparent interior on focus (border only)
 
     // Semantic aliases preserved for all screens (mapped to Neon Cyan / Signature Gradient)
     val GoldPrimary = NeonCyan
     val GoldGradientStart = NeonCyan
     val GoldGradientEnd = NeonFuchsia
-    val GoldTint = Color(0x2600E5FF)
+    val GoldTint = Color.Transparent
     val GoldBorder = Color(0xB300E5FF)
 
     val Emerald = Color(0xFF10B981)
@@ -516,25 +517,10 @@ fun DiamondSearchBar(
     Box(
         modifier = modifier
             .height(height)
-            .then(
-                if (isHighlighted) {
-                    Modifier.shadow(
-                        elevation = 14.dp,
-                        shape = shape,
-                        ambientColor = DiamondProColors.NeonCyan,
-                        spotColor = DiamondProColors.NeonCyan
-                    )
-                } else {
-                    Modifier
-                }
-            )
             .clip(shape)
-            .background(
-                if (containerFocused && !isEditing) DiamondProColors.FocusOverlay
-                else DiamondProColors.SurfaceCard
-            )
+            .background(DiamondProColors.SurfaceCard)
             .border(
-                width = if (isHighlighted) 2.5.dp else 1.dp,
+                width = if (isHighlighted) 2.dp else 1.dp,
                 color = if (isHighlighted) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
                 shape = shape
             )

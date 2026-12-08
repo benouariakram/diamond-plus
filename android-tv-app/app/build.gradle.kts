@@ -18,7 +18,7 @@ android {
         applicationId = "com.diamondplus.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 240
+        versionCode = 241
         versionName = "2.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -27,10 +27,40 @@ android {
         }
     }
 
+    signingConfigs {
+        val repoDebugKeystore = rootProject.file("../debug.keystore")
+        getByName("debug") {
+            if (repoDebugKeystore.exists()) {
+                storeFile = repoDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+        create("release") {
+            val customPath = System.getenv("DIAMOND_KEYSTORE_PATH")
+            if (!customPath.isNullOrBlank() && file(customPath).exists()) {
+                storeFile = file(customPath)
+                storePassword = System.getenv("DIAMOND_KEYSTORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("DIAMOND_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("DIAMOND_KEY_PASSWORD") ?: "android"
+            } else if (repoDebugKeystore.exists()) {
+                storeFile = repoDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
