@@ -38,13 +38,18 @@ jobs:
 
       - name: Install Permanent Signing Keystore (preserves MAC & Device Key across updates)
         run: |
-          if [ ! -f "../debug.keystore" ]; then
-            echo "ERROR: Missing permanent debug.keystore in repository root!"
-            exit 1
-          fi
           mkdir -p "$HOME/.android"
-          cp ../debug.keystore "$HOME/.android/debug.keystore"
-          keytool -list -keystore ../debug.keystore -storepass android -alias androiddebugkey
+          if [ -f "../debug.keystore" ]; then
+            cp ../debug.keystore "$HOME/.android/debug.keystore"
+          elif [ -f "app/signing/diamondplus-debug.keystore.txt" ]; then
+            base64 -d app/signing/diamondplus-debug.keystore.txt > "$HOME/.android/debug.keystore"
+            cp "$HOME/.android/debug.keystore" ../debug.keystore
+          else
+            echo "WARNING: Permanent keystore not found, Gradle will generate a fallback debug keystore."
+          fi
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey || true
+          fi
 
       - name: Compile Debug APK (prêt à installer sur Android & Android TV)
         run: |

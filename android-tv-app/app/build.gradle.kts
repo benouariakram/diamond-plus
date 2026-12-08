@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -28,10 +31,24 @@ android {
     }
 
     signingConfigs {
-        val repoDebugKeystore = rootProject.file("../debug.keystore")
+        val permanentKeystore: File? = run {
+            val repoDebugKeystore = rootProject.file("../debug.keystore")
+            val b64Keystore = file("signing/diamondplus-debug.keystore.txt")
+            when {
+                repoDebugKeystore.exists() -> repoDebugKeystore
+                b64Keystore.exists() -> {
+                    val decodedOut = layout.buildDirectory.file("signing/diamondplus-debug.keystore").get().asFile
+                    decodedOut.parentFile.mkdirs()
+                    val cleanB64 = b64Keystore.readText(Charsets.UTF_8).replace(Regex("\\s+"), "")
+                    decodedOut.writeBytes(Base64.getDecoder().decode(cleanB64))
+                    decodedOut
+                }
+                else -> null
+            }
+        }
         getByName("debug") {
-            if (repoDebugKeystore.exists()) {
-                storeFile = repoDebugKeystore
+            if (permanentKeystore != null && permanentKeystore.exists()) {
+                storeFile = permanentKeystore
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
@@ -44,8 +61,8 @@ android {
                 storePassword = System.getenv("DIAMOND_KEYSTORE_PASSWORD") ?: "android"
                 keyAlias = System.getenv("DIAMOND_KEY_ALIAS") ?: "androiddebugkey"
                 keyPassword = System.getenv("DIAMOND_KEY_PASSWORD") ?: "android"
-            } else if (repoDebugKeystore.exists()) {
-                storeFile = repoDebugKeystore
+            } else if (permanentKeystore != null && permanentKeystore.exists()) {
+                storeFile = permanentKeystore
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
