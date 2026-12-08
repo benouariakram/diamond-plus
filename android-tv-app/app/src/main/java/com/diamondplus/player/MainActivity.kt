@@ -306,6 +306,8 @@ private fun DiamondProRootHost(
     var playingUrl by remember { mutableStateOf("") }
     var playingIsLive by remember { mutableStateOf(true) }
     var playingStartPositionMs by remember { mutableLongStateOf(0L) }
+    var playingEpisodeQueue by remember { mutableStateOf<List<EpisodePlaybackItem>>(emptyList()) }
+    var playingEpisodeIndex by remember { mutableIntStateOf(-1) }
 
     // Programmatic Keep Screen On flag during video playback routes
     DisposableEffect(route) {
@@ -1019,6 +1021,8 @@ private fun DiamondProRootHost(
                         playingUrl = ch.streamUrl
                         playingIsLive = true
                         playingStartPositionMs = 0L
+                        playingEpisodeQueue = emptyList()
+                        playingEpisodeIndex = -1
                         returnRoute = route
                         route = ProRoute.FULLSCREEN
                     }
@@ -1040,6 +1044,8 @@ private fun DiamondProRootHost(
                         playingUrl = ch.streamUrl
                         playingIsLive = true
                         playingStartPositionMs = 0L
+                        playingEpisodeQueue = emptyList()
+                        playingEpisodeIndex = -1
                         returnRoute = ProRoute.MULTI_SCREEN
                         route = ProRoute.FULLSCREEN
                     },
@@ -1053,6 +1059,8 @@ private fun DiamondProRootHost(
                     onBack = { route = ProRoute.HOME },
                     onPlayOffline = { title, subtitle, localFileUri, itemId ->
                         val item = downloads.find { it.id == itemId }
+                        playingEpisodeQueue = emptyList()
+                        playingEpisodeIndex = -1
                         launchVodOrOfflinePlayback(
                             mediaId = itemId,
                             title = title,
@@ -1126,8 +1134,14 @@ private fun DiamondProRootHost(
                             streamUrl = streamUrl
                         )
                     },
+                    onSetEpisodeQueue = { _, _ ->
+                        playingEpisodeQueue = emptyList()
+                        playingEpisodeIndex = -1
+                    },
                     onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs, seriesId, posterUrl ->
                         val matchedVod = allMovies.find { it.id == itemId }
+                        playingEpisodeQueue = emptyList()
+                        playingEpisodeIndex = -1
                         launchVodOrOfflinePlayback(
                             mediaId = itemId,
                             title = title,
@@ -1198,6 +1212,10 @@ private fun DiamondProRootHost(
                             posterUrl = posterUrl,
                             streamUrl = streamUrl
                         )
+                    },
+                    onSetEpisodeQueue = { queue, currentIdx ->
+                        playingEpisodeQueue = queue
+                        playingEpisodeIndex = currentIdx
                     },
                     onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs, seriesId, posterUrl ->
                         val matchedSeries = seriesId?.let { sid -> allSeries.find { it.id == sid } }
@@ -1300,6 +1318,33 @@ private fun DiamondProRootHost(
                         }
                     },
                     onRequestPip = onRequestPip,
+                    nextEpisodeTitle = if (!playingIsLive && playingEpisodeIndex >= 0 && playingEpisodeIndex + 1 < playingEpisodeQueue.size) {
+                        val nextEp = playingEpisodeQueue[playingEpisodeIndex + 1]
+                        if (nextEp.subtitle.isNotBlank()) "${nextEp.title} · ${nextEp.subtitle}" else nextEp.title
+                    } else {
+                        null
+                    },
+                    onPlayNextEpisode = if (!playingIsLive && playingEpisodeIndex >= 0 && playingEpisodeIndex + 1 < playingEpisodeQueue.size) {
+                        {
+                            val nextIdx = playingEpisodeIndex + 1
+                            val nextEp = playingEpisodeQueue.getOrNull(nextIdx)
+                            if (nextEp != null) {
+                                playingEpisodeIndex = nextIdx
+                                playingMediaId = nextEp.itemId
+                                playingContentType = "EPISODE"
+                                playingSeriesId = nextEp.seriesId
+                                playingTitle = nextEp.title
+                                playingSubtitle = nextEp.subtitle
+                                playingPosterUrl = nextEp.posterUrl
+                                playingUrl = nextEp.streamUrl
+                                playingIsLive = false
+                                playingStartPositionMs = 0L
+                                Toast.makeText(context, "Lecture suivante : ${nextEp.title}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     onChannelUp = {
                         val zapPool = effectiveZapChannels.ifEmpty { allLiveChannels }
                         if (playingIsLive && zapPool.isNotEmpty()) {

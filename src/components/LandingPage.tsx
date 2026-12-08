@@ -330,8 +330,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       ),
       answer: t(
         lang,
-        `As soon as you install DIAMONDPlus (version v${portalSettings.appVersion}), your device automatically receives a ${portalSettings.trialDays}-day free trial. When it expires, log in on this website with your MAC Address and Device Key to activate a 1-Year (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur}) or Lifetime (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur}) license.`,
-        `Dès l’installation de DIAMONDPlus (version v${portalSettings.appVersion}), votre appareil bénéficie automatiquement de ${portalSettings.trialDays} jours d’essai gratuit. À l’expiration, connectez-vous sur ce site avec votre Adresse MAC et votre Device Key pour activer une licence 1 An (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur}) ou À vie (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur}).`
+        `As soon as you install DIAMONDPlus (version v${portalSettings.appVersion}), your device automatically receives a ${portalSettings.trialDays}-day free trial. When it expires, log in on this website with your MAC Address and Device Key to activate a 1-Year (${portalSettings.priceYearlyMad}${portalSettings.priceYearlyEur && portalSettings.priceYearlyEur !== portalSettings.priceYearlyMad ? ` / ${portalSettings.priceYearlyEur}` : ''}) or Lifetime (${portalSettings.priceLifetimeMad}${portalSettings.priceLifetimeEur && portalSettings.priceLifetimeEur !== portalSettings.priceLifetimeMad ? ` / ${portalSettings.priceLifetimeEur}` : ''}) license.`,
+        `Dès l’installation de DIAMONDPlus (version v${portalSettings.appVersion}), votre appareil bénéficie automatiquement de ${portalSettings.trialDays} jours d’essai gratuit. À l’expiration, connectez-vous sur ce site avec votre Adresse MAC et votre Device Key pour activer une licence 1 An (${portalSettings.priceYearlyMad}${portalSettings.priceYearlyEur && portalSettings.priceYearlyEur !== portalSettings.priceYearlyMad ? ` / ${portalSettings.priceYearlyEur}` : ''}) ou À vie (${portalSettings.priceLifetimeMad}${portalSettings.priceLifetimeEur && portalSettings.priceLifetimeEur !== portalSettings.priceLifetimeMad ? ` / ${portalSettings.priceLifetimeEur}` : ''}).`
       ),
     },
     {
@@ -924,9 +924,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <span className="text-3xl sm:text-4xl font-extrabold text-white font-mono tabular-nums">
                       {plan.priceMad}
                     </span>
-                    <span className="text-base font-mono font-bold text-[#00E5FF] tabular-nums">
-                      ({plan.priceEur})
-                    </span>
+                    {plan.priceEur && plan.priceEur !== plan.priceMad && (
+                      <span className="text-base font-mono font-bold text-[#00E5FF] tabular-nums">
+                        ({plan.priceEur})
+                      </span>
+                    )}
                   </div>
                   <div className="text-sm text-[#94A3B8] mt-1.5 font-medium">{plan.period}</div>
                 </div>

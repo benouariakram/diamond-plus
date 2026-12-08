@@ -1,6 +1,7 @@
 package com.diamondplus.player.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,7 +106,7 @@ fun DownloadsProScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(DiamondProColors.BgDeepPanel)
+                .background(DiamondProColors.BgMidnight)
                 .padding(horizontal = if (isCompact) 14.dp else 20.dp, vertical = if (isShortHeight) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -114,9 +115,14 @@ fun DownloadsProScreen(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(DiamondProColors.SurfaceCard)
+                    .background(Color.Transparent)
                     .border(1.dp, DiamondProColors.BorderSubtle, CircleShape)
-                    .tvFocusableClickable(shape = CircleShape, onClick = onBack),
+                    .tvFocusableClickable(
+                        shape = CircleShape,
+                        focusedOverlayColor = Color.Transparent,
+                        showFocusGlow = false,
+                        onClick = onBack
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -169,32 +175,41 @@ fun DownloadsProScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Color.White else DiamondProColors.SurfaceCard)
+                        .background(Color.Transparent)
                         .border(
-                            1.dp,
-                            if (selected) Color.White else DiamondProColors.BorderSubtle,
-                            RoundedCornerShape(10.dp)
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
+                            shape = RoundedCornerShape(10.dp)
                         )
-                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { activeFilter = filter }
+                        .tvFocusableClickable(
+                            shape = RoundedCornerShape(10.dp),
+                            focusedOverlayColor = Color.Transparent,
+                            showFocusGlow = false
+                        ) { activeFilter = filter }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = filter.label,
-                        color = if (selected) Color(0xFF0A0D16) else DiamondProColors.TextSecondary,
+                        color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) Color(0x220A0D16) else DiamondProColors.BgMidnight)
+                            .background(Color.Transparent)
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.6f) else DiamondProColors.BorderSubtle,
+                                shape = RoundedCornerShape(6.dp)
+                            )
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = count.toString(),
-                            color = if (selected) Color(0xFF0A0D16) else DiamondProColors.TextMuted,
+                            color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -244,38 +259,54 @@ fun DownloadsProScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (item.status == DownloadStatus.COMPLETED) {
-                                Button(
+                                OutlinedButton(
                                     onClick = {
                                         val fileUri = File(item.localFilePath).toURI().toString()
                                         onPlayOffline(item.title, "Lecture hors-ligne", fileUri, item.id)
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                                    border = BorderStroke(1.25.dp, DiamondProColors.GoldPrimary),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
+                                    modifier = Modifier.diamondFocusable(
+                                        shape = RoundedCornerShape(10.dp),
+                                        focusedOverlayColor = Color.Transparent,
+                                        showFocusGlow = false
+                                    )
                                 ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Lire", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text("Lire", color = DiamondProColors.GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             } else if (item.status == DownloadStatus.DOWNLOADING) {
                                 OutlinedButton(
                                     onClick = { onCancel(item.id) },
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                                    border = BorderStroke(1.dp, DiamondProColors.BorderLight),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
+                                    modifier = Modifier.diamondFocusable(
+                                        shape = RoundedCornerShape(10.dp),
+                                        focusedOverlayColor = Color.Transparent,
+                                        showFocusGlow = false
+                                    )
                                 ) {
                                     Text("Pause", color = Color.White, fontSize = 12.sp)
                                 }
                             } else {
-                                Button(
+                                OutlinedButton(
                                     onClick = { onRetry(item.id) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                                    border = BorderStroke(1.25.dp, DiamondProColors.GoldPrimary),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
+                                    modifier = Modifier.diamondFocusable(
+                                        shape = RoundedCornerShape(10.dp),
+                                        focusedOverlayColor = Color.Transparent,
+                                        showFocusGlow = false
+                                    )
                                 ) {
-                                    Text("Réessayer", color = Color(0xFF14110B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text("Réessayer", color = DiamondProColors.GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
 
@@ -284,8 +315,13 @@ fun DownloadsProScreen(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(DiamondProColors.CrimsonTint)
-                                    .diamondFocusable(RoundedCornerShape(10.dp))
+                                    .background(Color.Transparent)
+                                    .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(10.dp))
+                                    .diamondFocusable(
+                                        shape = RoundedCornerShape(10.dp),
+                                        focusedOverlayColor = Color.Transparent,
+                                        showFocusGlow = false
+                                    )
                             ) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
                             }
@@ -296,7 +332,7 @@ fun DownloadsProScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(DiamondProColors.SurfaceCard)
+                            .background(Color.Transparent)
                             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
                             .padding(if (isCompact) 12.dp else 14.dp),
                         verticalAlignment = if (isCompact) Alignment.Top else Alignment.CenterVertically,
@@ -310,7 +346,7 @@ fun DownloadsProScreen(
                                 .width(if (isCompact) 60.dp else 66.dp)
                                 .aspectRatio(2f / 3f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(DiamondProColors.SurfaceElevated)
+                                .background(DiamondProColors.BgMidnight)
                         )
 
                         Column(
@@ -334,12 +370,15 @@ fun DownloadsProScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(
-                                            when (item.status) {
-                                                DownloadStatus.COMPLETED -> DiamondProColors.EmeraldTint
-                                                DownloadStatus.DOWNLOADING -> DiamondProColors.GoldTint
-                                                else -> DiamondProColors.CrimsonTint
-                                            }
+                                        .background(Color.Transparent)
+                                        .border(
+                                            width = 1.dp,
+                                            color = when (item.status) {
+                                                DownloadStatus.COMPLETED -> DiamondProColors.Emerald
+                                                DownloadStatus.DOWNLOADING -> DiamondProColors.GoldPrimary
+                                                else -> DiamondProColors.CrimsonBorder
+                                            },
+                                            shape = RoundedCornerShape(6.dp)
                                         )
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {

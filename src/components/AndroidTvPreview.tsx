@@ -696,7 +696,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-5 space-y-5">
-                <span className="inline-block px-3 py-1 rounded-full bg-[#00E5FF]/15 border border-[#00E5FF]/50 text-[10px] font-bold tracking-wider text-[#00E5FF]">
+                <span className="inline-block px-3 py-1 rounded-full bg-transparent border border-[#00E5FF]/50 text-[10px] font-bold tracking-wider text-[#00E5FF]">
                   • YOUR PLAYER, UPGRADED
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">
@@ -705,7 +705,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 </h2>
                 <p className="text-sm text-[#94A3B8]">Full player access on this device</p>
 
-                <div className="rounded-2xl diamond-glass p-4 flex items-center justify-between gap-3">
+                <div className="rounded-2xl bg-transparent border border-[#1E293B] p-4 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[10px] text-[#94A3B8]">MAC Address</div>
                     <div className="text-xs font-mono font-bold text-white">{device.macAddress}</div>
@@ -740,7 +740,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 </button>
               </div>
 
-              <div className="lg:col-span-7 rounded-2xl diamond-glass p-6 sm:p-7 space-y-5">
+              <div className="lg:col-span-7 rounded-2xl bg-transparent border border-[#1E293B] p-6 sm:p-7 space-y-5">
                 <div>
                   <h3 className="text-xl font-extrabold text-white">
                     Activate <span className="text-white">DIAMOND</span>
@@ -753,10 +753,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                   <button
                     type="button"
                     onClick={() => setSelectedPlan('yearly')}
-                    className={`rounded-xl p-4 text-left border transition-all cursor-pointer ${
+                    className={`rounded-xl p-4 text-left border transition-all cursor-pointer bg-transparent ${
                       selectedPlan === 'yearly'
-                        ? 'bg-[#00E5FF]/15 border-[#00E5FF] diamond-neon-glow'
-                        : 'bg-[#070B14] border-[#1E293B]'
+                        ? 'border-[#00E5FF]'
+                        : 'border-[#1E293B]'
                     }`}
                   >
                     <div className="flex items-center gap-2 text-xs font-bold text-white mb-2">
@@ -772,17 +772,17 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                         selectedPlan === 'yearly' ? 'text-[#00E5FF]' : 'text-white'
                       }`}
                     >
-                      40,00 MAD
+                      4,00 $
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setSelectedPlan('lifetime')}
-                    className={`rounded-xl p-4 text-left border transition-all cursor-pointer ${
+                    className={`rounded-xl p-4 text-left border transition-all cursor-pointer bg-transparent ${
                       selectedPlan === 'lifetime'
-                        ? 'bg-[#00E5FF]/15 border-[#00E5FF] diamond-neon-glow'
-                        : 'bg-[#070B14] border-[#1E293B]'
+                        ? 'border-[#00E5FF]'
+                        : 'border-[#1E293B]'
                     }`}
                   >
                     <div className="flex items-center gap-2 text-xs font-bold text-white mb-2">
@@ -798,7 +798,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                         selectedPlan === 'lifetime' ? 'text-[#00E5FF]' : 'text-white'
                       }`}
                     >
-                      114,99 MAD
+                      10,00 $
                     </div>
                   </button>
                 </div>
@@ -808,7 +808,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                   onClick={() =>
                     handleCopy('Portail Activation', 'https://diamondplus.ai.studio/playlist')
                   }
-                  className="w-full py-3.5 rounded-xl diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3.5 rounded-xl bg-transparent border border-[#00E5FF] hover:border-[#00E5FF]/80 text-[#00E5FF] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Globe className="w-4 h-4" />
                   https://diamondplus.ai.studio/playlist ↗
@@ -817,7 +817,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 <button
                   type="button"
                   onClick={() => setScreen('home')}
-                  className="w-full py-3 rounded-xl bg-[#070B14] border border-[#1E293B] hover:border-[#00E5FF]/50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 rounded-xl bg-transparent border border-[#1E293B] hover:border-[#00E5FF]/50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Shield className="w-4 h-4 text-[#00E5FF]" />
                   Continue with {selectedPlan === 'lifetime' ? 'Lifetime' : '1 Year'}

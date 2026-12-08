@@ -65,10 +65,10 @@ export const DEFAULT_PORTAL_SETTINGS: PortalSettings = {
   apkDownloadUrl:
     'https://github.com/benouariakram/diamond-plus/releases/latest/download/DiamondPlus-v2.4.0.apk',
   trialDays: 15,
-  priceYearlyMad: '40,00 MAD',
-  priceYearlyEur: '7,99 €',
-  priceLifetimeMad: '114,99 MAD',
-  priceLifetimeEur: '14,99 €',
+  priceYearlyMad: '4,00 $',
+  priceYearlyEur: '4,00 $',
+  priceLifetimeMad: '10,00 $',
+  priceLifetimeEur: '10,00 $',
   supportWhatsapp: '+212600000000',
   supportEmail: 'startime.iptv@gmail.com',
   announcementText:

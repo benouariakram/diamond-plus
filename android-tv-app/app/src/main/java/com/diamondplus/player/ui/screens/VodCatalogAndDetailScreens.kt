@@ -70,6 +70,15 @@ import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.delay
 import java.io.File
 
+data class EpisodePlaybackItem(
+    val itemId: String,
+    val title: String,
+    val subtitle: String,
+    val streamUrl: String,
+    val posterUrl: String,
+    val seriesId: String
+)
+
 private enum class VodSortMode(val label: String) {
     DEFAULT("Default"),
     RATING("★ Rating"),
@@ -107,6 +116,7 @@ fun VodCatalogProScreen(
     onLoadVodDetail: suspend (VodEntity) -> VodRichDetail,
     onLoadSeriesDetail: suspend (VodEntity) -> SeriesRichDetail,
     onStartDownload: (id: String, title: String, subtitle: String, mediaType: String, posterUrl: String, streamUrl: String) -> Boolean,
+    onSetEpisodeQueue: (queue: List<EpisodePlaybackItem>, currentIndex: Int) -> Unit = { _, _ -> },
     onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long, seriesId: String?, posterUrl: String) -> Unit
 ) {
     val isSeriesScreen = title.equals("Series", ignoreCase = true)
@@ -213,6 +223,7 @@ fun VodCatalogProScreen(
             onLoadVodDetail = { onLoadVodDetail(detailTarget) },
             onLoadSeriesDetail = { onLoadSeriesDetail(detailTarget) },
             onStartDownload = onStartDownload,
+            onSetEpisodeQueue = onSetEpisodeQueue,
             onPlayStream = onPlayStream
         )
         return
@@ -852,6 +863,7 @@ fun VodFullDetailScreen(
     onLoadVodDetail: suspend () -> VodRichDetail,
     onLoadSeriesDetail: suspend () -> SeriesRichDetail,
     onStartDownload: (id: String, title: String, subtitle: String, mediaType: String, posterUrl: String, streamUrl: String) -> Boolean,
+    onSetEpisodeQueue: (queue: List<EpisodePlaybackItem>, currentIndex: Int) -> Unit = { _, _ -> },
     onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long, seriesId: String?, posterUrl: String) -> Unit
 ) {
     var pendingResumeRequest by remember { mutableStateOf<PendingPlayRequest?>(null) }
@@ -950,6 +962,30 @@ fun VodFullDetailScreen(
             )
         )
     }
+
+    fun syncEpisodeQueueForItem(selectedItemId: String) {
+        if (!isSeries || sortedAllEpisodes.isEmpty()) {
+            onSetEpisodeQueue(emptyList(), -1)
+            return
+        }
+        val queue = sortedAllEpisodes.map { ep ->
+            val epId = "ep_${ep.id}"
+            val offlineUri = downloads.find {
+                it.id == epId && it.status == DownloadStatus.COMPLETED
+            }?.let { File(it.localFilePath).toURI().toString() }
+            EpisodePlaybackItem(
+                itemId = epId,
+                title = "$title · S${ep.seasonNumber}E${ep.episodeNum}",
+                subtitle = ep.title,
+                streamUrl = offlineUri ?: ep.streamUrl,
+                posterUrl = ep.thumbnailUrl.ifBlank { posterUrl },
+                seriesId = vod.id
+            )
+        }
+        val currentIdx = queue.indexOfFirst { it.itemId == selectedItemId }
+        onSetEpisodeQueue(queue, currentIdx)
+    }
+
     val smartSeriesAction = remember(sortedAllEpisodes, watchProgressMap, watchProgressMs) {
         if (sortedAllEpisodes.isEmpty()) {
             null
@@ -1000,6 +1036,7 @@ fun VodFullDetailScreen(
                 val offlineUri = downloads.find {
                     it.id == epDownloadId && it.status == DownloadStatus.COMPLETED
                 }?.let { File(it.localFilePath).toURI().toString() }
+                syncEpisodeQueueForItem(epDownloadId)
                 requestPlayWithResumeCheck(
                     playTitle = "$title · S${targetEp.seasonNumber}E${targetEp.episodeNum}",
                     playSubtitle = targetEp.title,
@@ -1445,6 +1482,7 @@ fun VodFullDetailScreen(
                             onPlay = {
                                 val offlineUri = epDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
                                     ?.let { File(it.localFilePath).toURI().toString() }
+                                syncEpisodeQueueForItem(epDownloadId)
                                 requestPlayWithResumeCheck(
                                     playTitle = "$title · S${ep.seasonNumber}E${ep.episodeNum}",
                                     playSubtitle = ep.title,

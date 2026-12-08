@@ -343,6 +343,8 @@ fun Media3FullscreenPlayer(
     onSelectChannelFromDrawer: (ChannelEntity) -> Unit = {},
     onProgressUpdate: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
     onRequestPip: () -> Unit = {},
+    nextEpisodeTitle: String? = null,
+    onPlayNextEpisode: (() -> Unit)? = null,
     onChannelUp: () -> Unit,
     onChannelDown: () -> Unit,
     onExit: () -> Unit
@@ -375,9 +377,12 @@ fun Media3FullscreenPlayer(
     var playbackError by remember(streamUrl) { mutableStateOf<String?>(null) }
     var currentPosMs by remember(streamUrl) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
     var totalDurMs by remember(streamUrl) { mutableLongStateOf(0L) }
+    var nextEpisodeCountdownSec by remember(streamUrl) { mutableStateOf<Int?>(null) }
+    var episodeAutoNextTriggered by remember(streamUrl) { mutableStateOf(false) }
 
     val latestProgressCallback by rememberUpdatedState(onProgressUpdate)
     val latestIsLiveTv by rememberUpdatedState(isLiveTv)
+    val latestOnPlayNextEpisode by rememberUpdatedState(onPlayNextEpisode)
 
     // External .srt subtitle picker
     val subtitlePicker = rememberLauncherForActivityResult(
@@ -454,14 +459,39 @@ fun Media3FullscreenPlayer(
     val seekbarFocusRequester = remember { FocusRequester() }
     val lockFocusRequester = remember { FocusRequester() }
     val unlockFocusRequester = remember { FocusRequester() }
+    val nextEpisodeFocusRequester = remember { FocusRequester() }
     val quickZapCategoryFocusRequester = remember { FocusRequester() }
     val quickZapChannelFocusRequester = remember { FocusRequester() }
     val catListState = rememberLazyListState()
     val chanListState = rememberLazyListState()
 
-    // BackHandler: close dialogs/drawers -> hide controls -> exit player (saving progress)
+    // Auto-play countdown when a Series episode ends
+    LaunchedEffect(nextEpisodeCountdownSec, streamUrl) {
+        val sec = nextEpisodeCountdownSec ?: return@LaunchedEffect
+        if (sec <= 0) {
+            nextEpisodeCountdownSec = null
+            latestOnPlayNextEpisode?.invoke()
+        } else {
+            if (sec == 3) {
+                delay(60L)
+                runCatching { nextEpisodeFocusRequester.requestFocus() }
+                delay(940L)
+            } else {
+                delay(1_000L)
+            }
+            if (nextEpisodeCountdownSec == sec) {
+                nextEpisodeCountdownSec = sec - 1
+            }
+        }
+    }
+
+    // BackHandler: cancel auto-next -> close dialogs/drawers -> hide controls -> exit player (saving progress)
     BackHandler {
         when {
+            nextEpisodeCountdownSec != null -> {
+                nextEpisodeCountdownSec = null
+                controlsVisible = true
+            }
             controlsLocked -> {
                 controlsVisible = true
                 runCatching { unlockFocusRequester.requestFocus() }
@@ -559,6 +589,11 @@ fun Media3FullscreenPlayer(
                     if (d > 0L) totalDurMs = d
                 } else if (state == Player.STATE_ENDED) {
                     saveProgressNow(forceCompleted = true)
+                    if (!latestIsLiveTv && latestOnPlayNextEpisode != null && !episodeAutoNextTriggered) {
+                        episodeAutoNextTriggered = true
+                        controlsVisible = false
+                        nextEpisodeCountdownSec = 3
+                    }
                 }
             }
 
@@ -1359,6 +1394,18 @@ fun Media3FullscreenPlayer(
                                 modifier = Modifier.focusProperties { up = bottomRowUpTarget },
                                 onClick = { seekBy(10_000L) }
                             )
+                            if (onPlayNextEpisode != null) {
+                                PlayerControlButton(
+                                    icon = Icons.Rounded.SkipNext,
+                                    label = "Épisode suivant",
+                                    modifier = Modifier.focusProperties { up = bottomRowUpTarget },
+                                    onClick = {
+                                        saveProgressNow(forceCompleted = true)
+                                        nextEpisodeCountdownSec = null
+                                        onPlayNextEpisode()
+                                    }
+                                )
+                            }
                         }
 
                         PlayerControlButton(
@@ -1413,6 +1460,79 @@ fun Media3FullscreenPlayer(
                             onClick = {
                                 saveProgressNow()
                                 onExit()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // AUTO-NEXT EPISODE COUNTDOWN OVERLAY (Starts next Series episode automatically)
+        val countdownSec = nextEpisodeCountdownSec
+        if (countdownSec != null && onPlayNextEpisode != null && !isInPipMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 28.dp, vertical = 28.dp)
+                    .widthIn(min = 290.dp, max = 420.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xEE070B14))
+                    .border(1.5.dp, DiamondProColors.NeonCyan, RoundedCornerShape(16.dp))
+                    .padding(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ÉPISODE SUIVANT DANS ${countdownSec}S",
+                            color = DiamondProColors.NeonCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            tint = DiamondProColors.NeonCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (!nextEpisodeTitle.isNullOrBlank()) {
+                        Text(
+                            text = nextEpisodeTitle,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PlayerControlButton(
+                            icon = Icons.Rounded.PlayArrow,
+                            label = "Lire maintenant",
+                            isPrimary = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(nextEpisodeFocusRequester),
+                            onClick = {
+                                nextEpisodeCountdownSec = null
+                                onPlayNextEpisode()
+                            }
+                        )
+                        PlayerControlButton(
+                            icon = Icons.Rounded.Close,
+                            label = "Annuler",
+                            modifier = Modifier.weight(0.75f),
+                            onClick = {
+                                nextEpisodeCountdownSec = null
+                                controlsVisible = true
                             }
                         )
                     }

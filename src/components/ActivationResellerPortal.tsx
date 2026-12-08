@@ -244,8 +244,8 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   );
   const selectedPlanLabel =
     selectedPlan === 'active_lifetime'
-      ? `${t(lang, 'Lifetime License', 'Licence À Vie')} (${portalSettings.priceLifetimeMad} / ${portalSettings.priceLifetimeEur})`
-      : `${t(lang, '1-Year License', 'Licence 1 An')} (${portalSettings.priceYearlyMad} / ${portalSettings.priceYearlyEur})`;
+      ? `${t(lang, 'Lifetime License', 'Licence À Vie')} (${portalSettings.priceLifetimeMad}${portalSettings.priceLifetimeEur && portalSettings.priceLifetimeEur !== portalSettings.priceLifetimeMad ? ` / ${portalSettings.priceLifetimeEur}` : ''})`
+      : `${t(lang, '1-Year License', 'Licence 1 An')} (${portalSettings.priceYearlyMad}${portalSettings.priceYearlyEur && portalSettings.priceYearlyEur !== portalSettings.priceYearlyMad ? ` / ${portalSettings.priceYearlyEur}` : ''})`;
 
   const whatsappActivationUrl = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
     t(
@@ -525,10 +525,10 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               <button
                 type="button"
                 onClick={() => setSelectedPlan('active_yearly')}
-                className={`text-left rounded-2xl p-6 sm:p-7 border-2 transition-all space-y-4 cursor-pointer card-interactive ${
+                className={`text-left rounded-2xl p-6 sm:p-7 border transition-all space-y-4 cursor-pointer bg-transparent ${
                   selectedPlan === 'active_yearly'
-                    ? 'diamond-glass border-[#00E5FF] diamond-neon-glow'
-                    : 'diamond-glass border-[#1E293B] hover:border-[#00E5FF]/50'
+                    ? 'border-[#00E5FF]'
+                    : 'border-[#1E293B] hover:border-[#00E5FF]/50'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -542,9 +542,12 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     <span className="text-3xl font-extrabold text-white font-mono tabular-nums">
                       {portalSettings.priceYearlyMad}
                     </span>
-                    <span className="text-sm font-mono font-bold text-[#00E5FF] tabular-nums">
-                      ({portalSettings.priceYearlyEur})
-                    </span>
+                    {portalSettings.priceYearlyEur &&
+                      portalSettings.priceYearlyEur !== portalSettings.priceYearlyMad && (
+                        <span className="text-sm font-mono font-bold text-[#00E5FF] tabular-nums">
+                          ({portalSettings.priceYearlyEur})
+                        </span>
+                      )}
                   </div>
                   <div className="text-xs font-medium text-[#94A3B8] mt-1">
                     {t(lang, 'Valid for 365 days', 'Validité 365 jours')}
@@ -581,26 +584,29 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
               <button
                 type="button"
                 onClick={() => setSelectedPlan('active_lifetime')}
-                className={`text-left rounded-2xl p-6 sm:p-7 border-2 transition-all space-y-4 cursor-pointer card-interactive ${
+                className={`text-left rounded-2xl p-6 sm:p-7 border transition-all space-y-4 cursor-pointer bg-transparent ${
                   selectedPlan === 'active_lifetime'
-                    ? 'diamond-glass border-[#EC4899] shadow-[0_0_18px_rgba(236,72,153,0.35)]'
-                    : 'diamond-glass border-[#1E293B] hover:border-[#A855F7]/60'
+                    ? 'border-[#00E5FF]'
+                    : 'border-[#1E293B] hover:border-[#00E5FF]/50'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#EC4899]">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
                     {t(lang, 'Lifetime License', 'Licence À vie (Lifetime)')}
                   </span>
-                  <Crown className="w-5 h-5 text-[#EC4899]" />
+                  <Crown className="w-5 h-5 text-[#00E5FF]" />
                 </div>
                 <div>
                   <div className="flex items-baseline gap-2.5">
                     <span className="text-3xl font-extrabold text-white font-mono tabular-nums">
                       {portalSettings.priceLifetimeMad}
                     </span>
-                    <span className="text-sm font-mono font-bold text-[#A855F7] tabular-nums">
-                      ({portalSettings.priceLifetimeEur})
-                    </span>
+                    {portalSettings.priceLifetimeEur &&
+                      portalSettings.priceLifetimeEur !== portalSettings.priceLifetimeMad && (
+                        <span className="text-sm font-mono font-bold text-[#00E5FF] tabular-nums">
+                          ({portalSettings.priceLifetimeEur})
+                        </span>
+                      )}
                   </div>
                   <div className="text-xs font-medium text-[#94A3B8] mt-1">
                     {t(lang, 'One-time payment · Permanent access', 'Paiement unique · Accès permanent')}

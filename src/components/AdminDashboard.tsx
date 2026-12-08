@@ -964,7 +964,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#94A3B8]">
-                  Prix Licence 1 An (MAD / Dirhams)
+                  Prix Licence 1 An (Principal / USD)
                 </label>
                 <input
                   type="text"
@@ -974,14 +974,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onChange={(e) =>
                     setSettingsForm((prev) => ({ ...prev, priceYearlyMad: e.target.value }))
                   }
-                  placeholder="40,00 MAD"
+                  placeholder="4,00 $"
                   className="w-full px-3.5 py-2.5 rounded-lg bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#94A3B8]">
-                  Prix Licence 1 An (EUR / Euros)
+                  Prix Licence 1 An (Secondaire)
                 </label>
                 <input
                   type="text"
@@ -991,14 +991,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onChange={(e) =>
                     setSettingsForm((prev) => ({ ...prev, priceYearlyEur: e.target.value }))
                   }
-                  placeholder="7,99 €"
+                  placeholder="4,00 $"
                   className="w-full px-3.5 py-2.5 rounded-lg bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#94A3B8]">
-                  Prix Licence À vie / Lifetime (MAD)
+                  Prix Licence À vie / Lifetime (Principal / USD)
                 </label>
                 <input
                   type="text"
@@ -1008,14 +1008,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onChange={(e) =>
                     setSettingsForm((prev) => ({ ...prev, priceLifetimeMad: e.target.value }))
                   }
-                  placeholder="114,99 MAD"
+                  placeholder="10,00 $"
                   className="w-full px-3.5 py-2.5 rounded-lg bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#94A3B8]">
-                  Prix Licence À vie / Lifetime (EUR)
+                  Prix Licence À vie / Lifetime (Secondaire)
                 </label>
                 <input
                   type="text"
@@ -1025,7 +1025,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onChange={(e) =>
                     setSettingsForm((prev) => ({ ...prev, priceLifetimeEur: e.target.value }))
                   }
-                  placeholder="14,99 €"
+                  placeholder="10,00 $"
                   className="w-full px-3.5 py-2.5 rounded-lg bg-[#0F172A] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-mono font-bold text-white placeholder:text-slate-500"
                 />
               </div>

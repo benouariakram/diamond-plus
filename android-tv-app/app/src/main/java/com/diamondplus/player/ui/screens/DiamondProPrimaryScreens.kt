@@ -782,9 +782,14 @@ fun HomeBrowseScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(99.dp))
-                                .background(DiamondProColors.SurfaceCard)
+                                .background(Color.Transparent)
                                 .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
-                                .tvFocusableClickable(shape = RoundedCornerShape(99.dp), onClick = onOpenDownloads)
+                                .tvFocusableClickable(
+                                    shape = RoundedCornerShape(99.dp),
+                                    focusedOverlayColor = Color.Transparent,
+                                    showFocusGlow = false,
+                                    onClick = onOpenDownloads
+                                )
                                 .padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1572,7 +1577,7 @@ fun UpgradeActivateScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(99.dp))
-                    .background(if (isExpiredLocked) DiamondProColors.CrimsonTint else DiamondProColors.GoldTint)
+                    .background(Color.Transparent)
                     .border(
                         1.dp,
                         if (isExpiredLocked) DiamondProColors.CrimsonBorder else DiamondProColors.GoldBorder,
@@ -1633,8 +1638,8 @@ fun UpgradeActivateScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(DiamondProColors.SurfaceCard)
-                    .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .background(Color.Transparent)
+                    .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1655,7 +1660,11 @@ fun UpgradeActivateScreen(
                         }
                         IconButton(
                             onClick = { copyToClipboard(context, "MAC Address", credentials.macAddress) },
-                            modifier = Modifier.size(28.dp).diamondFocusable(RoundedCornerShape(8.dp))
+                            modifier = Modifier.size(28.dp).diamondFocusable(
+                                shape = RoundedCornerShape(8.dp),
+                                focusedOverlayColor = Color.Transparent,
+                                showFocusGlow = false
+                            )
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy MAC", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(15.dp))
                         }
@@ -1672,7 +1681,11 @@ fun UpgradeActivateScreen(
                         }
                         IconButton(
                             onClick = { copyToClipboard(context, "Device Key", credentials.deviceKey) },
-                            modifier = Modifier.size(28.dp).diamondFocusable(RoundedCornerShape(8.dp))
+                            modifier = Modifier.size(28.dp).diamondFocusable(
+                                shape = RoundedCornerShape(8.dp),
+                                focusedOverlayColor = Color.Transparent,
+                                showFocusGlow = false
+                            )
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Key", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(15.dp))
                         }
@@ -1684,9 +1697,14 @@ fun UpgradeActivateScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(DiamondProColors.GoldTint)
+                    .background(Color.Transparent)
                     .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
-                    .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onCheckAgain)
+                    .tvFocusableClickable(
+                        shape = RoundedCornerShape(10.dp),
+                        focusedOverlayColor = Color.Transparent,
+                        showFocusGlow = false,
+                        onClick = onCheckAgain
+                    )
                     .padding(vertical = 10.dp, horizontal = 12.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -1707,7 +1725,7 @@ fun UpgradeActivateScreen(
         Column(
             modifier = modifier
                 .clip(RoundedCornerShape(20.dp))
-                .background(DiamondProColors.SurfaceCard)
+                .background(Color.Transparent)
                 .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(20.dp))
                 .padding(if (isCompact) 16.dp else 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1727,31 +1745,39 @@ fun UpgradeActivateScreen(
             ) {
                 PlanChoiceCard(
                     title = "1 Year",
-                    price = "40,00 MAD",
+                    price = "4,00 $",
                     selected = selectedPlan == "yearly",
                     onClick = { selectedPlan = "yearly" },
                     modifier = Modifier.weight(1f)
                 )
                 PlanChoiceCard(
                     title = "Lifetime",
-                    price = "114,99 MAD",
+                    price = "10,00 $",
                     selected = selectedPlan == "lifetime",
                     onClick = { selectedPlan = "lifetime" },
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Button(
+            OutlinedButton(
                 onClick = { openWebPortal(context, activateUrl) },
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
-                modifier = Modifier.fillMaxWidth().height(46.dp).diamondFocusable(RoundedCornerShape(12.dp))
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                border = BorderStroke(1.25.dp, DiamondProColors.GoldPrimary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .diamondFocusable(
+                        shape = RoundedCornerShape(12.dp),
+                        focusedOverlayColor = Color.Transparent,
+                        showFocusGlow = false
+                    )
             ) {
-                Icon(Icons.Rounded.Language, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(17.dp))
+                Icon(Icons.Rounded.Language, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     tr("Open https://diamondplus.ai.studio/playlist ↗", "Ouvrir https://diamondplus.ai.studio/playlist ↗"),
-                    color = Color(0xFF14110B),
+                    color = DiamondProColors.GoldPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -1760,8 +1786,16 @@ fun UpgradeActivateScreen(
             OutlinedButton(
                 onClick = { onCheckAgain() },
                 shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
                 border = BorderStroke(1.dp, DiamondProColors.BorderLight),
-                modifier = Modifier.fillMaxWidth().height(44.dp).diamondFocusable(RoundedCornerShape(12.dp))
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .diamondFocusable(
+                        shape = RoundedCornerShape(12.dp),
+                        focusedOverlayColor = Color.Transparent,
+                        showFocusGlow = false
+                    )
             ) {
                 Icon(Icons.Rounded.Verified, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
@@ -1846,13 +1880,18 @@ private fun PlanChoiceCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) DiamondProColors.GoldTint else DiamondProColors.BgMidnight)
+            .background(Color.Transparent)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
                 shape = RoundedCornerShape(14.dp)
             )
-            .tvFocusableClickable(shape = RoundedCornerShape(14.dp), onClick = onClick)
+            .tvFocusableClickable(
+                shape = RoundedCornerShape(14.dp),
+                focusedOverlayColor = Color.Transparent,
+                showFocusGlow = false,
+                onClick = onClick
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
