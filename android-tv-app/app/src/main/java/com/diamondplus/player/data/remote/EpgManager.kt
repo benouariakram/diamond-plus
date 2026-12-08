@@ -24,13 +24,26 @@ import java.util.zip.GZIPInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class EpgProgramSlot(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val startTimeLabel: String,
+    val endTimeLabel: String,
+    val timeRange: String,
+    val startUtcMillis: Long,
+    val endUtcMillis: Long
+)
+
 data class EpgNowNext(
     val currentTitle: String = "",
     val currentTimeRange: String = "",
     val currentDescription: String = "",
     val progressFraction: Float = 0f,
     val nextTitle: String = "",
-    val nextStartTime: String = ""
+    val nextStartTime: String = "",
+    val upcomingPrograms: List<EpgProgramSlot> = emptyList(),
+    val hasEpgData: Boolean = false
 )
 
 @Singleton
@@ -151,9 +164,9 @@ class EpgManager @Inject constructor(
     }
 
     /**
-     * Resolves Now / Next EPG for a channel using local Room XMLTV cache first,
-     * falling back to Xtream `get_short_epg` when needed, and formatting times
-     * strictly in the device's system timezone (`ZoneId.systemDefault()`) + manual EPG Time Shift.
+     * Resolves Current + up to 10 Upcoming EPG programs for a channel using local Room XMLTV cache first,
+     * falling back to Xtream `get_short_epg` (limit=12) and `get_simple_data_table` when needed,
+     * converting all timestamps strictly to the device's local timezone + manual EPG Time Shift.
      */
     suspend fun resolveNowNext(
         channel: ChannelEntity,
@@ -162,39 +175,76 @@ class EpgManager @Inject constructor(
     ): EpgNowNext = withContext(Dispatchers.IO) {
         val nowMs = System.currentTimeMillis()
         val shiftMs = timeShiftHours * 3600L * 1000L
+        val effectiveNowUtc = nowMs - shiftMs
         val zone = ZoneId.systemDefault()
 
-        // 1. Query Room EPG cache
+        // 1. Query Room XMLTV EPG cache (current + up to 10 upcoming ordered by startUtcMillis ASC)
         val epgKey = channel.epgChannelId.trim()
         var programs = if (epgKey.isNotBlank()) {
-            mediaDao.getUpcomingEpgForChannel(epgKey, nowMs - shiftMs)
+            mediaDao.getUpcomingEpgForChannel(epgKey, effectiveNowUtc, limit = 11)
         } else {
             emptyList()
         }
 
-        // 2. Fallback to Xtream short EPG live endpoint if Room cache has nothing for this channel
-        if (programs.isEmpty() && activePlaylist != null) {
-            programs = fetchXtreamShortEpg(channel, activePlaylist)
+        // 2. Fallback to Xtream live EPG API if Room cache has no upcoming items (or <= 1 item)
+        if (programs.size <= 1 && activePlaylist != null) {
+            val xtreamPrograms = fetchXtreamUpcomingEpg(channel, activePlaylist, effectiveNowUtc)
+            if (xtreamPrograms.size > programs.size) {
+                programs = xtreamPrograms
+            }
         }
 
         if (programs.isEmpty()) {
             return@withContext EpgNowNext(
                 currentTitle = channel.currentProgramTitle.ifBlank { "Flux en direct" },
-                nextTitle = channel.nextProgramTitle
+                nextTitle = channel.nextProgramTitle,
+                upcomingPrograms = emptyList(),
+                hasEpgData = false
             )
         }
 
-        val shifted = programs.map { p ->
-            p.copy(
-                startUtcMillis = p.startUtcMillis + shiftMs,
-                endUtcMillis = p.endUtcMillis + shiftMs
+        val shifted = programs
+            .map { p ->
+                p.copy(
+                    startUtcMillis = p.startUtcMillis + shiftMs,
+                    endUtcMillis = p.endUtcMillis + shiftMs
+                )
+            }
+            .filter { it.endUtcMillis > nowMs }
+            .sortedBy { it.startUtcMillis }
+            .distinctBy { "${it.startUtcMillis}_${it.title}" }
+
+        if (shifted.isEmpty()) {
+            return@withContext EpgNowNext(
+                currentTitle = channel.currentProgramTitle.ifBlank { "Flux en direct" },
+                nextTitle = channel.nextProgramTitle,
+                upcomingPrograms = emptyList(),
+                hasEpgData = false
             )
         }
 
         val current = shifted.firstOrNull { nowMs in it.startUtcMillis..it.endUtcMillis }
             ?: shifted.first()
-        val next = shifted.firstOrNull { it.startUtcMillis >= current.endUtcMillis }
-            ?: shifted.getOrNull(1)
+
+        val upcomingEntities = shifted
+            .filter { it.id != current.id && it.startUtcMillis >= current.endUtcMillis }
+            .ifEmpty { shifted.filter { it.id != current.id && it.startUtcMillis > current.startUtcMillis } }
+            .take(10)
+
+        val upcomingSlots = upcomingEntities.map { prog ->
+            val pStart = Instant.ofEpochMilli(prog.startUtcMillis).atZone(zone).format(localTimeFormatter)
+            val pEnd = Instant.ofEpochMilli(prog.endUtcMillis).atZone(zone).format(localTimeFormatter)
+            EpgProgramSlot(
+                id = prog.id,
+                title = prog.title,
+                description = prog.description,
+                startTimeLabel = pStart,
+                endTimeLabel = pEnd,
+                timeRange = "$pStart - $pEnd",
+                startUtcMillis = prog.startUtcMillis,
+                endUtcMillis = prog.endUtcMillis
+            )
+        }
 
         val startLocal = Instant.ofEpochMilli(current.startUtcMillis).atZone(zone).format(localTimeFormatter)
         val endLocal = Instant.ofEpochMilli(current.endUtcMillis).atZone(zone).format(localTimeFormatter)
@@ -202,23 +252,24 @@ class EpgManager @Inject constructor(
         val elapsed = (nowMs - current.startUtcMillis).coerceIn(0L, totalDuration)
         val progress = (elapsed.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
 
-        val nextStartLocal = next?.let {
-            Instant.ofEpochMilli(it.startUtcMillis).atZone(zone).format(localTimeFormatter)
-        }.orEmpty()
+        val firstUpcoming = upcomingSlots.firstOrNull()
 
         EpgNowNext(
             currentTitle = current.title,
             currentTimeRange = "$startLocal - $endLocal",
             currentDescription = current.description,
             progressFraction = progress,
-            nextTitle = next?.title.orEmpty(),
-            nextStartTime = nextStartLocal
+            nextTitle = firstUpcoming?.title.orEmpty(),
+            nextStartTime = firstUpcoming?.startTimeLabel.orEmpty(),
+            upcomingPrograms = upcomingSlots,
+            hasEpgData = true
         )
     }
 
-    private fun fetchXtreamShortEpg(
+    private fun fetchXtreamUpcomingEpg(
         channel: ChannelEntity,
-        playlist: SavedPlaylistConfig
+        playlist: SavedPlaylistConfig,
+        nowUtcMillis: Long
     ): List<EpgProgramEntity> {
         val streamIdFromUrl = channel.streamUrl
             .substringAfterLast("/")
@@ -230,30 +281,56 @@ class EpgManager @Inject constructor(
         val (base, userRaw, passRaw) = resolveXtreamCreds(playlist, channel.streamUrl) ?: return emptyList()
         val user = Uri.encode(userRaw)
         val pass = Uri.encode(passRaw)
-        val url = "$base/player_api.php?username=$user&password=$pass&action=get_short_epg&stream_id=$streamIdFromUrl&limit=4"
 
+        // Primary: Xtream get_short_epg with limit=12 (current + up to 10 upcoming)
+        val shortUrl = "$base/player_api.php?username=$user&password=$pass&action=get_short_epg&stream_id=$streamIdFromUrl&limit=12"
+        val shortList = fetchAndParseXtreamEpgEndpoint(shortUrl, channel, nowUtcMillis)
+
+        // Fallback: Many Xtream servers cap get_short_epg to 2–4 items regardless of limit;
+        // if we got fewer than 7 total items (current + 6 upcoming), query get_simple_data_table.
+        if (shortList.size >= 7) {
+            return shortList.take(11)
+        }
+
+        val tableUrl = "$base/player_api.php?username=$user&password=$pass&action=get_simple_data_table&stream_id=$streamIdFromUrl"
+        val tableList = fetchAndParseXtreamEpgEndpoint(tableUrl, channel, nowUtcMillis)
+        return if (tableList.size > shortList.size) {
+            tableList.take(11)
+        } else {
+            shortList.take(11)
+        }
+    }
+
+    private fun fetchAndParseXtreamEpgEndpoint(
+        url: String,
+        channel: ChannelEntity,
+        nowUtcMillis: Long
+    ): List<EpgProgramEntity> {
         return runCatching {
             okHttpClient.newCall(Request.Builder().url(url).header("User-Agent", "VLC/3.0.20").build()).execute().use { res ->
                 if (!res.isSuccessful) return emptyList()
                 val body = res.body?.string().orEmpty()
-                val root = JsonParser.parseString(body).asJsonObject
-                val listings = root.getAsJsonArray("epg_listings") ?: return emptyList()
+                if (body.isBlank()) return emptyList()
+                val parsed = JsonParser.parseString(body)
+                if (!parsed.isJsonObject) return emptyList()
+                val listings = parsed.asJsonObject.getAsJsonArray("epg_listings") ?: return emptyList()
                 val result = ArrayList<EpgProgramEntity>()
                 listings.forEach { el ->
                     if (el.isJsonObject) {
                         val obj = el.asJsonObject
                         val titleRaw = obj.get("title")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
                         val descRaw = obj.get("description")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
-                        val startTs = obj.get("start_timestamp")?.takeIf { !it.isJsonNull }?.asLong?.times(1000L)
-                            ?: parseXtreamDateTimeUtc(obj.get("start")?.asString)
-                        val stopTs = obj.get("stop_timestamp")?.takeIf { !it.isJsonNull }?.asLong?.times(1000L)
-                            ?: parseXtreamDateTimeUtc(obj.get("end")?.asString)
-                        if (startTs > 0L && stopTs > startTs) {
+                        val startTs = parseXtreamTimestampMillis(obj.get("start_timestamp"))
+                            ?: parseXtreamDateTimeUtc(obj.get("start")?.takeIf { !it.isJsonNull }?.asString)
+                        val stopTs = parseXtreamTimestampMillis(obj.get("stop_timestamp"))
+                            ?: parseXtreamDateTimeUtc(obj.get("end")?.takeIf { !it.isJsonNull }?.asString)
+                        val decodedTitle = decodeBase64IfNeeded(titleRaw)
+                        if (decodedTitle.isNotBlank() && startTs > 0L && stopTs > startTs && stopTs > nowUtcMillis) {
                             result.add(
                                 EpgProgramEntity(
                                     id = "${channel.id}_$startTs",
                                     channelId = channel.epgChannelId.ifBlank { channel.id },
-                                    title = decodeBase64IfNeeded(titleRaw),
+                                    title = decodedTitle,
                                     description = decodeBase64IfNeeded(descRaw),
                                     startUtcMillis = startTs,
                                     endUtcMillis = stopTs
@@ -263,21 +340,41 @@ class EpgManager @Inject constructor(
                     }
                 }
                 result
+                    .sortedBy { it.startUtcMillis }
+                    .distinctBy { "${it.startUtcMillis}_${it.title}" }
             }
         }.getOrDefault(emptyList())
+    }
+
+    private fun parseXtreamTimestampMillis(el: com.google.gson.JsonElement?): Long? {
+        if (el == null || el.isJsonNull) return null
+        val raw = runCatching { el.asString.trim().toLong() }.getOrNull() ?: return null
+        if (raw <= 0L) return null
+        return if (raw > 10_000_000_000L) raw else raw * 1000L
     }
 
     private fun decodeBase64IfNeeded(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return ""
+        // Plain text with spaces or punctuation (except base64 chars) is not Base64
+        val compact = trimmed.replace("\n", "").replace("\r", "")
+        if (compact.length < 4 || compact.length % 4 != 0 || !BASE64_CANDIDATE_REGEX.matches(compact)) {
+            return trimmed
+        }
         return runCatching {
-            val decoded = String(Base64.decode(trimmed, Base64.DEFAULT), Charsets.UTF_8).trim()
-            if (decoded.isNotBlank() && decoded.none { it.code < 32 && it != '\n' && it != '\r' }) {
+            val bytes = Base64.decode(compact, Base64.DEFAULT)
+            val decoded = String(bytes, Charsets.UTF_8).trim()
+            val hasInvalidControl = decoded.any { (it.code < 32 && it != '\n' && it != '\r' && it != '\t') || it == '\uFFFD' }
+            if (decoded.isNotBlank() && !hasInvalidControl) {
                 decoded
             } else {
                 trimmed
             }
         }.getOrDefault(trimmed)
+    }
+
+    companion object {
+        private val BASE64_CANDIDATE_REGEX = Regex("^[A-Za-z0-9+/]+={0,2}$")
     }
 
     private fun parseXmltvUtcMillis(raw: String?): Long {

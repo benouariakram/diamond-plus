@@ -220,10 +220,14 @@ interface DiamondMediaDao {
         SELECT * FROM epg_programs
         WHERE channelId = :channelId AND endUtcMillis > :nowUtcMillis
         ORDER BY startUtcMillis ASC
-        LIMIT 4
+        LIMIT :limit
         """
     )
-    suspend fun getUpcomingEpgForChannel(channelId: String, nowUtcMillis: Long): List<EpgProgramEntity>
+    suspend fun getUpcomingEpgForChannel(
+        channelId: String,
+        nowUtcMillis: Long,
+        limit: Int = 11
+    ): List<EpgProgramEntity>
 
     @Query("SELECT COUNT(*) FROM epg_programs")
     suspend fun getEpgCount(): Int

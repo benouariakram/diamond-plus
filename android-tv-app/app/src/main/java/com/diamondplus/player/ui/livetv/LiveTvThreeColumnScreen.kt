@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +45,7 @@ import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.remote.EpgNowNext
+import com.diamondplus.player.data.remote.EpgProgramSlot
 import com.diamondplus.player.ui.player.Media3InlineMiniPlayer
 import com.diamondplus.player.ui.screens.CategoryVisibilityEditorScreen
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
@@ -117,13 +119,19 @@ fun LiveTvThreeColumnScreen(
     var pinError by remember { mutableStateOf(false) }
     var selectedReplayDayOffset by remember { mutableIntStateOf(0) }
 
-    // Fetch live EPG for currently previewed channel
+    // Fetch live EPG (current + up to 10 upcoming) for currently previewed channel
     var previewEpg by remember(previewChannel?.id, epgTimeOffsetHours) { mutableStateOf<EpgNowNext?>(null) }
+    var isLoadingPreviewEpg by remember(previewChannel?.id, epgTimeOffsetHours) {
+        mutableStateOf(previewChannel != null)
+    }
     LaunchedEffect(previewChannel?.id, epgTimeOffsetHours) {
         if (previewChannel != null) {
+            isLoadingPreviewEpg = true
             previewEpg = runCatching { onLoadChannelEpg(previewChannel) }.getOrNull()
+            isLoadingPreviewEpg = false
         } else {
             previewEpg = null
+            isLoadingPreviewEpg = false
         }
     }
 
@@ -659,8 +667,32 @@ fun LiveTvThreeColumnScreen(
                             }
                         }
 
-                        // EPG Detail Card with Local Timezone + Shift + Watch & Favorite CTAs
+                        // EPG Detail Card: Header + EPG OK + En cours + Scrollable À suivre (6-10 upcoming) + Watch CTA
                         val isFav = previewChannel.id in favoriteChannelIds || previewChannel.isFavorite
+                        val hasEpgOk = previewEpg?.hasEpgData == true || !previewEpg?.currentTimeRange.isNullOrBlank()
+                        val upcomingList = remember(previewEpg, previewChannel.id, previewChannel.nextProgramTitle) {
+                            val fromEpg = previewEpg?.upcomingPrograms.orEmpty()
+                            if (fromEpg.isNotEmpty()) {
+                                fromEpg
+                            } else if (previewChannel.nextProgramTitle.isNotBlank()) {
+                                listOf(
+                                    EpgProgramSlot(
+                                        id = "fallback_next_${previewChannel.id}",
+                                        title = previewChannel.nextProgramTitle,
+                                        startTimeLabel = "--:--",
+                                        endTimeLabel = "--:--",
+                                        timeRange = previewEpg?.nextStartTime?.takeIf { it.isNotBlank() } ?: "À suivre",
+                                        startUtcMillis = 0L,
+                                        endUtcMillis = 0L
+                                    )
+                                )
+                            } else {
+                                emptyList()
+                            }
+                        }
+                        val currentProgramName = previewEpg?.currentTitle?.takeIf { it.isNotBlank() }
+                            ?: previewChannel.currentProgramTitle.ifBlank { "Flux en direct" }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -668,84 +700,199 @@ fun LiveTvThreeColumnScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(DiamondProColors.SurfaceCard)
                                 .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
-                                .padding(14.dp),
-                            verticalArrangement = if (isShortHeight) Arrangement.spacedBy(10.dp) else Arrangement.SpaceBetween
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // 1. Channel Name + EPG OK badge + Time Shift
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = previewChannel.name,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (hasEpgOk) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color(0x2200E5FF))
+                                                .border(1.dp, Color(0x7700E5FF), RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "EPG OK",
+                                                color = Color(0xFF00E5FF),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = 0.5.sp
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "EPG ${if (epgTimeOffsetHours >= 0) "+$epgTimeOffsetHours" else "$epgTimeOffsetHours"}h",
+                                        color = DiamondProColors.TextSecondary,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(DiamondProColors.BgMidnight)
+                                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(6.dp))
+                                            .tvFocusableClickable(shape = RoundedCornerShape(6.dp)) {
+                                                val nextDelta = if (epgTimeOffsetHours >= 12) -12 else 1
+                                                onAdjustEpgOffset(nextDelta)
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+
+                            // 2. Highlighted Current Program ("En cours") + Cyan Progress Bar
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF0A1326))
+                                    .border(1.dp, Color(0x5500E5FF), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = previewChannel.name,
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                        text = "EN COURS",
+                                        color = Color(0xFF00E5FF),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.9.sp
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (!previewEpg?.currentTimeRange.isNullOrBlank()) {
                                         Text(
-                                            text = "EPG ${if (epgTimeOffsetHours >= 0) "+$epgTimeOffsetHours" else "$epgTimeOffsetHours"}h",
-                                            color = DiamondProColors.TextSecondary,
-                                            fontSize = 10.sp,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(DiamondProColors.BgMidnight)
-                                                .tvFocusableClickable(shape = RoundedCornerShape(6.dp)) {
-                                                    val nextDelta = if (epgTimeOffsetHours >= 12) -12 else 1
-                                                    onAdjustEpgOffset(nextDelta)
-                                                }
-                                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            text = previewEpg?.currentTimeRange.orEmpty(),
+                                            color = Color(0xFF00E5FF),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
                                         )
-                                        if (!previewEpg?.currentTimeRange.isNullOrBlank()) {
-                                            Text(
-                                                text = previewEpg?.currentTimeRange.orEmpty(),
-                                                color = DiamondProColors.GoldPrimary,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
                                     }
                                 }
-
                                 Text(
-                                    text = "En cours : ${previewEpg?.currentTitle?.takeIf { it.isNotBlank() } ?: previewChannel.currentProgramTitle.ifBlank { "Flux en direct" }}",
-                                    color = DiamondProColors.GoldPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    text = currentProgramName,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-
-                                if ((previewEpg?.progressFraction ?: 0f) > 0f) {
+                                val progress = previewEpg?.progressFraction ?: 0f
+                                if (progress > 0f || hasEpgOk) {
                                     LinearProgressIndicator(
-                                        progress = { previewEpg?.progressFraction ?: 0f },
-                                        color = DiamondProColors.GoldPrimary,
-                                        trackColor = DiamondProColors.BgMidnight,
+                                        progress = { progress.coerceIn(0.02f, 1f) },
+                                        color = Color(0xFF00E5FF),
+                                        trackColor = Color(0xFF1E293B),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(5.dp)
+                                            .height(4.dp)
                                             .clip(RoundedCornerShape(99.dp))
                                     )
                                 }
-
-                                val nextLine = if (!previewEpg?.nextTitle.isNullOrBlank()) {
-                                    "À suivre (${previewEpg?.nextStartTime.orEmpty()}) : ${previewEpg?.nextTitle}"
-                                } else {
-                                    "À suivre : ${previewChannel.nextProgramTitle.ifBlank { "Programme suivant (${ZoneId.systemDefault().id})" }}"
-                                }
-                                Text(
-                                    text = nextLine,
-                                    color = DiamondProColors.TextSecondary,
-                                    fontSize = 12.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
 
+                            // 3. Section Header "À suivre"
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "À SUIVRE",
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 1.sp
+                                )
+                                if (upcomingList.isNotEmpty()) {
+                                    Text(
+                                        text = "${upcomingList.size} ${if (upcomingList.size == 1) "programme" else "programmes"}",
+                                        color = Color(0xFF64748B),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            // 4. Scrollable Upcoming EPG List (fills remaining vertical space above Watch CTA)
+                            if (isLoadingPreviewEpg && upcomingList.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (isShortHeight) Modifier.height(64.dp) else Modifier.weight(1f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Chargement du guide EPG...",
+                                        color = DiamondProColors.TextMuted,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            } else if (upcomingList.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (isShortHeight) Modifier.height(56.dp) else Modifier.weight(1f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Aucun programme à venir",
+                                        color = DiamondProColors.TextMuted,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            } else if (isShortHeight) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                                ) {
+                                    upcomingList.forEachIndexed { index, slot ->
+                                        UpcomingEpgProgramRow(
+                                            slot = slot,
+                                            showDivider = index < upcomingList.lastIndex
+                                        )
+                                    }
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentPadding = PaddingValues(vertical = 2.dp)
+                                ) {
+                                    itemsIndexed(
+                                        items = upcomingList,
+                                        key = { index, slot -> "${slot.id}_$index" }
+                                    ) { index, slot ->
+                                        UpcomingEpgProgramRow(
+                                            slot = slot,
+                                            showDivider = index < upcomingList.lastIndex
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 5. Watch & Favorite CTA Row
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -988,6 +1135,63 @@ private fun EpgCompactBar(
             ) {
                 Text("Watch", color = Color(0xFF14110B), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingEpgProgramRow(
+    slot: EpgProgramSlot,
+    showDivider: Boolean
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (isFocused) Color(0x2600E5FF) else Color.Transparent)
+                .border(
+                    width = if (isFocused) 1.dp else 0.dp,
+                    color = if (isFocused) Color(0xAA00E5FF) else Color.Transparent,
+                    shape = RoundedCornerShape(8.dp)
+                )
+                .onFocusChanged { isFocused = it.isFocused }
+                .focusable()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = slot.timeRange,
+                color = if (isFocused) Color(0xFF00E5FF) else Color(0xFF38BDF8),
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(82.dp)
+            )
+            Text(
+                text = slot.title,
+                color = if (isFocused) Color.White else Color(0xFFE2E8F0),
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (showDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .height(1.dp)
+                    .background(DiamondProColors.BorderSubtle.copy(alpha = 0.55f))
+            )
         }
     }
 }
