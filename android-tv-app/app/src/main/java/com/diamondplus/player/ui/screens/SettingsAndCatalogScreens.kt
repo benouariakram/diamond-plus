@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -654,17 +655,20 @@ private fun EpgAndTmdbSettingsPane(
             ) {
                 Button(
                     onClick = { if (epgShiftHours > -12) onAdjustEpgOffset(-1) },
-                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.BgMidnight)
+                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.BgMidnight),
+                    modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
                 ) { Text("-1h", color = Color.White, fontWeight = FontWeight.Bold) }
 
                 Button(
                     onClick = { if (epgShiftHours != 0) onAdjustEpgOffset(-epgShiftHours) },
-                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceElevated)
+                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceElevated),
+                    modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
                 ) { Text("Auto (0h)", color = DiamondProColors.GoldPrimary, fontWeight = FontWeight.Bold) }
 
                 Button(
                     onClick = { if (epgShiftHours < 12) onAdjustEpgOffset(1) },
-                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.BgMidnight)
+                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.BgMidnight),
+                    modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
                 ) { Text("+1h", color = Color.White, fontWeight = FontWeight.Bold) }
             }
         }
@@ -731,7 +735,8 @@ private fun EpgAndTmdbSettingsPane(
                         }
                     },
                     enabled = !testingSpeed,
-                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceElevated)
+                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceElevated),
+                    modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
                 ) {
                     Text(if (testingSpeed) "Test..." else "Tester latence serveur", color = Color.White, fontSize = 12.sp)
                 }
@@ -770,14 +775,16 @@ private fun EpgAndTmdbSettingsPane(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(
+            OutlinedButton(
                 onClick = {
                     onUpdateTmdbKey(tmdbDraft.trim())
                     Toast.makeText(context, "Configuration TMDB enregistrée", Toast.LENGTH_SHORT).show()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
+                modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
             ) {
-                Text("Enregistrer la clé TMDB", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
+                Text("Enregistrer la clé TMDB", color = DiamondProColors.NeonCyan, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1192,7 +1199,7 @@ private fun ClearDataPane(
                             .clip(RoundedCornerShape(8.dp))
                             .background(DiamondProColors.Crimson.copy(alpha = 0.25f))
                             .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(8.dp))
-                            .clickable(onClick = onClearAll)
+                            .tvFocusableClickable(shape = RoundedCornerShape(8.dp), onClick = onClearAll)
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text("Tout effacer", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1206,7 +1213,7 @@ private fun ClearDataPane(
                         .clip(RoundedCornerShape(8.dp))
                         .background(DiamondProColors.Crimson.copy(alpha = 0.25f))
                         .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onClearAll)
+                        .tvFocusableClickable(shape = RoundedCornerShape(8.dp), onClick = onClearAll)
                         .padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {

@@ -179,6 +179,9 @@ interface DiamondMediaDao {
     @Query("SELECT * FROM vod_items WHERE id = :id LIMIT 1")
     suspend fun getVodById(id: String): VodEntity?
 
+    @Query("SELECT * FROM vod_items WHERE id IN (:ids)")
+    suspend fun getVodItemsByIds(ids: List<String>): List<VodEntity>
+
     @Query(
         """
         SELECT * FROM vod_items

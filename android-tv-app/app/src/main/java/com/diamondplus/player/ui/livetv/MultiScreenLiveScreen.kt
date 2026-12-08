@@ -1,6 +1,7 @@
 package com.diamondplus.player.ui.livetv
 
 import android.view.LayoutInflater
+import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -40,7 +41,9 @@ import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
+import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
+import com.diamondplus.player.ui.theme.tvFocusableClickable
 import okhttp3.OkHttpClient
 
 /**
@@ -91,7 +94,10 @@ fun MultiScreenLiveScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f).clickable(onClick = onBack)
+                modifier = Modifier
+                    .weight(1f)
+                    .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onBack)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(22.dp))
                 Text(
@@ -112,7 +118,7 @@ fun MultiScreenLiveScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (active) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
                             .border(1.dp, if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(8.dp))
-                            .clickable {
+                            .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) {
                                 screenCount = count
                                 if (activeAudioSlot >= count) activeAudioSlot = 0
                             }
@@ -222,7 +228,14 @@ fun MultiScreenLiveScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
-                    Text("Fermer ✕", color = DiamondProColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.clickable { pickingForSlot = null })
+                    Text(
+                        text = "Fermer ✕",
+                        color = DiamondProColors.TextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) { pickingForSlot = null }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
                 DiamondSearchBar(
                     query = pickerSearch,
@@ -238,7 +251,7 @@ fun MultiScreenLiveScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.BgMidnight)
-                                .clickable {
+                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp), focusedScale = 1.01f) {
                                     slotChannels = slotChannels.toMutableList().also { it[targetSlot] = ch }
                                     activeAudioSlot = targetSlot
                                     pickingForSlot = null
@@ -322,6 +335,7 @@ private fun MultiScreenTile(
                 color = if (isAudioActive) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
                 shape = RoundedCornerShape(12.dp)
             )
+            .diamondFocusable(shape = RoundedCornerShape(12.dp), focusedScale = 1.01f)
             .combinedClickable(
                 onClick = onSelectAudio,
                 onDoubleClick = onMaximize
@@ -333,19 +347,29 @@ private fun MultiScreenTile(
                     (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                         this.player = player
                         useController = false
+                        isFocusable = false
+                        isFocusableInTouchMode = false
+                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                         keepScreenOn = true
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                 },
                 update = { view ->
                     if (view.player !== player) view.player = player
+                    view.useController = false
+                    view.isFocusable = false
+                    view.isFocusableInTouchMode = false
+                    view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                     view.keepScreenOn = true
                 },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
             Column(
-                modifier = Modifier.align(Alignment.Center).clickable(onClick = onChangeChannel),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .tvFocusableClickable(shape = RoundedCornerShape(12.dp), onClick = onChangeChannel)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(32.dp))
@@ -384,13 +408,15 @@ private fun MultiScreenTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Changer",
                     color = Color(0xFF38BDF8),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable(onClick = onChangeChannel)
+                    modifier = Modifier
+                        .tvFocusableClickable(shape = RoundedCornerShape(6.dp), onClick = onChangeChannel)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
                 if (channel != null) {
                     Text(
@@ -398,7 +424,9 @@ private fun MultiScreenTile(
                         color = DiamondProColors.GoldPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onMaximize)
+                        modifier = Modifier
+                            .tvFocusableClickable(shape = RoundedCornerShape(6.dp), onClick = onMaximize)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }

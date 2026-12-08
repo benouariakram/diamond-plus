@@ -50,6 +50,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.time.Instant
 import java.time.LocalDate
@@ -292,6 +293,71 @@ private fun DiamondProRootHost(
     val continueWatching by mediaDao.observeContinueWatching().collectAsState(initial = emptyList())
     val allWatchProgress by mediaDao.observeAllWatchProgress().collectAsState(initial = emptyList())
     val watchProgressMap = remember(allWatchProgress) { allWatchProgress.associateBy { it.contentId } }
+
+    val continueWatchingMovies by produceState<List<VodEntity>>(
+        initialValue = emptyList(),
+        key1 = allWatchProgress,
+        key2 = localSettings.watchProgressMs
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val roomEntries = allWatchProgress
+                .filter { prog ->
+                    !prog.isCompleted &&
+                        prog.positionMs > 15_000L &&
+                        (prog.contentType.equals("MOVIE", true) ||
+                            (prog.seriesId.isNullOrBlank() && !prog.contentId.startsWith("ep_")))
+                }
+                .sortedByDescending { it.lastUpdated }
+            val orderedIds = LinkedHashSet<String>()
+            roomEntries.forEach { orderedIds.add(it.contentId) }
+            localSettings.watchProgressMs.forEach { (id, posMs) ->
+                val existing = watchProgressMap[id]
+                if (posMs > 15_000L && !id.startsWith("ep_") && existing?.isCompleted != true) {
+                    orderedIds.add(id)
+                }
+            }
+            if (orderedIds.isEmpty()) return@withContext emptyList()
+            val dbById = mediaDao.getVodItemsByIds(orderedIds.toList())
+                .filter { it.mediaType.equals("movie", true) }
+                .associateBy { it.id }
+            val progressById = roomEntries.associateBy { it.contentId }
+            orderedIds.mapNotNull { id ->
+                dbById[id] ?: progressById[id]?.takeIf { it.streamUrl.isNotBlank() }?.let { prog ->
+                    VodEntity(
+                        id = prog.contentId,
+                        title = prog.title.ifBlank { "Movie" },
+                        mediaType = "movie",
+                        categoryId = "ALL",
+                        posterUrl = prog.posterUrl,
+                        streamUrl = prog.streamUrl
+                    )
+                }
+            }
+        }
+    }
+
+    val continueWatchingSeries by produceState<List<VodEntity>>(
+        initialValue = emptyList(),
+        key1 = allWatchProgress
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val seriesGroups = allWatchProgress
+                .filter { prog ->
+                    !prog.seriesId.isNullOrBlank() &&
+                        (prog.positionMs > 15_000L || prog.isCompleted)
+                }
+                .groupBy { it.seriesId!! }
+            if (seriesGroups.isEmpty()) return@withContext emptyList()
+            val orderedSeriesIds = seriesGroups.entries
+                .sortedByDescending { (_, entries) -> entries.maxOfOrNull { it.lastUpdated } ?: 0L }
+                .map { it.key }
+            val dbById = mediaDao.getVodItemsByIds(orderedSeriesIds)
+                .filter { it.mediaType.equals("series", true) }
+                .associateBy { it.id }
+            orderedSeriesIds.mapNotNull { sid -> dbById[sid] }
+        }
+    }
+
     val downloads by offlineDownloadManager.downloads.collectAsState()
 
     // Active playback state
@@ -1091,6 +1157,7 @@ private fun DiamondProRootHost(
                     favoriteVodIds = localSettings.favoriteVodIds,
                     watchProgressMs = localSettings.watchProgressMs,
                     watchProgressMap = watchProgressMap,
+                    continueWatchingItems = continueWatchingMovies,
                     downloads = downloads,
                     onBack = { route = ProRoute.HOME },
                     onSwitchToLiveTv = { route = ProRoute.LIVE_TV },
@@ -1172,6 +1239,7 @@ private fun DiamondProRootHost(
                     favoriteVodIds = localSettings.favoriteVodIds,
                     watchProgressMs = localSettings.watchProgressMs,
                     watchProgressMap = watchProgressMap,
+                    continueWatchingItems = continueWatchingSeries,
                     downloads = downloads,
                     onBack = { route = ProRoute.HOME },
                     onSwitchToLiveTv = { route = ProRoute.LIVE_TV },

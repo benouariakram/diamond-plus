@@ -57,11 +57,15 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -177,6 +181,7 @@ fun Modifier.diamondFocusable(
     focusedScale: Float = 1.03f,
     focusedBorderColor: Color = DiamondProColors.NeonCyan,
     focusedOverlayColor: Color = Color.Transparent,
+    focusedBorderWidth: Dp = 2.5.dp,
     showFocusGlow: Boolean = false
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
@@ -197,30 +202,41 @@ fun Modifier.diamondFocusable(
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
         .drawWithContent {
             drawContent()
-            if (focused && focusedOverlayColor != Color.Transparent) {
-                drawRect(color = focusedOverlayColor)
+            if (focused) {
+                if (focusedOverlayColor != Color.Transparent) {
+                    drawRect(color = focusedOverlayColor)
+                }
+                val strokePx = focusedBorderWidth.toPx()
+                val halfStroke = strokePx / 2f
+                val insetW = (size.width - strokePx).coerceAtLeast(1f)
+                val insetH = (size.height - strokePx).coerceAtLeast(1f)
+                val outline = shape.createOutline(
+                    size = Size(insetW, insetH),
+                    layoutDirection = layoutDirection,
+                    density = this
+                )
+                translate(left = halfStroke, top = halfStroke) {
+                    drawOutline(
+                        outline = outline,
+                        color = focusedBorderColor,
+                        style = Stroke(width = strokePx)
+                    )
+                }
             }
         }
-        .then(
-            if (focused) {
-                Modifier.border(2.dp, focusedBorderColor, shape)
-            } else {
-                Modifier
-            }
-        )
 }
 
 /**
  * Complete Android TV D-Pad + Touch Clickable Modifier ("DiamondPlus Neon Dark"):
- * Clean transparent/dark interior with a crisp Neon Cyan rounded border on focus
- * and explicit D-Pad OK / Center / Enter key handling + touch click support.
+ * Clean transparent/dark interior with a crisp Neon Cyan rounded border drawn ON TOP of content
+ * on focus, plus explicit D-Pad OK / Center / Enter key handling and touch click support.
  */
 fun Modifier.tvFocusableClickable(
     shape: Shape = RoundedCornerShape(14.dp),
     focusedScale: Float = 1.03f,
     focusedBorderColor: Color = DiamondProColors.NeonCyan,
     focusedOverlayColor: Color = Color.Transparent,
-    focusedBorderWidth: Dp = 2.dp,
+    focusedBorderWidth: Dp = 2.5.dp,
     showFocusGlow: Boolean = false,
     onClick: () -> Unit
 ): Modifier = composed {
@@ -258,17 +274,28 @@ fun Modifier.tvFocusableClickable(
         .clickable(onClick = onClick)
         .drawWithContent {
             drawContent()
-            if (focused && focusedOverlayColor != Color.Transparent) {
-                drawRect(color = focusedOverlayColor)
+            if (focused) {
+                if (focusedOverlayColor != Color.Transparent) {
+                    drawRect(color = focusedOverlayColor)
+                }
+                val strokePx = focusedBorderWidth.toPx()
+                val halfStroke = strokePx / 2f
+                val insetW = (size.width - strokePx).coerceAtLeast(1f)
+                val insetH = (size.height - strokePx).coerceAtLeast(1f)
+                val outline = shape.createOutline(
+                    size = Size(insetW, insetH),
+                    layoutDirection = layoutDirection,
+                    density = this
+                )
+                translate(left = halfStroke, top = halfStroke) {
+                    drawOutline(
+                        outline = outline,
+                        color = focusedBorderColor,
+                        style = Stroke(width = strokePx)
+                    )
+                }
             }
         }
-        .then(
-            if (focused) {
-                Modifier.border(focusedBorderWidth, focusedBorderColor, shape)
-            } else {
-                Modifier
-            }
-        )
 }
 
 object DiamondProColors {
@@ -408,8 +435,7 @@ fun CloseCircleButton(
             .clip(CircleShape)
             .background(DiamondProColors.SurfaceElevated)
             .border(1.dp, DiamondProColors.BorderLight, CircleShape)
-            .diamondFocusable(CircleShape)
-            .clickable(onClick = onClick),
+            .tvFocusableClickable(shape = CircleShape, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(

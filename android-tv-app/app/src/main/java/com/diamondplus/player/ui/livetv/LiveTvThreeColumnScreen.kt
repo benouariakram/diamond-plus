@@ -28,9 +28,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -1036,7 +1041,10 @@ fun LiveTvThreeColumnScreen(
                     }
                 }
 
-                TextButton(onClick = { pendingPinCategory = null }) {
+                TextButton(
+                    onClick = { pendingPinCategory = null },
+                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
+                ) {
                     Text("Annuler", color = DiamondProColors.TextSecondary)
                 }
             }
@@ -1116,10 +1124,15 @@ private fun EpgCompactBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .background(DiamondProColors.BgMidnight)
-                    .clickable { onAdjustEpgOffset(if (epgOffsetHours >= 12) -12 else 1) }
+                    .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) {
+                        onAdjustEpgOffset(if (epgOffsetHours >= 12) -12 else 1)
+                    }
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             )
-            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.size(34.dp).diamondFocusable(CircleShape)
+            ) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = "Favorite",
@@ -1131,7 +1144,8 @@ private fun EpgCompactBar(
                 onClick = onWatchFullscreen,
                 colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
             ) {
                 Text("Watch", color = Color(0xFF14110B), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -1323,7 +1337,7 @@ private fun ChannelsColumnList(
                         }
                         IconButton(
                             onClick = { onToggleFavorite(channel.id) },
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(30.dp).diamondFocusable(CircleShape)
                         ) {
                             Icon(
                                 imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -1338,7 +1352,7 @@ private fun ChannelsColumnList(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(DiamondProColors.GoldTint)
                                 .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(8.dp))
-                                .clickable { onOpenFullscreen(channel) },
+                                .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) { onOpenFullscreen(channel) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -1426,11 +1440,12 @@ fun DiamondTvFocusableRow(
         )
     }
 
+    val rowShape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .scale(scale)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(rowShape)
             .background(
                 when {
                     isFocused -> DiamondProColors.FocusOverlay
@@ -1440,19 +1455,32 @@ fun DiamondTvFocusableRow(
             )
             .border(
                 BorderStroke(
-                    when {
-                        isFocused -> 2.5.dp
-                        isSelected -> 1.5.dp
-                        else -> 0.dp
-                    },
-                    when {
-                        isFocused -> DiamondProColors.GoldPrimary
-                        isSelected -> DiamondProColors.GoldBorder
-                        else -> Color.Transparent
-                    }
+                    if (isSelected && !isFocused) 1.5.dp else 0.dp,
+                    if (isSelected && !isFocused) DiamondProColors.GoldBorder else Color.Transparent
                 ),
-                RoundedCornerShape(10.dp)
+                rowShape
             )
+            .drawWithContent {
+                drawContent()
+                if (isFocused) {
+                    val strokePx = 2.5.dp.toPx()
+                    val halfStroke = strokePx / 2f
+                    val insetW = (size.width - strokePx).coerceAtLeast(1f)
+                    val insetH = (size.height - strokePx).coerceAtLeast(1f)
+                    val outline = rowShape.createOutline(
+                        size = Size(insetW, insetH),
+                        layoutDirection = layoutDirection,
+                        density = this
+                    )
+                    translate(left = halfStroke, top = halfStroke) {
+                        drawOutline(
+                            outline = outline,
+                            color = DiamondProColors.NeonCyan,
+                            style = Stroke(width = strokePx)
+                        )
+                    }
+                }
+            }
             .onFocusChanged { state ->
                 isFocused = state.isFocused
                 if (state.isFocused) {

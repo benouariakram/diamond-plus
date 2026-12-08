@@ -458,7 +458,7 @@ fun HomeBrowseScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(99.dp))
                                     .background(DiamondProColors.CrimsonDark)
-                                    .clickable(onClick = onOpenDeviceUpgrade)
+                                    .tvFocusableClickable(shape = RoundedCornerShape(99.dp), onClick = onOpenDeviceUpgrade)
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text("Upgrade", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -470,7 +470,7 @@ fun HomeBrowseScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.Transparent)
                                 .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
-                                .clickable(onClick = onReload),
+                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onReload),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
@@ -485,7 +485,7 @@ fun HomeBrowseScreen(
                         .clip(RoundedCornerShape(14.dp))
                         .background(DiamondProColors.SurfaceCard)
                         .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenPlaylists)
+                        .tvFocusableClickable(shape = RoundedCornerShape(14.dp), onClick = onOpenPlaylists)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -942,7 +942,7 @@ fun HomeBrowseScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.Crimson)
                                 .border(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp), focusedBorderColor = Color.White) {
+                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp), focusedBorderColor = DiamondProColors.NeonCyan) {
                                     showExitDialog = false
                                     (context as? Activity)?.finish()
                                 }
@@ -969,25 +969,14 @@ private fun RailNavItem(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (focused) DiamondProColors.FocusOverlay else Color.Transparent)
-            .then(
-                if (focused) Modifier.border(2.5.dp, DiamondProColors.NeonCyan, RoundedCornerShape(12.dp))
-                else Modifier
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .tvFocusableClickable(
+                shape = RoundedCornerShape(12.dp),
+                focusedScale = 1.03f,
+                focusedBorderWidth = 2.5.dp,
+                focusedBorderColor = DiamondProColors.NeonCyan,
+                onClick = onClick
             )
-            .onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent { event ->
-                val code = event.nativeKeyEvent.keyCode
-                if (event.type == KeyEventType.KeyUp &&
-                    (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                        code == android.view.KeyEvent.KEYCODE_ENTER ||
-                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
-                ) {
-                    onClick()
-                    true
-                } else false
-            }
-            .clickable(onClick = onClick)
             .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1035,29 +1024,22 @@ private fun BrowseHeroArtworkCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var focused by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(DiamondProColors.SurfaceCard)
             .border(
-                width = if (focused) 3.5.dp else 1.dp,
-                color = if (focused) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
+                width = 1.dp,
+                color = DiamondProColors.BorderSubtle,
                 shape = RoundedCornerShape(20.dp)
             )
-            .onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent { event ->
-                val code = event.nativeKeyEvent.keyCode
-                if (event.type == KeyEventType.KeyUp &&
-                    (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                        code == android.view.KeyEvent.KEYCODE_ENTER ||
-                        code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
-                ) {
-                    onClick()
-                    true
-                } else false
-            }
-            .clickable(onClick = onClick)
+            .tvFocusableClickable(
+                shape = RoundedCornerShape(20.dp),
+                focusedScale = 1.03f,
+                focusedBorderWidth = 3.dp,
+                focusedBorderColor = DiamondProColors.NeonCyan,
+                onClick = onClick
+            )
     ) {
         Image(
             painter = painterResource(id = drawableResId),
@@ -1445,7 +1427,7 @@ private fun AddPlaylistDialog(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (active) DiamondProColors.GoldTint else DiamondProColors.BgMidnight)
                             .border(1.dp, if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { type = id }
+                            .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { type = id }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1502,7 +1484,10 @@ private fun AddPlaylistDialog(
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
+                ) {
                     Text("Annuler", color = DiamondProColors.TextSecondary)
                 }
                 Spacer(Modifier.width(8.dp))

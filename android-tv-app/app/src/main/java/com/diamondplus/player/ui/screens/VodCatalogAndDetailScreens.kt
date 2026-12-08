@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,6 +82,7 @@ data class EpisodePlaybackItem(
 
 private enum class VodSortMode(val label: String) {
     DEFAULT("Default"),
+    CONTINUE_WATCHING("Continue Watching"),
     RATING("★ Rating"),
     AZ("A–Z")
 }
@@ -103,6 +105,7 @@ fun VodCatalogProScreen(
     favoriteVodIds: Set<String>,
     watchProgressMs: Map<String, Long>,
     watchProgressMap: Map<String, WatchProgressEntity> = emptyMap(),
+    continueWatchingItems: List<VodEntity> = emptyList(),
     downloads: List<OfflineDownloadItem>,
     onBack: () -> Unit,
     onSwitchToLiveTv: () -> Unit,
@@ -138,10 +141,25 @@ fun VodCatalogProScreen(
     }
     val selectedCatId = if (onSelectCategory != null) selectedCategoryId else localSelectedCatId
     val updateSelectedCat: (String) -> Unit = { catId ->
+        if (sortMode == VodSortMode.CONTINUE_WATCHING) {
+            sortMode = VodSortMode.DEFAULT
+        }
         if (onSelectCategory != null) onSelectCategory(catId) else localSelectedCatId = catId
     }
 
     var selectedItemForDetail by remember { mutableStateOf<VodEntity?>(null) }
+
+    // Map each Series ID to its most recently updated episode progress (for poster progress bar & Continue Watching)
+    val latestSeriesProgressMap = remember(watchProgressMap) {
+        watchProgressMap.values
+            .filter { !it.seriesId.isNullOrBlank() && (it.positionMs > 15_000L || it.isCompleted) }
+            .groupBy { it.seriesId!! }
+            .mapValues { (_, list) ->
+                list.filter { !it.isCompleted && it.positionMs > 15_000L }
+                    .maxByOrNull { it.lastUpdated }
+                    ?: list.maxByOrNull { it.lastUpdated }!!
+            }
+    }
 
     // Use SQL-grouped category counts when provided, falling back to O(N) pass over current slice
     val categoryCounts = remember(items, categoryCountsMap) {
@@ -176,30 +194,73 @@ fun VodCatalogProScreen(
         }
     }
 
-    val filtered = remember(items, selectedCatId, search, sortMode, favoriteVodIds, onSelectCategory) {
-        val base = if (onSelectCategory != null) {
-            // Already filtered at SQL Room layer for the selected category and search query
-            when {
-                selectedCatId == "FAVORITES" -> items.filter { it.id in favoriteVodIds || it.isFavorite }
-                else -> items
-            }
+    val resolvedContinueWatching = remember(
+        continueWatchingItems,
+        items,
+        isSeriesScreen,
+        watchProgressMap,
+        watchProgressMs,
+        latestSeriesProgressMap
+    ) {
+        if (continueWatchingItems.isNotEmpty()) {
+            continueWatchingItems
+        } else if (isSeriesScreen) {
+            items.filter { it.id in latestSeriesProgressMap }
+                .sortedByDescending { latestSeriesProgressMap[it.id]?.lastUpdated ?: 0L }
         } else {
-            when {
-                search.isNotBlank() -> items.filter { it.title.contains(search, ignoreCase = true) }
-                selectedCatId == "FAVORITES" -> items.filter { it.id in favoriteVodIds }
-                selectedCatId == "ALL" -> items
-                else -> items.filter { it.categoryId == selectedCatId }
-            }
-        }
-        when (sortMode) {
-            VodSortMode.DEFAULT -> base
-            VodSortMode.RATING -> base.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
-            VodSortMode.AZ -> base.sortedBy { it.title.lowercase() }
+            items.filter { item ->
+                val prog = watchProgressMap[item.id]
+                val pos = prog?.positionMs ?: (watchProgressMs[item.id] ?: 0L)
+                prog?.isCompleted != true && pos > 15_000L
+            }.sortedByDescending { watchProgressMap[it.id]?.lastUpdated ?: 0L }
         }
     }
 
-    val selectedCatLabel = remember(selectedCatId, visibleCategories, search, filtered.size) {
+    val filtered = remember(
+        items,
+        resolvedContinueWatching,
+        selectedCatId,
+        search,
+        sortMode,
+        favoriteVodIds,
+        onSelectCategory
+    ) {
+        if (sortMode == VodSortMode.CONTINUE_WATCHING) {
+            if (search.isNotBlank()) {
+                resolvedContinueWatching.filter { it.title.contains(search, ignoreCase = true) }
+            } else {
+                resolvedContinueWatching
+            }
+        } else {
+            val base = if (onSelectCategory != null) {
+                // Already filtered at SQL Room layer for the selected category and search query
+                when {
+                    selectedCatId == "FAVORITES" -> items.filter { it.id in favoriteVodIds || it.isFavorite }
+                    else -> items
+                }
+            } else {
+                when {
+                    search.isNotBlank() -> items.filter { it.title.contains(search, ignoreCase = true) }
+                    selectedCatId == "FAVORITES" -> items.filter { it.id in favoriteVodIds }
+                    selectedCatId == "ALL" -> items
+                    else -> items.filter { it.categoryId == selectedCatId }
+                }
+            }
+            when (sortMode) {
+                VodSortMode.DEFAULT -> base
+                VodSortMode.CONTINUE_WATCHING -> resolvedContinueWatching
+                VodSortMode.RATING -> base.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+                VodSortMode.AZ -> base.sortedBy { it.title.lowercase() }
+            }
+        }
+    }
+
+    val selectedCatLabel = remember(selectedCatId, visibleCategories, search, filtered.size, sortMode) {
         when {
+            sortMode == VodSortMode.CONTINUE_WATCHING && search.isNotBlank() ->
+                "Continue Watching · « $search » (${filtered.size})"
+            sortMode == VodSortMode.CONTINUE_WATCHING ->
+                "Continue Watching (${filtered.size})"
             search.isNotBlank() -> "Résultats pour « $search » (${filtered.size})"
             selectedCatId == "FAVORITES" -> "Favorites"
             selectedCatId == "ALL" -> "All $title"
@@ -577,7 +638,43 @@ fun VodCatalogProScreen(
                     .fillMaxHeight()
                     .background(DiamondProColors.BgMidnight)
             ) {
-                // Subheader: Active Category Name + Sort Pills (Default | ★ Rating | A-Z)
+                // Subheader: Active Category Name + Sort Pills (Default | Continue Watching | ★ Rating | A-Z)
+                val continueCount = resolvedContinueWatching.size
+                val sortPillsRow: @Composable () -> Unit = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        VodSortMode.entries.forEach { mode ->
+                            val active = sortMode == mode
+                            val pillText = if (mode == VodSortMode.CONTINUE_WATCHING && continueCount > 0) {
+                                "${mode.label} ($continueCount)"
+                            } else {
+                                mode.label
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(Color.Transparent)
+                                    .border(
+                                        width = if (active) 1.5.dp else 1.dp,
+                                        color = if (active) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                                        shape = RoundedCornerShape(99.dp)
+                                    )
+                                    .tvFocusableClickable(RoundedCornerShape(99.dp)) { sortMode = mode }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = pillText,
+                                    color = if (active) DiamondProColors.NeonCyan else DiamondProColors.TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (isCompact) {
                     Column(
                         modifier = Modifier
@@ -594,33 +691,7 @@ fun VodCatalogProScreen(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
-                        ) {
-                            VodSortMode.entries.forEach { mode ->
-                                val active = sortMode == mode
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
-                                        .border(
-                                            1.dp,
-                                            if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
-                                            RoundedCornerShape(99.dp)
-                                        )
-                                        .tvFocusableClickable(RoundedCornerShape(99.dp)) { sortMode = mode }
-                                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        text = mode.label,
-                                        color = if (active) Color(0xFF14110B) else DiamondProColors.TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
+                        sortPillsRow()
                     }
                 } else {
                     Row(
@@ -640,30 +711,7 @@ fun VodCatalogProScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(end = 12.dp)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            VodSortMode.entries.forEach { mode ->
-                                val active = sortMode == mode
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
-                                        .border(
-                                            1.dp,
-                                            if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
-                                            RoundedCornerShape(99.dp)
-                                        )
-                                        .tvFocusableClickable(RoundedCornerShape(99.dp)) { sortMode = mode }
-                                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        text = mode.label,
-                                        color = if (active) Color(0xFF14110B) else DiamondProColors.TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
+                        sortPillsRow()
                     }
                 }
 
@@ -673,16 +721,41 @@ fun VodCatalogProScreen(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = DiamondProColors.TextMuted, modifier = Modifier.size(44.dp))
+                        Icon(
+                            imageVector = if (sortMode == VodSortMode.CONTINUE_WATCHING) Icons.Rounded.History else Icons.Rounded.Movie,
+                            contentDescription = null,
+                            tint = DiamondProColors.TextMuted,
+                            modifier = Modifier.size(44.dp)
+                        )
                         Spacer(Modifier.height(10.dp))
-                        Text("No $title available", color = DiamondProColors.TextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (sortMode == VodSortMode.CONTINUE_WATCHING) {
+                                "No $title in Continue Watching yet"
+                            } else {
+                                "No $title available"
+                            },
+                            color = DiamondProColors.TextSecondary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = onOpenPlaylists,
-                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
-                            modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
-                        ) {
-                            Text("Manage Playlists", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
+                        if (sortMode == VodSortMode.CONTINUE_WATCHING) {
+                            OutlinedButton(
+                                onClick = { sortMode = VodSortMode.DEFAULT },
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                                border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
+                                modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
+                            ) {
+                                Text("Browse All $title", color = DiamondProColors.NeonCyan, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Button(
+                                onClick = onOpenPlaylists,
+                                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
+                            ) {
+                                Text("Manage Playlists", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 } else {
@@ -698,8 +771,12 @@ fun VodCatalogProScreen(
                             val isSavedOffline = downloads.any {
                                 it.id == item.id && it.status == DownloadStatus.COMPLETED
                             }
-                            val progress = watchProgressMap[item.id]
-                            val isWatched = progress?.isCompleted == true
+                            val progress = if (isSeriesScreen) {
+                                latestSeriesProgressMap[item.id] ?: watchProgressMap[item.id]
+                            } else {
+                                watchProgressMap[item.id]
+                            }
+                            val isWatched = !isSeriesScreen && progress?.isCompleted == true
                             val watchedPosMs = progress?.positionMs ?: (watchProgressMs[item.id] ?: 0L)
                             val watchedDurMs = progress?.durationMs ?: 0L
                             val showPartialBar = !isWatched && watchedPosMs > 15_000L
@@ -1297,14 +1374,15 @@ fun VodFullDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Button(
+                            OutlinedButton(
                                 onClick = triggerPrimaryPlay,
-                                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.NeonCyan),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xCC070B14)),
+                                border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
-                                    .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = Color.White)
+                                    .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = DiamondProColors.NeonCyan)
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF070B14), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = when {
@@ -1312,7 +1390,7 @@ fun VodFullDetailScreen(
                                         movieIsWatched -> "Watch Again"
                                         else -> "Regarder"
                                     },
-                                    color = Color(0xFF070B14),
+                                    color = Color.White,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp
                                 )
@@ -1356,18 +1434,19 @@ fun VodFullDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Button(
+                            OutlinedButton(
                                 onClick = triggerPrimaryPlay,
-                                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.NeonCyan),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xCC070B14)),
+                                border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
-                                    .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = Color.White)
+                                    .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = DiamondProColors.NeonCyan)
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF070B14), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = smartSeriesAction.second,
-                                    color = Color(0xFF070B14),
+                                    color = Color.White,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp,
                                     maxLines = 1
@@ -1439,22 +1518,22 @@ fun VodFullDetailScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (active) DiamondProColors.GoldPrimary else Color(0xCC121723))
+                                    .background(Color(0xCC070B14))
                                     .border(
-                                        1.dp,
-                                        if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
-                                        RoundedCornerShape(10.dp)
+                                        width = if (active) 1.5.dp else 1.dp,
+                                        color = if (active) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                                        shape = RoundedCornerShape(10.dp)
                                     )
                                     .tvFocusableClickable(
                                         shape = RoundedCornerShape(10.dp),
-                                        focusedBorderColor = if (active) Color.White else DiamondProColors.GoldPrimary,
+                                        focusedBorderColor = DiamondProColors.NeonCyan,
                                         onClick = { selectedSeason = s }
                                     )
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     text = "Saison $s",
-                                    color = if (active) Color(0xFF14110B) else Color.White,
+                                    color = if (active) DiamondProColors.NeonCyan else Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -1557,7 +1636,7 @@ fun VodFullDetailScreen(
                             .clip(CircleShape)
                             .background(Color(0xAA161A26))
                             .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            .clickable(onClick = onBack),
+                            .tvFocusableClickable(shape = CircleShape, onClick = onBack),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(19.dp))
@@ -1570,7 +1649,7 @@ fun VodFullDetailScreen(
                                 .clip(CircleShape)
                                 .background(if (isFavorite) Color(0x55FB7185) else Color(0xAA161A26))
                                 .border(1.dp, if (isFavorite) Color(0xFFFB7185) else Color.White.copy(alpha = 0.18f), CircleShape)
-                                .clickable(onClick = onToggleFavorite),
+                                .tvFocusableClickable(shape = CircleShape, onClick = onToggleFavorite),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -1592,7 +1671,7 @@ fun VodFullDetailScreen(
                                     }
                                 )
                                 .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .clickable(onClick = triggerPrimaryDownload),
+                                .tvFocusableClickable(shape = CircleShape, onClick = triggerPrimaryDownload),
                             contentAlignment = Alignment.Center
                         ) {
                             when (currentDownload?.status) {
@@ -1605,11 +1684,12 @@ fun VodFullDetailScreen(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(DiamondProColors.GoldPrimary)
-                                .clickable(onClick = triggerPrimaryPlay),
+                                .background(Color(0xCC070B14))
+                                .border(1.5.dp, DiamondProColors.NeonCyan, CircleShape)
+                                .tvFocusableClickable(shape = CircleShape, onClick = triggerPrimaryPlay),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color(0xFF14110B), modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = DiamondProColors.NeonCyan, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -1682,16 +1762,17 @@ fun VodFullDetailScreen(
                             modifier = Modifier
                                 .size(50.dp)
                                 .clip(CircleShape)
-                                .background(DiamondProColors.GoldPrimary)
+                                .background(Color(0xCC070B14))
+                                .border(1.5.dp, DiamondProColors.NeonCyan, CircleShape)
                                 .tvFocusableClickable(
                                     shape = CircleShape,
                                     focusedScale = 1.10f,
-                                    focusedBorderColor = Color.White,
+                                    focusedBorderColor = DiamondProColors.NeonCyan,
                                     onClick = triggerPrimaryPlay
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color(0xFF14110B), modifier = Modifier.size(28.dp))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = DiamondProColors.NeonCyan, modifier = Modifier.size(28.dp))
                         }
 
                         Box(
@@ -1892,10 +1973,10 @@ private fun ResumeOrStartOverDialog(
                             } else Modifier
                         )
                         .clip(primaryShape)
-                        .background(DiamondProColors.NeonCyan)
+                        .background(Color(0xFF070B14))
                         .border(
-                            width = if (resumeFocused) 2.5.dp else 1.dp,
-                            color = if (resumeFocused) Color.White else DiamondProColors.NeonCyan,
+                            width = if (resumeFocused) 2.5.dp else 1.25.dp,
+                            color = DiamondProColors.NeonCyan,
                             shape = primaryShape
                         )
                         .focusRequester(resumeFocusRequester)
@@ -1920,11 +2001,11 @@ private fun ResumeOrStartOverDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF070B14), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = "Resume from $stoppedTimestamp",
-                        color = Color(0xFF070B14),
+                        color = DiamondProColors.NeonCyan,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -2181,14 +2262,15 @@ private fun EpisodeCardRow(
                 }
             }
 
-            Button(
+            OutlinedButton(
                 onClick = onPlay,
-                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.NeonCyan),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = if (isCompact) 9.dp else 12.dp, vertical = 6.dp),
-                modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp), focusedBorderColor = Color.White)
+                modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp), focusedBorderColor = DiamondProColors.NeonCyan)
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF070B14), modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(15.dp))
                 if (!isCompact) {
                     Spacer(Modifier.width(4.dp))
                     Text(
@@ -2197,7 +2279,7 @@ private fun EpisodeCardRow(
                             isWatched -> "Rewatch"
                             else -> "Play"
                         },
-                        color = Color(0xFF070B14),
+                        color = DiamondProColors.NeonCyan,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
                     )
@@ -2300,7 +2382,9 @@ fun CategoryVisibilityEditorScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.clickable(onClick = onBack)
+                modifier = Modifier
+                    .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onBack)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
                 Text(headerTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
@@ -2311,7 +2395,7 @@ fun CategoryVisibilityEditorScreen(
                     .clip(RoundedCornerShape(10.dp))
                     .background(DiamondProColors.SurfaceCard)
                     .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                    .clickable(onClick = onResetAll)
+                    .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onResetAll)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2373,7 +2457,7 @@ fun CategoryVisibilityEditorScreen(
                                         if (allHidden) DiamondProColors.BorderSubtle else DiamondProColors.GoldBorder,
                                         RoundedCornerShape(99.dp)
                                     )
-                                    .clickable {
+                                    .tvFocusableClickable(shape = RoundedCornerShape(99.dp)) {
                                         onToggleHideGroupPrefix(prefix, cats.map { it.id })
                                     }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -2440,7 +2524,7 @@ private fun CategoryToggleRow(
             .clip(RoundedCornerShape(12.dp))
             .background(DiamondProColors.SurfaceCard)
             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
-            .clickable(onClick = onToggle)
+            .tvFocusableClickable(shape = RoundedCornerShape(12.dp), focusedScale = 1.01f, onClick = onToggle)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
