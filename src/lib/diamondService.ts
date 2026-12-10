@@ -47,6 +47,7 @@ import {
   type ResellerTerminal,
   type StreamFormat,
 } from '../types/diamond';
+import type { ParsedCustomerImportRow, ParsedResellerImportRow } from './excelBackup';
 
 const STORAGE_KEYS = {
   DEVICES: 'diamondplus_local_devices_v2',
@@ -2446,3 +2447,392 @@ export async function deleteResellerTerminalAdmin(syncId: string): Promise<void>
     handleFirestoreError(error, OperationType.DELETE, `resellerTerminals/${syncId}`);
   }
 }
+
+// ============================================================================
+// Bulk Excel Import / Restore Operations (Admin Hosting Migration & Recovery)
+// ============================================================================
+
+export interface BulkCustomerImportSummary {
+  importedDevices: DiamondDevice[];
+  createdCount: number;
+  updatedCount: number;
+  failed: { macAddress: string; reason: string }[];
+}
+
+export async function bulkImportCustomersAdmin(
+  adminUser: User,
+  rows: ParsedCustomerImportRow[],
+  options?: {
+    existingDevices?: DiamondDevice[];
+  }
+): Promise<BulkCustomerImportSummary> {
+  const deduped = new Map<string, ParsedCustomerImportRow>();
+  for (const row of rows) {
+    deduped.set(row.macAddress.trim().toUpperCase(), row);
+  }
+  const uniqueRows = Array.from(deduped.values());
+
+  const knownMap = new Map<string, DiamondDevice>();
+  for (const dev of options?.existingDevices ?? []) {
+    knownMap.set(dev.id, dev);
+  }
+
+  const importedDevices: DiamondDevice[] = [];
+  const failed: { macAddress: string; reason: string }[] = [];
+  let createdCount = 0;
+  let updatedCount = 0;
+
+  interface ResolvedCustomerWrite {
+    row: ParsedCustomerImportRow;
+    deviceId: string;
+    effectiveKey: string;
+    syncId: string;
+    expiresAt: string;
+    existingDevice: DiamondDevice | null;
+    syncExists: boolean;
+  }
+
+  const resolved: ResolvedCustomerWrite[] = [];
+
+  try {
+    // 1. Resolve existing /devices and /deviceSync docs in chunks of 20
+    for (let i = 0; i < uniqueRows.length; i += 20) {
+      const slice = uniqueRows.slice(i, i + 20);
+      const lookups = await Promise.all(
+        slice.map(async (row) => {
+          const deviceId = macToDocId(row.macAddress);
+          let existingDevice: DiamondDevice | null = knownMap.get(deviceId) ?? null;
+          try {
+            const devSnap = await getDoc(doc(db, 'devices', deviceId));
+            existingDevice = devSnap.exists() ? mapDeviceDoc(devSnap.id, devSnap.data()) : null;
+          } catch {
+            // Fall back to knownMap or null
+          }
+
+          const effectiveKey =
+            row.deviceKey && /^[0-9]{6}$/.test(row.deviceKey)
+              ? row.deviceKey
+              : existingDevice?.deviceKey && /^[0-9]{6}$/.test(existingDevice.deviceKey)
+                ? existingDevice.deviceKey
+                : '';
+
+          if (!effectiveKey) {
+            return { error: { macAddress: row.macAddress, reason: 'Missing 6-digit Device Key' } };
+          }
+
+          const syncId = buildSyncId(deviceId, effectiveKey);
+          let syncExists = false;
+          try {
+            const syncSnap = await getDoc(doc(db, 'deviceSync', syncId));
+            syncExists = syncSnap.exists();
+          } catch {
+            syncExists = false;
+          }
+
+          const expiresAt =
+            row.licenseType === 'active_lifetime' ? 'LIFETIME' : row.expiresAt || addDaysIso(365);
+
+          return {
+            resolved: {
+              row,
+              deviceId,
+              effectiveKey,
+              syncId,
+              expiresAt,
+              existingDevice,
+              syncExists,
+            },
+          };
+        })
+      );
+
+      for (const item of lookups) {
+        if ('error' in item && item.error) {
+          failed.push(item.error);
+        } else if ('resolved' in item && item.resolved) {
+          resolved.push(item.resolved);
+        }
+      }
+    }
+
+    // 2. Commit in Firestore writeBatch chunks of 80 (<= 240 writes per batch)
+    const adminEmail = (adminUser.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 120);
+    const batchBaseTs = Date.now();
+
+    for (let i = 0; i < resolved.length; i += 80) {
+      const chunk = resolved.slice(i, i + 80);
+      const batch = writeBatch(db);
+
+      chunk.forEach((entry, offset) => {
+        const { row, deviceId, effectiveKey, syncId, expiresAt, existingDevice, syncExists } = entry;
+        const devRef = doc(db, 'devices', deviceId);
+        const syncRef = doc(db, 'deviceSync', syncId);
+
+        if (existingDevice) {
+          const devUpdate: Record<string, unknown> = {
+            deviceKey: effectiveKey,
+            licenseType: row.licenseType,
+            expiresAt,
+            parentalPin: row.parentalPin,
+            theme: row.theme,
+            streamFormat: row.streamFormat,
+            playerEngine: row.playerEngine,
+            language: row.language,
+            platform: row.platform,
+            updatedAt: serverTimestamp(),
+          };
+          if (row.resellerId) {
+            devUpdate.resellerId = row.resellerId;
+          }
+          batch.update(devRef, devUpdate);
+          updatedCount++;
+        } else {
+          const devCreate: Record<string, unknown> = {
+            macAddress: row.macAddress,
+            deviceKey: effectiveKey,
+            ownerId: adminUser.uid,
+            licenseType: row.licenseType,
+            expiresAt,
+            parentalPin: row.parentalPin,
+            theme: row.theme,
+            streamFormat: row.streamFormat,
+            playerEngine: row.playerEngine,
+            language: row.language,
+            cacheClearedAt: '',
+            platform: row.platform,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (row.resellerId) {
+            devCreate.resellerId = row.resellerId;
+          }
+          batch.set(devRef, devCreate);
+          createdCount++;
+        }
+
+        if (syncExists) {
+          batch.update(syncRef, {
+            licenseType: row.licenseType,
+            expiresAt,
+            parentalPin: row.parentalPin,
+            theme: row.theme,
+            streamFormat: row.streamFormat,
+            playerEngine: row.playerEngine,
+            language: row.language,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(syncRef, {
+            deviceId,
+            macAddress: row.macAddress,
+            deviceKey: effectiveKey,
+            ownerId: existingDevice?.ownerId || adminUser.uid,
+            pairedClientUid: existingDevice?.pairedClientUid || '',
+            licenseType: row.licenseType,
+            expiresAt,
+            parentalPin: row.parentalPin,
+            theme: row.theme,
+            streamFormat: row.streamFormat,
+            playerEngine: row.playerEngine,
+            language: row.language,
+            playlistsJson: '[]',
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        if (row.licenseType === 'active_yearly' || row.licenseType === 'active_lifetime') {
+          const actId = `act_imp_${batchBaseTs}_${i + offset}_${Math.random().toString(36).slice(2, 6)}`;
+          batch.set(doc(db, 'activations', actId), {
+            deviceId,
+            macAddress: row.macAddress,
+            plan: row.licenseType,
+            creditsUsed: 0,
+            activatedByUid: adminUser.uid,
+            activatedByEmail: adminEmail,
+            note: (row.note || 'Import Excel Admin').slice(0, BLUEPRINT_LIMITS.NOTE_MAX),
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        importedDevices.push({
+          id: deviceId,
+          macAddress: row.macAddress,
+          deviceKey: effectiveKey,
+          ownerId: existingDevice?.ownerId || adminUser.uid,
+          resellerId: row.resellerId || existingDevice?.resellerId,
+          pairedClientUid: existingDevice?.pairedClientUid,
+          licenseType: row.licenseType,
+          expiresAt,
+          parentalPin: row.parentalPin,
+          theme: row.theme,
+          streamFormat: row.streamFormat,
+          playerEngine: row.playerEngine,
+          language: row.language,
+          cacheClearedAt: existingDevice?.cacheClearedAt || '',
+          platform: row.platform,
+          createdAt: existingDevice?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      });
+
+      await batch.commit();
+    }
+
+    return { importedDevices, createdCount, updatedCount, failed };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'devices');
+  }
+}
+
+export interface BulkResellerImportSummary {
+  importedTerminals: ResellerTerminal[];
+  createdCount: number;
+  updatedCount: number;
+  failed: { macAddress: string; reason: string }[];
+}
+
+export async function bulkImportResellerTerminalsAdmin(
+  adminUser: User,
+  rows: ParsedResellerImportRow[],
+  options?: { creditMode?: 'set' | 'add' }
+): Promise<BulkResellerImportSummary> {
+  const creditMode = options?.creditMode ?? 'set';
+  const deduped = new Map<string, ParsedResellerImportRow>();
+  for (const row of rows) {
+    const syncId = buildSyncId(macToDocId(row.macAddress), row.deviceKey);
+    deduped.set(syncId, row);
+  }
+  const uniqueRows = Array.from(deduped.entries());
+
+  const importedTerminals: ResellerTerminal[] = [];
+  const failed: { macAddress: string; reason: string }[] = [];
+  let createdCount = 0;
+  let updatedCount = 0;
+
+  interface ResolvedTerminalWrite {
+    syncId: string;
+    row: ParsedResellerImportRow;
+    existing: ResellerTerminal | null;
+  }
+
+  const resolved: ResolvedTerminalWrite[] = [];
+
+  try {
+    for (let i = 0; i < uniqueRows.length; i += 20) {
+      const slice = uniqueRows.slice(i, i + 20);
+      const lookups = await Promise.all(
+        slice.map(async ([syncId, row]) => {
+          let existing: ResellerTerminal | null = null;
+          try {
+            const snap = await getDoc(doc(db, 'resellerTerminals', syncId));
+            existing = snap.exists() ? mapResellerTerminalDoc(snap.id, snap.data()) : null;
+          } catch {
+            existing = null;
+          }
+          return { syncId, row, existing };
+        })
+      );
+      resolved.push(...lookups);
+    }
+
+    const adminEmail = (adminUser.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 120);
+    const batchBaseTs = Date.now();
+
+    for (let i = 0; i < resolved.length; i += 100) {
+      const chunk = resolved.slice(i, i + 100);
+      const batch = writeBatch(db);
+
+      chunk.forEach(({ syncId, row, existing }, offset) => {
+        const ref = doc(db, 'resellerTerminals', syncId);
+        const safeName =
+          row.displayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX) || 'Revendeur Diamond+';
+        const safeEmail = row.email.trim().toLowerCase().slice(0, 120);
+        const safePhone = row.phone.trim().slice(0, BLUEPRINT_LIMITS.PHONE_MAX);
+        const safeNote = row.note.trim().slice(0, BLUEPRINT_LIMITS.NOTE_MAX);
+        const safeBlockedReason = row.isBlocked
+          ? (row.blockedReason.trim() || 'Compte suspendu par l’administrateur').slice(
+              0,
+              BLUEPRINT_LIMITS.NOTE_MAX
+            )
+          : '';
+        const finalCredits = existing
+          ? creditMode === 'add'
+            ? Math.min(1000000, existing.credits + row.credits)
+            : Math.min(1000000, Math.max(0, row.credits))
+          : Math.min(1000000, Math.max(0, row.credits));
+
+        if (existing) {
+          batch.update(ref, {
+            displayName: safeName,
+            email: safeEmail || existing.email,
+            phone: safePhone || existing.phone,
+            credits: finalCredits,
+            isBlocked: row.isBlocked,
+            blockedReason: safeBlockedReason,
+            note: safeNote || existing.note,
+            updatedAt: serverTimestamp(),
+          });
+          updatedCount++;
+        } else {
+          batch.set(ref, {
+            syncId,
+            macAddress: row.macAddress,
+            deviceKey: row.deviceKey,
+            displayName: safeName,
+            email: safeEmail,
+            phone: safePhone,
+            credits: finalCredits,
+            isBlocked: row.isBlocked,
+            blockedReason: safeBlockedReason,
+            note: safeNote,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          createdCount++;
+        }
+
+        const deltaCredits = existing ? finalCredits - existing.credits : finalCredits;
+        if (deltaCredits !== 0 || !existing) {
+          const transferId = `tr_imp_${batchBaseTs}_${i + offset}_${Math.random().toString(36).slice(2, 6)}`;
+          batch.set(doc(db, 'creditTransfers', transferId), {
+            targetType: 'reseller',
+            targetId: syncId,
+            targetEmail: (safeEmail || `${row.macAddress} (${row.deviceKey})`).slice(0, 120),
+            targetName: safeName,
+            deltaCredits,
+            newBalance: finalCredits,
+            note: (safeNote || `Import Excel Revendeur (${row.macAddress})`).slice(
+              0,
+              BLUEPRINT_LIMITS.NOTE_MAX
+            ),
+            performedByUid: adminUser.uid,
+            performedByEmail: adminEmail,
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        importedTerminals.push({
+          syncId,
+          macAddress: row.macAddress,
+          deviceKey: row.deviceKey,
+          displayName: safeName,
+          email: safeEmail,
+          phone: safePhone,
+          credits: finalCredits,
+          isBlocked: row.isBlocked,
+          blockedReason: safeBlockedReason,
+          note: safeNote,
+          createdAt: existing?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      });
+
+      await batch.commit();
+    }
+
+    return { importedTerminals, createdCount, updatedCount, failed };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'resellerTerminals');
+  }
+}
+

@@ -1047,6 +1047,11 @@ function DiamondPlusWorkspace() {
             onDeleteDevice={handleDeleteDevice}
             onOpenDevicePlaylists={handleOpenDevicePlaylists}
             onForceSyncDevice={(dev) => handleForceSyncDevice(dev)}
+            onRefreshWorkspace={async () => {
+              if (authUser) {
+                await loadFirestoreWorkspace(authUser);
+              }
+            }}
           />
         )}
 

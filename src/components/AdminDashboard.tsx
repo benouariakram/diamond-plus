@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Ban,
@@ -7,6 +7,8 @@ import {
   Coins,
   Crown,
   Dices,
+  Download,
+  FileSpreadsheet,
   Infinity as InfinityIcon,
   Inbox,
   KeyRound,
@@ -20,6 +22,7 @@ import {
   ShieldCheck,
   Trash2,
   Unlock,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -48,6 +51,8 @@ import {
 import {
   adjustResellerCreditsAdmin,
   adjustResellerTerminalCreditsAdmin,
+  bulkImportCustomersAdmin,
+  bulkImportResellerTerminalsAdmin,
   createOrUpdateResellerTerminalAdmin,
   createResellerAccountAdmin,
   deleteContactMessageAdmin,
@@ -63,6 +68,14 @@ import {
   setResellerTerminalBlockStatusAdmin,
   updateContactMessageStatusAdmin,
 } from '../lib/diamondService';
+import {
+  downloadCustomersExcelTemplate,
+  downloadResellersExcelTemplate,
+  exportCustomersToExcel,
+  exportResellersToExcel,
+  parseCustomersFromExcelFile,
+  parseResellersFromExcelFile,
+} from '../lib/excelBackup';
 import { GmailWorkspacePortal } from './GmailWorkspacePortal';
 import { t, type WebLanguage } from '../lib/i18n';
 
@@ -86,6 +99,7 @@ interface AdminDashboardProps {
   onDeleteDevice: (device: DiamondDevice) => Promise<void>;
   onOpenDevicePlaylists: (mac: string, key: string) => Promise<void>;
   onForceSyncDevice: (device: DiamondDevice) => Promise<{ ok: boolean; message: string }>;
+  onRefreshWorkspace?: () => Promise<void>;
 }
 
 type AdminTab = 'settings' | 'resellers' | 'devices' | 'messages' | 'gmail' | 'history';
@@ -120,6 +134,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onDeleteDevice,
   onOpenDevicePlaylists,
   onForceSyncDevice,
+  onRefreshWorkspace,
 }) => {
   const isAdmin =
     Boolean(authUser) &&
@@ -179,6 +194,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [quickMac, setQuickMac] = useState('');
   const [quickKey, setQuickKey] = useState('');
   const [quickNote, setQuickNote] = useState('');
+
+  // Excel Import / Export state (Customers & Resellers)
+  const customerFileInputRef = useRef<HTMLInputElement | null>(null);
+  const resellerFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [customerFallbackPlan, setCustomerFallbackPlan] = useState<'active_yearly' | 'active_lifetime'>('active_yearly');
+  const [resellerCreditMode, setResellerCreditMode] = useState<'set' | 'add'>('set');
+  const [importingCustomers, setImportingCustomers] = useState(false);
+  const [importingResellers, setImportingResellers] = useState(false);
 
   // Contact messages filter
   const [msgFilter, setMsgFilter] = useState<'all' | ContactMessageStatus>('all');
@@ -695,6 +718,132 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       notify('ok', 'Message supprimé.');
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Erreur suppression message.');
+    }
+  };
+
+  const handleExportCustomersExcel = () => {
+    try {
+      const count = exportCustomersToExcel(allAdminDevices);
+      notify(
+        'ok',
+        t(
+          lang,
+          `Exported ${count} customer device(s) (MAC Address + Device Key + License) to Excel (.xlsx).`,
+          `${count} appareil(s) client(s) exporté(s) (Adresse MAC + Device Key + Licence) au format Excel (.xlsx).`
+        )
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Excel export failed.');
+    }
+  };
+
+  const handleImportCustomersFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !authUser) return;
+
+    setImportingCustomers(true);
+    try {
+      const { rows, skipped } = await parseCustomersFromExcelFile(file, customerFallbackPlan);
+      if (rows.length === 0) {
+        notify(
+          'error',
+          skipped.length > 0
+            ? `No valid rows found (${skipped[0].reason}).`
+            : t(lang, 'No customer rows found in this file.', 'Aucune ligne client trouvée dans ce fichier.')
+        );
+        return;
+      }
+
+      const result = await bulkImportCustomersAdmin(authUser, rows, {
+        existingDevices: allAdminDevices,
+      });
+      await onRefreshWorkspace?.();
+
+      const totalOk = result.createdCount + result.updatedCount;
+      const totalSkipped = skipped.length + result.failed.length;
+      const firstIssue = skipped[0]?.reason || result.failed[0]?.reason || '';
+      notify(
+        totalOk > 0 ? 'ok' : 'error',
+        t(
+          lang,
+          `Customer Excel import finished: ${result.createdCount} restored/added, ${result.updatedCount} reactivated/updated${totalSkipped > 0 ? `, ${totalSkipped} skipped (${firstIssue})` : ''}.`,
+          `Import Excel clients terminé : ${result.createdCount} restauré(s)/ajouté(s), ${result.updatedCount} réactivé(s)/mis à jour${totalSkipped > 0 ? `, ${totalSkipped} ignoré(s) (${firstIssue})` : ''}.`
+        )
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Customer Excel import failed.');
+    } finally {
+      setImportingCustomers(false);
+    }
+  };
+
+  const handleExportResellersExcel = () => {
+    try {
+      const gmailRows = unifiedResellers
+        .filter((r) => r.role !== 'admin')
+        .map((r) => ({
+          displayName: r.displayName,
+          email: r.email,
+          credits: r.credits,
+          isBlocked: r.isBlocked,
+          blockedReason: r.blockedReason,
+          phone: r.phone,
+          note: r.note,
+          statusLabel: r.statusLabel,
+        }));
+      const count = exportResellersToExcel(resellerTerminals, gmailRows);
+      notify(
+        'ok',
+        t(
+          lang,
+          `Exported ${count} reseller account(s) (MAC + Device Key + Credits) to Excel (.xlsx).`,
+          `${count} compte(s) revendeur(s) exporté(s) (MAC + Device Key + Crédits) au format Excel (.xlsx).`
+        )
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Reseller Excel export failed.');
+    }
+  };
+
+  const handleImportResellersFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !authUser) return;
+
+    setImportingResellers(true);
+    try {
+      const { rows, skipped } = await parseResellersFromExcelFile(file);
+      if (rows.length === 0) {
+        notify(
+          'error',
+          skipped.length > 0
+            ? `No valid reseller rows found (${skipped[0].reason}).`
+            : t(lang, 'No reseller rows found in this file.', 'Aucune ligne revendeur trouvée dans ce fichier.')
+        );
+        return;
+      }
+
+      const result = await bulkImportResellerTerminalsAdmin(authUser, rows, {
+        creditMode: resellerCreditMode,
+      });
+      await refreshAdminData();
+
+      const totalOk = result.createdCount + result.updatedCount;
+      const totalSkipped = skipped.length + result.failed.length;
+      const firstIssue = skipped[0]?.reason || result.failed[0]?.reason || '';
+      notify(
+        totalOk > 0 ? 'ok' : 'error',
+        t(
+          lang,
+          `Reseller Excel import finished: ${result.createdCount} created, ${result.updatedCount} updated${totalSkipped > 0 ? `, ${totalSkipped} skipped (${firstIssue})` : ''}.`,
+          `Import Excel revendeurs terminé : ${result.createdCount} créé(s), ${result.updatedCount} mis à jour${totalSkipped > 0 ? `, ${totalSkipped} ignoré(s) (${firstIssue})` : ''}.`
+        )
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Reseller Excel import failed.');
+    } finally {
+      setImportingResellers(false);
     }
   };
 
@@ -1229,48 +1378,126 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* MAC + Device Key Reseller Terminals Table */}
           <div className="rounded-2xl diamond-glass overflow-hidden">
-            <div className="p-6 border-b border-[#1E293B] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-extrabold text-white font-['Outfit']">
-                  Terminaux Revendeurs par Adresse MAC &amp; Device Key ({filteredTerminals.length})
-                </h2>
-                <p className="text-xs text-[#94A3B8] mt-0.5">
-                  Ces revendeurs se connectent directement avec leur Adresse MAC et leur Device Key à
-                  6 chiffres pour vendre des crédits et activer des clients.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={resellerSearch}
-                    onChange={(e) => setResellerSearch(e.target.value)}
-                    placeholder="Rechercher MAC, clé, nom..."
-                    className="pl-9 pr-3.5 py-2 rounded-lg bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-xs text-white placeholder:text-slate-500 w-56"
-                  />
+            <div className="p-6 border-b border-[#1E293B] space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-extrabold text-white font-['Outfit']">
+                    Terminaux Revendeurs par Adresse MAC &amp; Device Key ({filteredTerminals.length})
+                  </h2>
+                  <p className="text-xs text-[#94A3B8] mt-0.5">
+                    Ces revendeurs se connectent directement avec leur Adresse MAC et leur Device Key à
+                    6 chiffres pour vendre des crédits et activer des clients.
+                  </p>
                 </div>
-                <div className="inline-flex items-center p-1 bg-[#070B14] border border-[#1E293B] rounded-lg">
-                  {(
-                    [
-                      ['all', 'Tous'],
-                      ['active', 'Actifs'],
-                      ['blocked', 'Bloqués'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setResellerFilter(val)}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                        resellerFilter === val
-                          ? 'bg-[#00E5FF] text-[#070B14]'
-                          : 'text-[#94A3B8] hover:text-white'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={resellerSearch}
+                      onChange={(e) => setResellerSearch(e.target.value)}
+                      placeholder="Rechercher MAC, clé, nom..."
+                      className="pl-9 pr-3.5 py-2 rounded-lg bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-xs text-white placeholder:text-slate-500 w-56"
+                    />
+                  </div>
+                  <div className="inline-flex items-center p-1 bg-[#070B14] border border-[#1E293B] rounded-lg">
+                    {(
+                      [
+                        ['all', 'Tous'],
+                        ['active', 'Actifs'],
+                        ['blocked', 'Bloqués'],
+                      ] as const
+                    ).map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setResellerFilter(val)}
+                        className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                          resellerFilter === val
+                            ? 'bg-[#00E5FF] text-[#070B14]'
+                            : 'text-[#94A3B8] hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Resellers Excel Backup / Import / Export Bar */}
+              <div className="rounded-xl bg-[#070B14]/80 border border-[#1E293B] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <FileSpreadsheet className="w-4 h-4 text-[#00E5FF] shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <div className="font-bold text-white">
+                      {t(
+                        lang,
+                        'Reseller Panel Import & Export (Excel .xlsx)',
+                        'Import & Export Panel Revendeurs (Format Excel .xlsx)'
+                      )}
+                    </div>
+                    <div className="text-[#94A3B8]">
+                      {t(
+                        lang,
+                        'Export all reseller MACs, Device Keys, and credit balances, or restore/import from Excel when migrating hosting.',
+                        'Exportez tous les revendeurs (MAC, Device Key, Crédits) ou importez un fichier Excel lors d’un changement d’hébergement.'
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <select
+                    value={resellerCreditMode}
+                    onChange={(e) => setResellerCreditMode(e.target.value as 'set' | 'add')}
+                    aria-label={t(lang, 'Import credit mode', 'Mode crédits import')}
+                    className="px-2.5 py-2 rounded-lg bg-[#0F172A] border border-[#1E293B] text-xs font-semibold text-white focus:border-[#00E5FF] focus:outline-none"
+                  >
+                    <option value="set">
+                      {t(lang, 'Restore exact credits', 'Restaurer solde exact')}
+                    </option>
+                    <option value="add">
+                      {t(lang, 'Add credits to existing', 'Ajouter aux crédits actuels')}
+                    </option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => downloadResellersExcelTemplate()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0F172A] hover:bg-[#162036] border border-[#1E293B] text-xs font-bold text-[#94A3B8] hover:text-white rounded-lg transition-colors cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#00E5FF]" />
+                    {t(lang, 'Template', 'Modèle')}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportResellersExcel}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#00E5FF]/10 hover:bg-[#00E5FF]/20 border border-[#00E5FF]/40 text-xs font-bold text-[#00E5FF] rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {t(lang, 'Export Excel', 'Exporter Excel')}
+                  </button>
+
+                  <input
+                    ref={resellerFileInputRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={(e) => void handleImportResellersFile(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={importingResellers}
+                    onClick={() => resellerFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 diamond-gradient-cta disabled:opacity-50 text-xs font-bold text-white rounded-lg transition-all cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    {importingResellers
+                      ? t(lang, 'Importing...', 'Importation...')
+                      : t(lang, 'Import Excel', 'Importer Excel')}
+                  </button>
                 </div>
               </div>
             </div>
@@ -1653,6 +1880,88 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="flex-1 py-2.5 px-3 diamond-gradient-cta text-white text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer"
                 >
                   Activer À vie (∞)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Customer Backup & Hosting Migration (Import / Export Excel) */}
+          <div className="rounded-2xl diamond-glass border border-[#00E5FF]/35 p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#00E5FF]/10 border border-[#00E5FF]/30 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet className="w-5 h-5 text-[#00E5FF]" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="text-base sm:text-lg font-extrabold text-white font-['Outfit']">
+                    {t(
+                      lang,
+                      'Import & Export Customers (MAC Address + Device Key — Excel .xlsx)',
+                      'Import & Export Clients (Adresse MAC + Device Key — Format Excel .xlsx)'
+                    )}
+                  </h2>
+                  <p className="text-xs text-[#94A3B8] max-w-2xl leading-relaxed">
+                    {t(
+                      lang,
+                      'Back up all 1-Year and Lifetime customers to Excel or import them anytime after deletion or a hosting change so every customer device reactivates automatically.',
+                      'Sauvegardez tous vos clients (1 An et À vie) au format Excel ou réimportez-les à tout moment après suppression ou changement d’hébergement pour réactiver leurs appareils automatiquement.'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <select
+                  value={customerFallbackPlan}
+                  onChange={(e) =>
+                    setCustomerFallbackPlan(e.target.value as 'active_yearly' | 'active_lifetime')
+                  }
+                  aria-label={t(lang, 'Default plan if omitted in Excel', 'Formule par défaut si absente')}
+                  className="px-3 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] text-xs font-bold text-white focus:border-[#00E5FF] focus:outline-none"
+                >
+                  <option value="active_yearly">
+                    {t(lang, 'Default Plan: 1 Year', 'Défaut : 1 An')}
+                  </option>
+                  <option value="active_lifetime">
+                    {t(lang, 'Default Plan: Lifetime', 'Défaut : À vie (Lifetime)')}
+                  </option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => downloadCustomersExcelTemplate()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-xs font-bold text-[#94A3B8] hover:text-white rounded-xl transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-[#00E5FF]" />
+                  {t(lang, 'Template (.xlsx)', 'Modèle (.xlsx)')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportCustomersExcel}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#00E5FF]/10 hover:bg-[#00E5FF]/20 border border-[#00E5FF]/40 text-xs font-bold text-[#00E5FF] rounded-xl transition-colors cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  {t(lang, 'Export Excel (.xlsx)', 'Exporter Excel (.xlsx)')}
+                </button>
+
+                <input
+                  ref={customerFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => void handleImportCustomersFile(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={importingCustomers}
+                  onClick={() => customerFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 diamond-gradient-cta disabled:opacity-50 text-xs font-bold text-white rounded-xl transition-all cursor-pointer"
+                >
+                  <Upload className="w-4 h-4" />
+                  {importingCustomers
+                    ? t(lang, 'Importing...', 'Importation...')
+                    : t(lang, 'Import Excel (.xlsx)', 'Importer Excel (.xlsx)')}
                 </button>
               </div>
             </div>

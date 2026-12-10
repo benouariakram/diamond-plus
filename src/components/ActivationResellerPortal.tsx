@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowRightLeft,
@@ -6,7 +6,9 @@ import {
   Check,
   Coins,
   Crown,
+  Download,
   ExternalLink,
+  FileSpreadsheet,
   History,
   KeyRound,
   ListVideo,
@@ -17,6 +19,7 @@ import {
   Send,
   ShieldCheck,
   Trash2,
+  Upload,
   Zap,
 } from 'lucide-react';
 import {
@@ -45,6 +48,11 @@ import {
   transferCreditsWithResellerTerminal,
 } from '../lib/diamondService';
 import { t, type WebLanguage } from '../lib/i18n';
+import {
+  downloadCustomersExcelTemplate,
+  exportCustomersToExcel,
+  parseCustomersFromExcelFile,
+} from '../lib/excelBackup';
 
 interface ActivationResellerPortalProps {
   lang?: WebLanguage;
@@ -162,6 +170,13 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
   // Reseller device table search & filter
   const [searchQuery, setSearchQuery] = useState('');
   const [licenseFilter, setLicenseFilter] = useState<'all' | LicenseType>('all');
+
+  // Reseller Excel import / export state
+  const resellerFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [bulkFallbackPlan, setBulkFallbackPlan] = useState<'active_yearly' | 'active_lifetime'>(
+    'active_yearly'
+  );
+  const [importingClients, setImportingClients] = useState(false);
 
   const isBlocked = Boolean(activeTerminal?.isBlocked);
   const blockedReasonText = activeTerminal?.blockedReason || '';
@@ -448,6 +463,168 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleExportResellerClientsExcel = () => {
+    setStatusMessage(null);
+    if (visibleDevices.length === 0) {
+      setStatusMessage({
+        type: 'error',
+        text: t(
+          lang,
+          'No activated client devices to export yet.',
+          'Aucun client activé à exporter pour le moment.'
+        ),
+      });
+      return;
+    }
+    const count = exportCustomersToExcel(visibleDevices, 'diamondplus-reseller-clients');
+    setStatusMessage({
+      type: 'ok',
+      text: t(
+        lang,
+        `Exported ${count} activated client(s) (MAC Address + Device Key) to Excel (.xlsx).`,
+        `${count} client(s) activé(s) (Adresse MAC + Device Key) exporté(s) en Excel (.xlsx).`
+      ),
+    });
+  };
+
+  const handleImportResellerClientsFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setStatusMessage(null);
+    if (!activeTerminal) {
+      setStatusMessage({
+        type: 'error',
+        text: t(
+          lang,
+          'Please log in with your Reseller MAC Address and Device Key first.',
+          'Veuillez d’abord vous connecter avec votre Adresse MAC et Device Key revendeur.'
+        ),
+      });
+      return;
+    }
+    if (isBlocked) {
+      setStatusMessage({
+        type: 'error',
+        text: t(
+          lang,
+          `Your reseller account is blocked${blockedReasonText ? ` (${blockedReasonText})` : ''}.`,
+          `Votre compte revendeur est bloqué${blockedReasonText ? ` (${blockedReasonText})` : ''}.`
+        ),
+      });
+      return;
+    }
+
+    setImportingClients(true);
+    try {
+      const parsed = await parseCustomersFromExcelFile(file, bulkFallbackPlan);
+      if (parsed.rows.length === 0) {
+        setStatusMessage({
+          type: 'error',
+          text:
+            parsed.skipped[0]?.reason ||
+            t(
+              lang,
+              'No valid MAC Address rows found in this Excel file.',
+              'Aucune ligne valide avec Adresse MAC trouvée dans ce fichier Excel.'
+            ),
+        });
+        return;
+      }
+
+      let latestTerminal = activeTerminal;
+      let activatedCount = 0;
+      const skippedReasons: string[] = parsed.skipped.map(
+        (s) => `${t(lang, 'Row', 'Ligne')} ${s.rowNumber}: ${s.reason}`
+      );
+
+      for (const row of parsed.rows) {
+        const planForRow: 'active_yearly' | 'active_lifetime' =
+          row.licenseType === 'active_lifetime' ? 'active_lifetime' : 'active_yearly';
+        const cost = planForRow === 'active_lifetime' ? 2 : 1;
+
+        if (latestTerminal.credits < cost) {
+          skippedReasons.push(
+            t(
+              lang,
+              `Row ${row.rowNumber} (${row.macAddress}): insufficient credits (${latestTerminal.credits} available, ${cost} required).`,
+              `Ligne ${row.rowNumber} (${row.macAddress}) : crédits insuffisants (${latestTerminal.credits} dispo, ${cost} requis).`
+            )
+          );
+          if (latestTerminal.credits < 1) {
+            break;
+          }
+          continue;
+        }
+
+        const matched = visibleDevices.find(
+          (d) => d.macAddress.toUpperCase() === row.macAddress.toUpperCase()
+        );
+        const effectiveKey = row.deviceKey || matched?.deviceKey || '';
+        if (!effectiveKey || !/^[0-9]{6}$/.test(effectiveKey)) {
+          skippedReasons.push(
+            t(
+              lang,
+              `Row ${row.rowNumber} (${row.macAddress}): 6-digit Device Key is required.`,
+              `Ligne ${row.rowNumber} (${row.macAddress}) : la Device Key (6 chiffres) est requise.`
+            )
+          );
+          continue;
+        }
+
+        try {
+          const res = await activateClientWithResellerTerminal({
+            terminal: latestTerminal,
+            targetMacAddress: row.macAddress,
+            targetDeviceKey: effectiveKey,
+            plan: planForRow,
+            note: row.note || t(lang, 'Reseller Excel import', 'Import Excel revendeur'),
+            platform: row.platform,
+          });
+          latestTerminal = res.updatedTerminal;
+          activatedCount += 1;
+        } catch (rowErr) {
+          skippedReasons.push(
+            `Row ${row.rowNumber} (${row.macAddress}): ${
+              rowErr instanceof Error ? rowErr.message : 'Activation error'
+            }`
+          );
+        }
+      }
+
+      setActiveTerminal(latestTerminal);
+      setTerminalDevicesVersion((v) => v + 1);
+
+      setStatusMessage({
+        type: activatedCount > 0 ? 'ok' : 'error',
+        text: t(
+          lang,
+          `Excel import complete: ${activatedCount} client(s) activated · Remaining balance: ${latestTerminal.credits} cr.${
+            skippedReasons.length > 0
+              ? ` · ${skippedReasons.length} skipped (${skippedReasons[0]})`
+              : ''
+          }`,
+          `Import Excel terminé : ${activatedCount} client(s) activé(s) · Solde restant : ${latestTerminal.credits} cr.${
+            skippedReasons.length > 0
+              ? ` · ${skippedReasons.length} ignoré(s) (${skippedReasons[0]})`
+              : ''
+          }`
+        ),
+      });
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : t(lang, 'Excel import failed.', 'Échec de l’import Excel.'),
+      });
+    } finally {
+      setImportingClients(false);
     }
   };
 
@@ -1240,6 +1417,73 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
                     </button>
                   ))}
                 </div>
+              </div>
+            </div>
+
+            {/* Reseller Excel Import / Export Backup Toolbar */}
+            <div className="px-5 sm:px-6 py-3.5 border-b border-[#1E293B] bg-[#070B14]/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-[#94A3B8]">
+                <FileSpreadsheet className="w-4 h-4 text-[#00E5FF] shrink-0" />
+                <span>
+                  {t(
+                    lang,
+                    'Excel Backup & Bulk Reactivation (.xlsx): export your client MAC + Device Key list or import an Excel sheet to reactivate clients.',
+                    'Sauvegarde Excel & Réactivation en masse (.xlsx) : exportez vos clients MAC + Device Key ou importez un fichier Excel.'
+                  )}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <select
+                  value={bulkFallbackPlan}
+                  onChange={(e) =>
+                    setBulkFallbackPlan(e.target.value as 'active_yearly' | 'active_lifetime')
+                  }
+                  className="px-3 py-2 rounded-xl bg-[#070B14] border border-[#1E293B] text-xs font-bold text-white focus:border-[#00E5FF] focus:outline-none"
+                >
+                  <option value="active_yearly">
+                    {t(lang, 'Default: 1 Year (1 cr.)', 'Défaut : 1 An (1 cr.)')}
+                  </option>
+                  <option value="active_lifetime">
+                    {t(lang, 'Default: Lifetime (2 cr.)', 'Défaut : À vie (2 cr.)')}
+                  </option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => downloadCustomersExcelTemplate()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-xs font-bold text-[#94A3B8] hover:text-white rounded-xl transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#00E5FF]" />
+                  {t(lang, 'Template (.xlsx)', 'Modèle (.xlsx)')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportResellerClientsExcel}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#00E5FF]/10 hover:bg-[#00E5FF]/20 border border-[#00E5FF]/40 text-xs font-bold text-[#00E5FF] rounded-xl transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {t(lang, 'Export Excel (.xlsx)', 'Exporter Excel (.xlsx)')}
+                </button>
+
+                <input
+                  ref={resellerFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => void handleImportResellerClientsFile(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={importingClients || busy || isBlocked}
+                  onClick={() => resellerFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 diamond-gradient-cta disabled:opacity-50 text-xs font-bold text-white rounded-xl transition-all cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {importingClients
+                    ? t(lang, 'Importing...', 'Importation...')
+                    : t(lang, 'Import Excel (.xlsx)', 'Importer Excel (.xlsx)')}
+                </button>
               </div>
             </div>
 
