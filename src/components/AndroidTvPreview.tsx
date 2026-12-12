@@ -16,7 +16,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   Settings,
   Shield,
@@ -58,8 +57,7 @@ type ProPreviewScreen =
   | 'playlists'
   | 'upgrade'
   | 'settings'
-  | 'live-tv'
-  | 'replay';
+  | 'live-tv';
 
 type SettingsTabId = 'account' | 'language' | 'hide' | 'parental' | 'clear';
 
@@ -120,7 +118,6 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
     { id: 'upgrade', label: 'Upgrade Plan' },
     { id: 'settings', label: 'Settings (5 onglets)' },
     { id: 'live-tv', label: 'Live TV' },
-    { id: 'replay', label: 'Replay' },
   ];
 
   return (
@@ -342,7 +339,6 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
                     { icon: Settings, label: 'Settings', target: 'settings' as ProPreviewScreen },
                     { icon: List, label: 'Playlists', target: 'playlists' as ProPreviewScreen },
-                    { icon: RotateCcw, label: 'Replay', target: 'replay' as ProPreviewScreen },
                   ].map((item) => {
                     const Icon = item.icon;
                     return (
@@ -476,13 +472,12 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
             {/* Mobile Portrait Bottom Navigation Bar */}
             {viewportMode === 'mobile' && (
-              <nav className="bg-[#0F172A] border-t border-[#1E293B] px-2 py-2 grid grid-cols-5 gap-1">
+              <nav className="bg-[#0F172A] border-t border-[#1E293B] px-2 py-2 grid grid-cols-4 gap-1">
                 {[
                   { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
                   { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
                   { icon: Settings, label: 'Settings', target: 'settings' as ProPreviewScreen },
                   { icon: List, label: 'Playlists', target: 'playlists' as ProPreviewScreen },
-                  { icon: RotateCcw, label: 'Replay', target: 'replay' as ProPreviewScreen },
                 ].map((item) => {
                   const Icon = item.icon;
                   return (
@@ -1169,9 +1164,9 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
         )}
 
         {/* =============================================================== */}
-        {/* 6. LIVE TV & REPLAY 3-COLUMN SCREEN                             */}
+        {/* 6. LIVE TV 3-COLUMN SCREEN                                      */}
         {/* =============================================================== */}
-        {(screen === 'live-tv' || screen === 'replay') && (
+        {screen === 'live-tv' && (
           <div className="flex flex-col flex-1 min-h-[540px]">
             <div className="px-5 py-3 bg-[#0F172A]/90 border-b border-[#1E293B] flex items-center gap-4">
               <button
@@ -1180,7 +1175,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 className="inline-flex items-center gap-1 text-base font-extrabold text-white cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5 text-[#00E5FF]" />
-                {screen === 'replay' ? 'Replay' : 'Live TV'}
+                Live TV
               </button>
               <span className="hidden sm:inline-flex items-center gap-2 text-xs font-extrabold text-white">
                 <span className="inline-flex w-7 h-7 rounded-lg overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 bg-[#070B14]">
@@ -1220,31 +1215,27 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     <Layers className="w-3.5 h-3.5" />
                   </div>
                 </div>
-                {screen === 'live-tv' && (
-                  <div className="space-y-1.5">
-                    {['All Channels', 'Sports 4K', 'Cinema & Movies', 'Documentaries'].map(
-                      (c, i) => (
-                        <div
-                          key={c}
-                          className={`px-3 py-2.5 rounded-xl text-xs font-semibold ${
-                            i === 0
-                              ? 'bg-[#00E5FF]/15 border border-[#00E5FF] text-[#00E5FF] diamond-neon-glow'
-                              : 'text-[#94A3B8]'
-                          }`}
-                        >
-                          {c}
-                        </div>
-                      )
-                    )}
-                  </div>
-                )}
+                <div className="space-y-1.5">
+                  {['All Channels', 'Sports 4K', 'Cinema & Movies', 'Documentaries'].map(
+                    (c, i) => (
+                      <div
+                        key={c}
+                        className={`px-3 py-2.5 rounded-xl text-xs font-semibold ${
+                          i === 0
+                            ? 'bg-[#00E5FF]/15 border border-[#00E5FF] text-[#00E5FF] diamond-neon-glow'
+                            : 'text-[#94A3B8]'
+                        }`}
+                      >
+                        {c}
+                      </div>
+                    )
+                  )}
+                </div>
               </div>
 
               <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-[#94A3B8] gap-2">
                 <Tv className="w-8 h-8 text-[#00E5FF]/50" />
-                <span className="text-xs font-semibold">
-                  {screen === 'replay' ? 'No channels' : '4K HLS Channel Ready'}
-                </span>
+                <span className="text-xs font-semibold">4K HLS Channel Ready</span>
               </div>
 
               <div className="md:col-span-4 p-4 flex flex-col items-center justify-center text-[#94A3B8] gap-2">

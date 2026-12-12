@@ -72,7 +72,6 @@ private enum class ProRoute {
     MULTI_SCREEN,
     DOWNLOADS,
     RECORDINGS,
-    REPLAY,
     MOVIES,
     SERIES,
     FULLSCREEN
@@ -571,7 +570,6 @@ private fun DiamondProRootHost(
         val window = (context as? Activity)?.window
         val keepScreenOn = route == ProRoute.FULLSCREEN ||
             route == ProRoute.LIVE_TV ||
-            route == ProRoute.REPLAY ||
             route == ProRoute.MULTI_SCREEN
         if (keepScreenOn) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1100,7 +1098,6 @@ private fun DiamondProRootHost(
                     onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
                     onOpenRecordings = { route = ProRoute.RECORDINGS },
-                    onOpenReplay = { route = ProRoute.REPLAY },
                     onOpenLiveTv = { route = ProRoute.LIVE_TV },
                     onOpenMovies = { route = ProRoute.MOVIES },
                     onOpenSeries = { route = ProRoute.SERIES },
@@ -1361,17 +1358,13 @@ private fun DiamondProRootHost(
                 )
             }
 
-            ProRoute.LIVE_TV, ProRoute.REPLAY -> {
-                val isReplay = route == ProRoute.REPLAY
-                val displayCategories = if (isReplay && activePlaylist == null) emptyList() else liveCategories
-                val displayChannels = if (isReplay && activePlaylist == null) emptyList() else allLiveChannels
-                val currentPreview = activeChannel?.takeIf { displayChannels.isNotEmpty() }
-                    ?: displayChannels.firstOrNull()
+            ProRoute.LIVE_TV -> {
+                val currentPreview = activeChannel?.takeIf { allLiveChannels.isNotEmpty() }
+                    ?: allLiveChannels.firstOrNull()
 
                 LiveTvThreeColumnScreen(
-                    screenTitle = if (isReplay) "Replay" else "Live TV",
-                    categories = displayCategories,
-                    allChannels = displayChannels,
+                    categories = liveCategories,
+                    allChannels = allLiveChannels,
                     channelCountsMap = liveChannelCountsMap,
                     recentChannelsList = recentChannelsList,
                     hiddenCategories = localSettings.hiddenCategories,
@@ -1396,53 +1389,6 @@ private fun DiamondProRootHost(
                             epgOffsetHours = localSettings.epgTimeOffsetHours,
                             activePlaylist = activePlaylist
                         )
-                    },
-                    onLoadChannelCatchup = { ch ->
-                        runCatching {
-                            epgManager.resolveCatchupSchedule(
-                                channel = ch,
-                                activePlaylist = activePlaylist,
-                                timeShiftHours = localSettings.epgTimeOffsetHours,
-                                daysBack = ch.catchupDays.takeIf { it > 0 }?.coerceIn(1, 7) ?: 7
-                            )
-                        }.getOrDefault(emptyList())
-                    },
-                    onPlayReplayProgram = { ch, slot ->
-                        val replayUrl = runCatching {
-                            epgManager.buildCatchupUrl(
-                                channel = ch,
-                                slot = slot,
-                                activePlaylist = activePlaylist,
-                                preferredFormat = effectiveStreamFormat
-                            )
-                        }.getOrNull()
-                        if (replayUrl.isNullOrBlank()) {
-                            Toast.makeText(
-                                context,
-                                trLang(
-                                    localSettings.language,
-                                    "Replay unavailable for this channel on your server.",
-                                    "Replay indisponible pour cette chaîne sur votre serveur."
-                                ),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            activeChannel = ch
-                            recordRecentChannel(ch.id)
-                            playingMediaId = "${ch.id}_replay_${slot.id}"
-                            playingContentType = "REPLAY"
-                            playingSeriesId = null
-                            playingTitle = "${ch.name} · Replay"
-                            playingSubtitle = "${slot.timeRange} · ${slot.title}"
-                            playingPosterUrl = ch.logoUrl
-                            playingUrl = replayUrl
-                            playingIsLive = false
-                            playingStartPositionMs = 0L
-                            playingEpisodeQueue = emptyList()
-                            playingEpisodeIndex = -1
-                            returnRoute = route
-                            route = ProRoute.FULLSCREEN
-                        }
                     },
                     onBack = { route = ProRoute.HOME },
                     onSwitchToMovies = { route = ProRoute.MOVIES },
@@ -1812,7 +1758,7 @@ private fun DiamondProRootHost(
                     },
                     onProgressUpdate = { posMs, durMs ->
                         val completed = computeIsWatchCompleted(posMs, durMs)
-                        if (!playingIsLive && playingContentType != "REPLAY" && playingMediaId.isNotBlank() && (posMs > 5_000L || completed)) {
+                        if (!playingIsLive && playingMediaId.isNotBlank() && (posMs > 5_000L || completed)) {
                             val updatedMap = if (completed) {
                                 localSettings.watchProgressMs - playingMediaId
                             } else {

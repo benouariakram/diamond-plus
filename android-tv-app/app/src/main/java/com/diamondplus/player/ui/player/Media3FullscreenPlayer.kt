@@ -264,33 +264,42 @@ fun Media3InlineMiniPlayer(
     ) {
         AndroidView(
             factory = { ctx ->
-                val inflated = runCatching {
-                    LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView
+                runCatching {
+                    val inflated = LayoutInflater.from(ctx).inflate(R.layout.view_media3_inline_player, null, false) as PlayerView
+                    inflated.apply {
+                        player = miniPlayer
+                        useController = false
+                        isFocusable = false
+                        isFocusableInTouchMode = false
+                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                        keepScreenOn = true
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
                 }.getOrElse {
                     PlayerView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
+                        player = miniPlayer
+                        useController = false
+                        isFocusable = false
+                        isFocusableInTouchMode = false
+                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                        keepScreenOn = true
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
-                }
-                inflated.apply {
-                    player = miniPlayer
-                    useController = false
-                    isFocusable = false
-                    isFocusableInTouchMode = false
-                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                    keepScreenOn = true
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }
             },
             update = { view ->
-                if (view.player !== miniPlayer) view.player = miniPlayer
-                view.useController = false
-                view.isFocusable = false
-                view.isFocusableInTouchMode = false
-                view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                view.keepScreenOn = true
+                runCatching {
+                    if (view.player !== miniPlayer) view.player = miniPlayer
+                    view.useController = false
+                    view.isFocusable = false
+                    view.isFocusableInTouchMode = false
+                    view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    view.keepScreenOn = true
+                }
             },
             modifier = Modifier.fillMaxSize()
         )

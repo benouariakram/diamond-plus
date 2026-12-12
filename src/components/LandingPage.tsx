@@ -132,8 +132,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       ),
       description: t(
         lang,
-        'Clean Neon Dark TV home header featuring the glowing diamond emblem alone, automatic hardware/software decoding switch, live audio & subtitle tracks, Catch-up TV, and real-time XMLTV EPG guide.',
-        'Écran d’accueil TV Neon Dark épuré avec l’emblème diamant lumineux seul, bascule automatique décodage matériel/logiciel, pistes audio et sous-titres en direct, Replay TV et guide EPG XMLTV en temps réel.'
+        'Clean Neon Dark TV home header featuring the glowing diamond emblem alone, automatic hardware/software decoding switch, live audio & subtitle tracks, Live TV DVR recording, and real-time XMLTV EPG guide.',
+        'Écran d’accueil TV Neon Dark épuré avec l’emblème diamant lumineux seul, bascule automatique décodage matériel/logiciel, pistes audio et sous-titres en direct, enregistrement Live TV et guide EPG XMLTV en temps réel.'
       ),
       span: 'lg:col-span-1',
     },

@@ -2,8 +2,6 @@ package com.diamondplus.player.core.di
 
 import android.content.Context
 import androidx.room.Room
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
 import com.diamondplus.player.data.local.DiamondMediaDao
 import com.diamondplus.player.data.local.DiamondRoomDatabase
 import com.google.firebase.FirebaseApp
@@ -23,14 +21,6 @@ data class OptionalFirestore(val instance: FirebaseFirestore?)
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
-
-    private val MIGRATION_3_4 = object : Migration(3, 4) {
-        override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE channels ADD COLUMN hasCatchup INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE channels ADD COLUMN catchupDays INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE channels ADD COLUMN catchupSource TEXT NOT NULL DEFAULT ''")
-        }
-    }
 
     @Provides
     @Singleton
@@ -52,7 +42,6 @@ object AppModule {
             DiamondRoomDatabase::class.java,
             "diamond_plus_catalog_v2.db"
         )
-            .addMigrations(MIGRATION_3_4)
             .fallbackToDestructiveMigration()
             .build()
 

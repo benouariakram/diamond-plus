@@ -21,10 +21,7 @@ data class ChannelEntity(
     val epgChannelId: String,
     val currentProgramTitle: String = "",
     val nextProgramTitle: String = "",
-    val isFavorite: Boolean = false,
-    val hasCatchup: Boolean = false,
-    val catchupDays: Int = 0,
-    val catchupSource: String = ""
+    val isFavorite: Boolean = false
 )
 
 @Entity(tableName = "vod_items", indices = [Index("categoryId"), Index("mediaType"), Index("isFavorite")])
@@ -241,23 +238,6 @@ interface DiamondMediaDao {
         limit: Int = 11
     ): List<EpgProgramEntity>
 
-    @Query(
-        """
-        SELECT * FROM epg_programs
-        WHERE channelId = :channelId
-          AND endUtcMillis >= :fromUtcMillis
-          AND startUtcMillis <= :toUtcMillis
-        ORDER BY startUtcMillis DESC
-        LIMIT :limit
-        """
-    )
-    suspend fun getCatchupEpgForChannel(
-        channelId: String,
-        fromUtcMillis: Long,
-        toUtcMillis: Long,
-        limit: Int = 600
-    ): List<EpgProgramEntity>
-
     @Query("SELECT COUNT(*) FROM epg_programs")
     suspend fun getEpgCount(): Int
 
@@ -352,7 +332,7 @@ interface DiamondMediaDao {
         WatchProgressEntity::class,
         DownloadItemEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class DiamondRoomDatabase : RoomDatabase() {

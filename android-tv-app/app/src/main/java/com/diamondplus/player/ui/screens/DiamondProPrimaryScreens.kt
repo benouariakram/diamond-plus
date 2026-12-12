@@ -331,7 +331,6 @@ fun HomeBrowseScreen(
     onOpenMultiScreen: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenRecordings: () -> Unit = {},
-    onOpenReplay: () -> Unit,
     onOpenLiveTv: () -> Unit,
     onOpenMovies: () -> Unit,
     onOpenSeries: () -> Unit,
@@ -615,7 +614,6 @@ fun HomeBrowseScreen(
                 RailNavItem(icon = Icons.Rounded.RadioButtonChecked, label = tr("Recordings", "Enreg."), badgeCount = recordingsCount, onClick = onOpenRecordings, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = tr("Downloads", "Téléch."), badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists, modifier = Modifier.width(64.dp))
-                RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.AccountCircle, label = tr("Account Info", "Compte"), onClick = onOpenAccountInfo, modifier = Modifier.width(72.dp))
                 RailNavItem(icon = Icons.Rounded.Settings, label = tr("Settings", "Réglages"), onClick = onOpenSettings, modifier = Modifier.width(66.dp))
             }
@@ -673,8 +671,6 @@ fun HomeBrowseScreen(
                     )
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists)
-                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.AccountCircle, label = tr("Account Info", "Mon Compte"), onClick = onOpenAccountInfo)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
