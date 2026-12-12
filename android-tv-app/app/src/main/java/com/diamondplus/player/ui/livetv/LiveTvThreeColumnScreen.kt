@@ -95,6 +95,7 @@ fun LiveTvThreeColumnScreen(
     onBack: () -> Unit,
     onSwitchToMovies: () -> Unit,
     onSwitchToSeries: () -> Unit,
+    onOpenSports: () -> Unit = {},
     onOpenMultiScreen: () -> Unit = {},
     onReload: () -> Unit,
     onSearchChange: (String) -> Unit,
@@ -305,6 +306,12 @@ fun LiveTvThreeColumnScreen(
                     onClick = onSwitchToSeries
                 )
                 if (!isCompact) {
+                    HeaderPillBtn(
+                        icon = Icons.Rounded.SportsSoccer,
+                        label = "Sports",
+                        tint = DiamondProColors.NeonCyan,
+                        onClick = onOpenSports
+                    )
                     HeaderPillBtn(
                         icon = Icons.Rounded.GridView,
                         label = if (isShortHeight) "Multi" else "Multi-Écran",

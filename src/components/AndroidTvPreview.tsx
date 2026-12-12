@@ -21,6 +21,7 @@ import {
   Shield,
   SlidersHorizontal,
   Trash2,
+  Trophy,
   Tv,
   User,
   X,
@@ -57,7 +58,8 @@ type ProPreviewScreen =
   | 'playlists'
   | 'upgrade'
   | 'settings'
-  | 'live-tv';
+  | 'live-tv'
+  | 'sports';
 
 type SettingsTabId = 'account' | 'language' | 'hide' | 'parental' | 'clear';
 
@@ -111,8 +113,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
     setTimeout(() => setCopiedText(''), 1800);
   };
 
+  const [selectedSportCat, setSelectedSportCat] = useState<'all' | 'football' | 'nba' | 'tennis' | 'combat'>('all');
+  const [selectedMatchId, setSelectedMatchId] = useState('mci-che');
+  const [sportChannelQuery, setSportChannelQuery] = useState('');
+
   const screenTabs: { id: ProPreviewScreen; label: string }[] = [
     { id: 'home', label: 'Accueil Browse' },
+    { id: 'sports', label: 'Sports Hub' },
     { id: 'splash', label: 'Chargement Split' },
     { id: 'playlists', label: 'Playlists & QR' },
     { id: 'upgrade', label: 'Upgrade Plan' },
@@ -335,6 +342,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
                 <div className="w-full flex-1 rounded-2xl bg-[#070B14]/80 border border-[#1E293B] divide-y divide-[#1E293B] flex flex-col justify-between overflow-hidden">
                   {[
+                    { icon: Trophy, label: 'Sports', target: 'sports' as ProPreviewScreen },
                     { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
                     { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
                     { icon: Settings, label: 'Settings', target: 'settings' as ProPreviewScreen },
@@ -472,8 +480,9 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
             {/* Mobile Portrait Bottom Navigation Bar */}
             {viewportMode === 'mobile' && (
-              <nav className="bg-[#0F172A] border-t border-[#1E293B] px-2 py-2 grid grid-cols-4 gap-1">
+              <nav className="bg-[#0F172A] border-t border-[#1E293B] px-2 py-2 grid grid-cols-5 gap-1">
                 {[
+                  { icon: Trophy, label: 'Sports', target: 'sports' as ProPreviewScreen },
                   { icon: Tv, label: 'Device', target: 'upgrade' as ProPreviewScreen },
                   { icon: RefreshCw, label: 'Reload', target: 'splash' as ProPreviewScreen },
                   { icon: Settings, label: 'Settings', target: 'settings' as ProPreviewScreen },
@@ -1245,6 +1254,279 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             </div>
           </div>
         )}
+
+        {/* =============================================================== */}
+        {/* 7. SPORTS HUB & LIVE CHANNEL MATCHER                            */}
+        {/* =============================================================== */}
+        {screen === 'sports' && (() => {
+          const previewMatches = [
+            {
+              id: 'mci-che',
+              cat: 'football' as const,
+              league: 'English Premier League · Etihad Stadium',
+              status: 'LIVE HT',
+              isLive: true,
+              home: 'Manchester City',
+              away: 'Chelsea',
+              homeScore: '0',
+              awayScore: '1',
+              highlight: "Colwill 20'",
+              stats: [
+                { label: 'Possession', h: '61%', a: '39%', widthClass: 'w-3/5' },
+                { label: 'Shots on Goal', h: '1', a: '1', widthClass: 'w-1/2' },
+                { label: 'Total Passes', h: '374', a: '187', widthClass: 'w-2/3' },
+                { label: 'Corner Kicks', h: '5', a: '3', widthClass: 'w-[62%]' },
+              ],
+              channels: [
+                { name: 'UK | SKY SPORT PREMIER LEAGUE 4K', reason: 'EPG Direct · Man City vs Chelsea' },
+                { name: 'AR | beIN SPORTS 1 PREMIUM FHD', reason: 'Listed Broadcaster' },
+                { name: 'FR | CANAL+ FOOT HD', reason: 'Sports Broadcaster' },
+              ],
+            },
+            {
+              id: 'lal-nba',
+              cat: 'nba' as const,
+              league: 'NBA Regular Season · Crypto.com Arena',
+              status: 'LIVE Q3 04:18',
+              isLive: true,
+              home: 'Los Angeles Lakers',
+              away: 'Boston Celtics',
+              homeScore: '84',
+              awayScore: '81',
+              highlight: 'James 24 PTS · Tatum 22 PTS',
+              stats: [
+                { label: 'Field Goal %', h: '51%', a: '47%', widthClass: 'w-[52%]' },
+                { label: '3PT Made', h: '11', a: '12', widthClass: 'w-[48%]' },
+                { label: 'Rebounds', h: '34', a: '31', widthClass: 'w-[52%]' },
+              ],
+              channels: [
+                { name: 'US | ESPN HD', reason: 'EPG Direct · Lakers vs Celtics' },
+                { name: 'US | NBA TV FHD', reason: 'Listed Broadcaster' },
+                { name: 'FR | beIN SPORTS 1 HD', reason: 'Sports Broadcaster' },
+              ],
+            },
+            {
+              id: 'atp-alc',
+              cat: 'tennis' as const,
+              league: 'ATP Tour · Center Court',
+              status: 'Set 2',
+              isLive: true,
+              home: 'Carlos Alcaraz',
+              away: 'Jannik Sinner',
+              homeScore: '6-4, 3',
+              awayScore: '4-6, 4',
+              highlight: 'Best of 3 Sets',
+              stats: [
+                { label: 'Aces', h: '7', a: '9', widthClass: 'w-[44%]' },
+                { label: '1st Serve %', h: '68%', a: '72%', widthClass: 'w-[49%]' },
+              ],
+              channels: [
+                { name: 'FR | EUROSPORT 1 4K', reason: 'EPG Direct · ATP Tour Live' },
+                { name: 'UK | SKY SPORTS TENNIS FHD', reason: 'Listed Broadcaster' },
+              ],
+            },
+            {
+              id: 'box-main',
+              cat: 'combat' as const,
+              league: 'Heavyweight Championship · Main Event',
+              status: '22:00',
+              isLive: false,
+              home: 'Oleksandr Usyk',
+              away: 'Tyson Fury',
+              homeScore: '-',
+              awayScore: '-',
+              highlight: '12 Rounds · Heavyweight Title',
+              stats: [],
+              channels: [
+                { name: 'UK | DAZN PPV 4K', reason: 'Listed Broadcaster' },
+                { name: 'UK | TNT SPORTS BOX OFFICE FHD', reason: 'Listed Broadcaster' },
+                { name: 'FR | RMC SPORT 1 HD', reason: 'Sports Broadcaster' },
+              ],
+            },
+          ];
+
+          const visibleMatches = previewMatches.filter(
+            (m) => selectedSportCat === 'all' || m.cat === selectedSportCat
+          );
+          const currentMatch =
+            visibleMatches.find((m) => m.id === selectedMatchId) || visibleMatches[0];
+          const filteredChannels = (currentMatch?.channels || []).filter(
+            (ch) =>
+              !sportChannelQuery.trim() ||
+              ch.name.toLowerCase().includes(sportChannelQuery.toLowerCase())
+          );
+
+          return (
+            <div className="flex flex-col flex-1 min-h-[540px]">
+              <div className="px-5 py-3 bg-[#0F172A]/90 border-b border-[#1E293B] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setScreen('home')}
+                    className="inline-flex items-center gap-1 text-base font-extrabold text-white cursor-pointer whitespace-nowrap"
+                  >
+                    <ChevronLeft className="w-5 h-5 text-[#00E5FF]" />
+                    Sports
+                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: 'Matchday' },
+                        { id: 'football', label: 'Football' },
+                        { id: 'nba', label: 'NBA' },
+                        { id: 'tennis', label: 'Tennis' },
+                        { id: 'combat', label: 'Boxing & UFC' },
+                      ] as const
+                    ).map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setSelectedSportCat(cat.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                          selectedSportCat === cat.id
+                            ? 'bg-[#00E5FF] text-[#070B14]'
+                            : 'bg-[#070B14] text-[#94A3B8] hover:text-white border border-[#1E293B]'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <span className="text-xs text-[#94A3B8]">
+                  3 live · Automatic playlist channel matching
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 divide-y lg:divide-y-0 lg:divide-x divide-[#1E293B]">
+                <div className="lg:col-span-5 p-4 space-y-2.5 bg-[#070B14]">
+                  {visibleMatches.map((m) => {
+                    const active = m.id === currentMatch?.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSelectedMatchId(m.id)}
+                        className={`w-full text-left rounded-xl p-3.5 border transition-colors cursor-pointer space-y-2 ${
+                          active
+                            ? 'bg-[#13203A] border-[#00E5FF]'
+                            : 'bg-[#0F172A]/80 border-[#1E293B] hover:border-[#334155]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#94A3B8] truncate">{m.league}</span>
+                          <span
+                            className={`font-bold shrink-0 ${
+                              m.isLive ? 'text-[#EC4899]' : 'text-[#00E5FF]'
+                            }`}
+                          >
+                            {m.status}
+                          </span>
+                        </div>
+                        <div className="space-y-1 text-sm font-bold text-white tabular-nums">
+                          <div className="flex justify-between gap-2">
+                            <span className="truncate">{m.home}</span>
+                            <span>{m.homeScore}</span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="truncate">{m.away}</span>
+                            <span>{m.awayScore}</span>
+                          </div>
+                        </div>
+                        <div className="pt-2 border-t border-[#1E293B] flex items-center justify-between text-[11px]">
+                          <span className="text-[#00E5FF] truncate">
+                            On {m.channels[0]?.name}
+                          </span>
+                          <span className="text-white font-bold shrink-0">
+                            {m.channels.length} channels
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {currentMatch && (
+                  <div className="lg:col-span-7 p-5 space-y-4 bg-[#0A1020]">
+                    <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 text-center space-y-2">
+                      <div className="text-xs text-[#94A3B8]">{currentMatch.league}</div>
+                      <div className="grid grid-cols-3 items-center gap-2">
+                        <div className="text-sm font-bold text-white">{currentMatch.home}</div>
+                        <div className="text-2xl font-extrabold text-white tabular-nums">
+                          {currentMatch.homeScore} - {currentMatch.awayScore}
+                        </div>
+                        <div className="text-sm font-bold text-white">{currentMatch.away}</div>
+                      </div>
+                      <div className="text-xs font-semibold text-[#00E5FF]">
+                        {currentMatch.status} · {currentMatch.highlight}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-white">
+                          Playlist Channels Having This Match ({filteredChannels.length})
+                        </div>
+                        <input
+                          type="text"
+                          value={sportChannelQuery}
+                          onChange={(e) => setSportChannelQuery(e.target.value)}
+                          placeholder="Filter channel..."
+                          className="px-3 py-1.5 rounded-lg bg-[#070B14] border border-[#1E293B] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00E5FF]"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        {filteredChannels.map((ch) => (
+                          <div
+                            key={ch.name}
+                            className="rounded-xl bg-[#0F172A] border border-[#1E293B] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">
+                                {ch.name}
+                              </div>
+                              <div className="text-[11px] text-[#94A3B8] truncate">
+                                {ch.reason}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setScreen('live-tv')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#DB2777] text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <Play className="w-3.5 h-3.5" />
+                              Watch
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {currentMatch.stats.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-[#1E293B]">
+                        <div className="text-xs font-bold text-white">Live Match Stats</div>
+                        {currentMatch.stats.map((st) => (
+                          <div key={st.label} className="space-y-1">
+                            <div className="flex justify-between text-[11px] tabular-nums">
+                              <span className="font-bold text-white">{st.h}</span>
+                              <span className="text-[#94A3B8]">{st.label}</span>
+                              <span className="font-bold text-white">{st.a}</span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-[#070B14] overflow-hidden flex gap-0.5">
+                              <div className={`h-full bg-[#00E5FF] ${st.widthClass}`} />
+                              <div className="h-full bg-[#DB2777] flex-1" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Exit Application Modal Overlay */}
         {showExitModal && (

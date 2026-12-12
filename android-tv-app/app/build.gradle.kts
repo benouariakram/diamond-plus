@@ -21,8 +21,8 @@ android {
         applicationId = "com.diamondplus.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 261
-        versionName = "2.6.1"
+        versionCode = 262
+        versionName = "2.6.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

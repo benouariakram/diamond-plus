@@ -34,12 +34,14 @@ import com.diamondplus.player.data.remote.EpgManager
 import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.data.remote.M3uParser
 import com.diamondplus.player.data.remote.SeriesRichDetail
+import com.diamondplus.player.data.remote.SportsManager
 import com.diamondplus.player.data.remote.VodRichDetail
 import com.diamondplus.player.data.remote.XtreamServerAccountInfo
 import com.diamondplus.player.ui.livetv.LiveTvThreeColumnScreen
 import com.diamondplus.player.ui.livetv.MultiScreenLiveScreen
 import com.diamondplus.player.ui.player.Media3FullscreenPlayer
 import com.diamondplus.player.ui.screens.*
+import com.diamondplus.player.ui.sports.SportsHubScreen
 import com.diamondplus.player.ui.splash.AppStartupState
 import com.diamondplus.player.ui.splash.DiamondMainViewModel
 import com.diamondplus.player.ui.splash.LicenseStatus
@@ -69,6 +71,7 @@ private enum class ProRoute {
     SETTINGS,
     ACCOUNT_INFO,
     LIVE_TV,
+    SPORTS,
     MULTI_SCREEN,
     DOWNLOADS,
     RECORDINGS,
@@ -100,6 +103,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var localPlaylistStore: LocalPlaylistStore
+
+    @Inject
+    lateinit var sportsManager: SportsManager
 
     private var isInPipModeState by mutableStateOf(false)
     private var isFullscreenPlaying = false
@@ -180,6 +186,7 @@ class MainActivity : ComponentActivity() {
                     offlineDownloadManager = offlineDownloadManager,
                     liveRecordingManager = liveRecordingManager,
                     localPlaylistStore = localPlaylistStore,
+                    sportsManager = sportsManager,
                     isInPipMode = isInPipModeState,
                     onFullscreenActiveChange = { active -> isFullscreenPlaying = active },
                     onRequestPip = { requestPipMode() }
@@ -396,6 +403,7 @@ private fun DiamondProRootHost(
     offlineDownloadManager: OfflineDownloadManager,
     liveRecordingManager: LiveRecordingManager,
     localPlaylistStore: LocalPlaylistStore,
+    sportsManager: SportsManager,
     isInPipMode: Boolean,
     onFullscreenActiveChange: (Boolean) -> Unit,
     onRequestPip: () -> Unit,
@@ -408,6 +416,8 @@ private fun DiamondProRootHost(
 
     var route by remember { mutableStateOf(ProRoute.SPLASH_SETUP) }
     var returnRoute by remember { mutableStateOf(ProRoute.LIVE_TV) }
+    var multiScreenReturnRoute by remember { mutableStateOf(ProRoute.LIVE_TV) }
+    var multiScreenSeedChannels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
     var setupProgress by remember { mutableIntStateOf(10) }
     var setupStep by remember { mutableIntStateOf(0) }
     var reloadNonce by remember { mutableIntStateOf(0) }
@@ -1095,10 +1105,15 @@ private fun DiamondProRootHost(
                     onOpenSettings = { route = ProRoute.SETTINGS },
                     onOpenAccountInfo = { route = ProRoute.ACCOUNT_INFO },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
-                    onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
+                    onOpenMultiScreen = {
+                        multiScreenSeedChannels = emptyList()
+                        multiScreenReturnRoute = ProRoute.HOME
+                        route = ProRoute.MULTI_SCREEN
+                    },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
                     onOpenRecordings = { route = ProRoute.RECORDINGS },
                     onOpenLiveTv = { route = ProRoute.LIVE_TV },
+                    onOpenSports = { route = ProRoute.SPORTS },
                     onOpenMovies = { route = ProRoute.MOVIES },
                     onOpenSeries = { route = ProRoute.SERIES },
                     onResumeWatch = { item ->
@@ -1393,7 +1408,12 @@ private fun DiamondProRootHost(
                     onBack = { route = ProRoute.HOME },
                     onSwitchToMovies = { route = ProRoute.MOVIES },
                     onSwitchToSeries = { route = ProRoute.SERIES },
-                    onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
+                    onOpenSports = { route = ProRoute.SPORTS },
+                    onOpenMultiScreen = {
+                        multiScreenSeedChannels = emptyList()
+                        multiScreenReturnRoute = ProRoute.LIVE_TV
+                        route = ProRoute.MULTI_SCREEN
+                    },
                     onReload = { triggerManualRefresh() },
                     onSearchChange = { liveSearchQuery = it },
                     onSelectCategory = { selectedLiveCategoryId = it },
@@ -1471,10 +1491,60 @@ private fun DiamondProRootHost(
                 )
             }
 
+            ProRoute.SPORTS -> {
+                var sportsCatalogChannels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
+                var sportsEpgPrograms by remember { mutableStateOf<List<EpgProgramEntity>>(emptyList()) }
+                LaunchedEffect(allLiveChannels.size, reloadNonce) {
+                    val (loadedChs, loadedEpg) = withContext(Dispatchers.IO) {
+                        val nowMs = System.currentTimeMillis()
+                        val chs = runCatching { mediaDao.getAllChannels() }.getOrDefault(emptyList())
+                        val epg = runCatching {
+                            mediaDao.getActiveEpgPrograms(
+                                windowStartMs = nowMs - 4 * 3600_000L,
+                                windowEndMs = nowMs + 12 * 3600_000L,
+                                limit = 5000
+                            )
+                        }.getOrDefault(emptyList())
+                        chs to epg
+                    }
+                    sportsCatalogChannels = loadedChs.ifEmpty { allLiveChannels }
+                    sportsEpgPrograms = loadedEpg
+                }
+
+                SportsHubScreen(
+                    sportsManager = sportsManager,
+                    allChannels = sportsCatalogChannels.ifEmpty { allLiveChannels },
+                    categories = liveCategories,
+                    epgPrograms = sportsEpgPrograms,
+                    onWatchChannel = { ch ->
+                        activeChannel = ch
+                        recordRecentChannel(ch.id)
+                        playingMediaId = ch.id
+                        playingTitle = ch.name
+                        playingSubtitle = ch.currentProgramTitle
+                        playingPosterUrl = ch.logoUrl
+                        playingUrl = ch.streamUrl
+                        playingIsLive = true
+                        playingStartPositionMs = 0L
+                        playingEpisodeQueue = emptyList()
+                        playingEpisodeIndex = -1
+                        returnRoute = ProRoute.SPORTS
+                        route = ProRoute.FULLSCREEN
+                    },
+                    onOpenMultiScreenWithChannels = { seedChannels ->
+                        multiScreenSeedChannels = seedChannels
+                        multiScreenReturnRoute = ProRoute.SPORTS
+                        route = ProRoute.MULTI_SCREEN
+                    },
+                    onBack = { route = ProRoute.HOME }
+                )
+            }
+
             ProRoute.MULTI_SCREEN -> {
                 MultiScreenLiveScreen(
                     allChannels = allLiveChannels,
                     initialChannel = activeChannel,
+                    initialChannels = multiScreenSeedChannels,
                     okHttpClient = okHttpClient,
                     onOpenFullscreen = { ch ->
                         activeChannel = ch
@@ -1491,7 +1561,7 @@ private fun DiamondProRootHost(
                         returnRoute = ProRoute.MULTI_SCREEN
                         route = ProRoute.FULLSCREEN
                     },
-                    onBack = { route = ProRoute.LIVE_TV }
+                    onBack = { route = multiScreenReturnRoute }
                 )
             }
 

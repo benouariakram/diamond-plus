@@ -238,6 +238,20 @@ interface DiamondMediaDao {
         limit: Int = 11
     ): List<EpgProgramEntity>
 
+    @Query(
+        """
+        SELECT * FROM epg_programs
+        WHERE endUtcMillis >= :windowStartMs AND startUtcMillis <= :windowEndMs
+        ORDER BY startUtcMillis ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun getActiveEpgPrograms(
+        windowStartMs: Long,
+        windowEndMs: Long,
+        limit: Int = 5000
+    ): List<EpgProgramEntity>
+
     @Query("SELECT COUNT(*) FROM epg_programs")
     suspend fun getEpgCount(): Int
 

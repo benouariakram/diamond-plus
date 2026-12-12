@@ -127,13 +127,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       index: '05.',
       title: t(
         lang,
-        '4K / 60fps AndroidX Media3 Engine & Clean Home Screen',
-        'Moteur 4K / 60fps AndroidX Media3 & Accueil Épuré'
+        '4K / 60fps AndroidX Media3 Engine & Live Sports Hub',
+        'Moteur 4K / 60fps AndroidX Media3 & Hub Sports en Direct'
       ),
       description: t(
         lang,
-        'Clean Neon Dark TV home header featuring the glowing diamond emblem alone, automatic hardware/software decoding switch, live audio & subtitle tracks, Live TV DVR recording, and real-time XMLTV EPG guide.',
-        'Écran d’accueil TV Neon Dark épuré avec l’emblème diamant lumineux seul, bascule automatique décodage matériel/logiciel, pistes audio et sous-titres en direct, enregistrement Live TV et guide EPG XMLTV en temps réel.'
+        'Clean Neon Dark TV home screen with live Sports Hub (Football, NBA, Tennis, Boxing & UFC scores that list all playlist channels broadcasting each match), automatic hardware/software decoding switch, live audio & subtitle tracks, Live TV DVR recording, and XMLTV EPG guide.',
+        'Écran d’accueil TV Neon Dark avec Hub Sports en direct (scores Football, NBA, Tennis, Boxe & UFC affichant toutes les chaînes de votre playlist diffusant chaque match), bascule automatique décodage matériel/logiciel, enregistrement Live TV et guide EPG XMLTV.'
       ),
       span: 'lg:col-span-1',
     },

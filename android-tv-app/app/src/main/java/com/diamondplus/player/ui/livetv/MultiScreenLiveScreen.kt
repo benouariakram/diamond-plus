@@ -54,6 +54,7 @@ import okhttp3.OkHttpClient
 fun MultiScreenLiveScreen(
     allChannels: List<ChannelEntity>,
     initialChannel: ChannelEntity?,
+    initialChannels: List<ChannelEntity> = emptyList(),
     okHttpClient: OkHttpClient,
     onOpenFullscreen: (ChannelEntity) -> Unit,
     onBack: () -> Unit
@@ -66,14 +67,23 @@ fun MultiScreenLiveScreen(
     var pickingForSlot by remember { mutableStateOf<Int?>(null) }
     var pickerSearch by remember { mutableStateOf("") }
 
-    var slotChannels by remember {
+    var slotChannels by remember(initialChannels, initialChannel?.id) {
         mutableStateOf(
-            listOf(
-                initialChannel ?: allChannels.getOrNull(0),
-                allChannels.getOrNull(1),
-                allChannels.getOrNull(2),
-                allChannels.getOrNull(3)
-            )
+            if (initialChannels.isNotEmpty()) {
+                listOf(
+                    initialChannels.getOrNull(0) ?: initialChannel ?: allChannels.getOrNull(0),
+                    initialChannels.getOrNull(1) ?: allChannels.getOrNull(1),
+                    initialChannels.getOrNull(2) ?: allChannels.getOrNull(2),
+                    initialChannels.getOrNull(3) ?: allChannels.getOrNull(3)
+                )
+            } else {
+                listOf(
+                    initialChannel ?: allChannels.getOrNull(0),
+                    allChannels.getOrNull(1),
+                    allChannels.getOrNull(2),
+                    allChannels.getOrNull(3)
+                )
+            }
         )
     }
 

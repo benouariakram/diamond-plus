@@ -332,6 +332,7 @@ fun HomeBrowseScreen(
     onOpenDownloads: () -> Unit,
     onOpenRecordings: () -> Unit = {},
     onOpenLiveTv: () -> Unit,
+    onOpenSports: () -> Unit = {},
     onOpenMovies: () -> Unit,
     onOpenSeries: () -> Unit,
     onResumeWatch: (WatchProgressEntity) -> Unit
@@ -610,6 +611,7 @@ fun HomeBrowseScreen(
                 if (!isLifetime) {
                     RailNavItem(icon = Icons.Rounded.Tv, label = tr("Activate", "Activer"), onClick = onOpenDeviceUpgrade, modifier = Modifier.width(68.dp))
                 }
+                RailNavItem(icon = Icons.Rounded.SportsSoccer, label = "Sports", onClick = onOpenSports, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.GridView, label = "Multi", onClick = onOpenMultiScreen, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.RadioButtonChecked, label = tr("Recordings", "Enreg."), badgeCount = recordingsCount, onClick = onOpenRecordings, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = tr("Downloads", "Téléch."), badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
@@ -653,6 +655,8 @@ fun HomeBrowseScreen(
                         HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     }
                     RailNavItem(icon = Icons.Rounded.Refresh, label = tr("Refresh", "Actualiser"), onClick = onReload)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    RailNavItem(icon = Icons.Rounded.SportsSoccer, label = "Sports", onClick = onOpenSports)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.GridView, label = tr("Multi-Screen", "Multi-Écran"), onClick = onOpenMultiScreen)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
@@ -800,6 +804,25 @@ fun HomeBrowseScreen(
                             ) {
                                 Text(tr("Upgrade Plan", "Activer licence"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(Color.Transparent)
+                                .border(1.dp, DiamondProColors.NeonCyan.copy(alpha = 0.75f), RoundedCornerShape(99.dp))
+                                .tvFocusableClickable(
+                                    shape = RoundedCornerShape(99.dp),
+                                    focusedOverlayColor = Color.Transparent,
+                                    showFocusGlow = false,
+                                    onClick = onOpenSports
+                                )
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.SportsSoccer, contentDescription = "Sports", tint = DiamondProColors.NeonCyan, modifier = Modifier.size(15.dp))
+                            Text("Sports", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Row(
