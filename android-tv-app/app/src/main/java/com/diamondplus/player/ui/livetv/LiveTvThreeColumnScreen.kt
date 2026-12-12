@@ -69,6 +69,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -97,6 +98,8 @@ fun LiveTvThreeColumnScreen(
     unlockedCategoryIds: Set<String> = emptySet(),
     onUnlockCategory: (String) -> Unit = {},
     onLoadChannelEpg: suspend (ChannelEntity) -> EpgNowNext,
+    onLoadChannelCatchup: suspend (ChannelEntity) -> List<EpgProgramSlot> = { emptyList() },
+    onPlayReplayProgram: (ChannelEntity, EpgProgramSlot) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onSwitchToMovies: () -> Unit,
     onSwitchToSeries: () -> Unit,
@@ -145,7 +148,9 @@ fun LiveTvThreeColumnScreen(
     var pendingPinCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
-    var selectedReplayDayOffset by remember { mutableIntStateOf(0) }
+    var isReplayTabActive by remember(isReplayMode) { mutableStateOf(isReplayMode) }
+    var onlyCatchupChannels by remember { mutableStateOf(false) }
+    var selectedReplayDayOffset by remember { mutableIntStateOf(if (isReplayMode) 1 else 0) }
 
     // Fetch live EPG (current + up to 10 upcoming) for currently previewed channel
     var previewEpg by remember(previewChannel?.id, epgTimeOffsetHours) { mutableStateOf<EpgNowNext?>(null) }
@@ -160,6 +165,22 @@ fun LiveTvThreeColumnScreen(
         } else {
             previewEpg = null
             isLoadingPreviewEpg = false
+        }
+    }
+
+    // Fetch 1-to-7 day Catch-Up / Replay schedule when Replay tab is active
+    var catchupSlots by remember(previewChannel?.id, epgTimeOffsetHours) {
+        mutableStateOf<List<EpgProgramSlot>>(emptyList())
+    }
+    var isLoadingCatchup by remember(previewChannel?.id, epgTimeOffsetHours, isReplayTabActive) {
+        mutableStateOf(isReplayTabActive && previewChannel != null)
+    }
+    LaunchedEffect(previewChannel?.id, epgTimeOffsetHours, isReplayTabActive) {
+        val ch = previewChannel
+        if (ch != null && isReplayTabActive) {
+            isLoadingCatchup = true
+            catchupSlots = runCatching { onLoadChannelCatchup(ch) }.getOrDefault(emptyList())
+            isLoadingCatchup = false
         }
     }
 
@@ -216,13 +237,18 @@ fun LiveTvThreeColumnScreen(
         result
     }
 
+    val hasAnyCatchupChannels = remember(allChannels) {
+        allChannels.any { it.hasCatchup }
+    }
+
     val filteredChannels = remember(
         allChannels,
         recentChannelsList,
         selectedCategoryId,
         searchQuery,
         favoriteChannelIds,
-        recentChannelIds
+        recentChannelIds,
+        onlyCatchupChannels
     ) {
         val q = searchQuery.trim()
         val base = when {
@@ -239,7 +265,27 @@ fun LiveTvThreeColumnScreen(
             }
             else -> allChannels
         }
-        base
+        if (onlyCatchupChannels) base.filter { it.hasCatchup } else base
+    }
+
+    val deviceZone = remember { ZoneId.systemDefault() }
+    val replayCountByDayOffset = remember(catchupSlots, deviceZone) {
+        val today = LocalDate.now(deviceZone)
+        val counts = HashMap<Int, Int>(8)
+        catchupSlots.forEach { slot ->
+            val slotDate = Instant.ofEpochMilli(slot.startUtcMillis).atZone(deviceZone).toLocalDate()
+            val diff = java.time.temporal.ChronoUnit.DAYS.between(slotDate, today).toInt()
+            if (diff in 0..7) {
+                counts[diff] = (counts[diff] ?: 0) + 1
+            }
+        }
+        counts
+    }
+    val replaySlotsForSelectedDay = remember(catchupSlots, selectedReplayDayOffset, deviceZone) {
+        val targetDate = LocalDate.now(deviceZone).minusDays(selectedReplayDayOffset.toLong())
+        catchupSlots.filter { slot ->
+            Instant.ofEpochMilli(slot.startUtcMillis).atZone(deviceZone).toLocalDate() == targetDate
+        }
     }
 
     var lastClickedChannelId by remember { mutableStateOf<String?>(null) }
@@ -424,11 +470,24 @@ fun LiveTvThreeColumnScreen(
                             formatRecordingDuration((recTickMs - it.startedAtMs).coerceAtLeast(it.durationMs))
                         }.orEmpty(),
                         epgOffsetHours = epgTimeOffsetHours,
+                        isReplayActive = isReplayTabActive,
+                        onToggleReplay = { isReplayTabActive = !isReplayTabActive },
                         onAdjustEpgOffset = onAdjustEpgOffset,
                         onToggleFavorite = { onToggleFavoriteChannel(previewChannel.id) },
                         onToggleRecord = { onToggleRecordChannel(previewChannel, compactProgramTitle) },
                         onWatchFullscreen = { onOpenFullscreen(previewChannel) }
                     )
+                    if (isReplayTabActive) {
+                        ReplayScheduleCompactPanel(
+                            channel = previewChannel,
+                            selectedDayOffset = selectedReplayDayOffset,
+                            countByDayOffset = replayCountByDayOffset,
+                            programs = replaySlotsForSelectedDay,
+                            isLoading = isLoadingCatchup,
+                            onSelectDayOffset = { selectedReplayDayOffset = it },
+                            onPlayProgram = { slot -> onPlayReplayProgram(previewChannel, slot) }
+                        )
+                    }
                 }
 
                 // Horizontal Category Strip + Edit button
@@ -620,11 +679,39 @@ fun LiveTvThreeColumnScreen(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         )
-                        Text(
-                            text = "1x Aperçu · 2x Plein écran · 3s ★",
-                            color = DiamondProColors.TextMuted,
-                            fontSize = 10.sp
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (hasAnyCatchupChannels) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.Transparent)
+                                        .border(
+                                            1.dp,
+                                            if (onlyCatchupChannels) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                                            RoundedCornerShape(6.dp)
+                                        )
+                                        .tvFocusableClickable(shape = RoundedCornerShape(6.dp)) {
+                                            onlyCatchupChannels = !onlyCatchupChannels
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (onlyCatchupChannels) "✓ Catch-Up" else "Catch-Up",
+                                        color = if (onlyCatchupChannels) DiamondProColors.NeonCyan else DiamondProColors.TextMuted,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "1x Aperçu · 2x Plein écran",
+                                color = DiamondProColors.TextMuted,
+                                fontSize = 10.sp
+                            )
+                        }
                     }
 
                     ChannelsColumnList(
@@ -718,27 +805,78 @@ fun LiveTvThreeColumnScreen(
                             }
                         }
 
-                        if (isReplayMode) {
+                        // Mode Switcher: Live / À suivre vs Replay (1-7 jours)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(false to "Live / À suivre", true to "Replay (1-7j)").forEach { (replayTab, tabLabel) ->
+                                val active = isReplayTabActive == replayTab
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (active) DiamondProColors.SurfaceElevated else Color.Transparent)
+                                        .border(
+                                            1.dp,
+                                            if (active) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) {
+                                            isReplayTabActive = replayTab
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (replayTab) Icons.Rounded.History else Icons.Rounded.LiveTv,
+                                        contentDescription = null,
+                                        tint = if (active) DiamondProColors.NeonCyan else DiamondProColors.TextSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = tabLabel,
+                                        color = if (active) Color.White else DiamondProColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isReplayTabActive) {
                             val fmt = remember { DateTimeFormatter.ofPattern("EEE dd", Locale.getDefault()) }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items((0..6).toList()) { offset ->
-                                    val label = when (offset) {
+                                items((0..7).toList()) { offset ->
+                                    val count = replayCountByDayOffset[offset] ?: 0
+                                    val baseLabel = when (offset) {
                                         0 -> "Aujourd'hui"
-                                        1 -> "Hier"
-                                        else -> LocalDate.now().minusDays(offset.toLong()).format(fmt)
+                                        1 -> "Hier (-1j)"
+                                        else -> "-${offset}j (${LocalDate.now().minusDays(offset.toLong()).format(fmt)})"
                                     }
+                                    val label = if (count > 0) "$baseLabel ($count)" else baseLabel
                                     val active = selectedReplayDayOffset == offset
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(if (active) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
-                                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(8.dp))
-                                            .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) { selectedReplayDayOffset = offset }
+                                            .background(DiamondProColors.SurfaceCard)
+                                            .border(
+                                                1.2.dp,
+                                                if (active) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                                                RoundedCornerShape(8.dp)
+                                            )
+                                            .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) {
+                                                selectedReplayDayOffset = offset
+                                            }
                                             .padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
                                         Text(
                                             text = label,
-                                            color = if (active) Color(0xFF14110B) else Color.White,
+                                            color = if (active) DiamondProColors.NeonCyan else Color.White,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -747,7 +885,7 @@ fun LiveTvThreeColumnScreen(
                             }
                         }
 
-                        // EPG Detail Card: Header + EPG OK + En cours + Scrollable À suivre (6-10 upcoming) + Watch CTA
+                        // EPG Detail Card: Header + EPG OK + En cours + Scrollable À suivre OR Replay 1-7j + Watch CTA
                         val isFav = previewChannel.id in favoriteChannelIds || previewChannel.isFavorite
                         val hasEpgOk = previewEpg?.hasEpgData == true || !previewEpg?.currentTimeRange.isNullOrBlank()
                         val upcomingList = remember(previewEpg, previewChannel.id, previewChannel.nextProgramTitle) {
@@ -783,7 +921,7 @@ fun LiveTvThreeColumnScreen(
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // 1. Channel Name + EPG OK badge + Time Shift
+                            // 1. Channel Name + EPG OK / Catch-Up badge + Time Shift
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -802,6 +940,22 @@ fun LiveTvThreeColumnScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    if (previewChannel.hasCatchup) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color.Transparent)
+                                                .border(1.dp, DiamondProColors.EmeraldBorder, RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "REPLAY ${previewChannel.catchupDays.coerceIn(1, 7)}J",
+                                                color = DiamondProColors.Emerald,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
                                     if (hasEpgOk) {
                                         Box(
                                             modifier = Modifier
@@ -836,138 +990,224 @@ fun LiveTvThreeColumnScreen(
                                 }
                             }
 
-                            // 2. Highlighted Current Program ("En cours") + Cyan Progress Bar
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.Transparent)
-                                    .border(1.dp, Color(0x6600E5FF), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
+                            if (isReplayTabActive) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "EN COURS",
+                                        text = if (selectedReplayDayOffset == 0) {
+                                            "REPLAY · AUJOURD'HUI"
+                                        } else {
+                                            "REPLAY · IL Y A $selectedReplayDayOffset JOUR${if (selectedReplayDayOffset > 1) "S" else ""}"
+                                        },
                                         color = Color(0xFF00E5FF),
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = 0.9.sp
                                     )
-                                    if (!previewEpg?.currentTimeRange.isNullOrBlank()) {
-                                        Text(
-                                            text = previewEpg?.currentTimeRange.orEmpty(),
-                                            color = Color(0xFF00E5FF),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = currentProgramName,
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    lineHeight = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val progress = previewEpg?.progressFraction ?: 0f
-                                if (progress > 0f || hasEpgOk) {
-                                    LinearProgressIndicator(
-                                        progress = { progress.coerceIn(0.02f, 1f) },
-                                        color = Color(0xFF00E5FF),
-                                        trackColor = Color(0xFF1E293B),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(99.dp))
-                                    )
-                                }
-                            }
-
-                            // 3. Section Header "À suivre"
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "À SUIVRE",
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 1.sp
-                                )
-                                if (upcomingList.isNotEmpty()) {
                                     Text(
-                                        text = "${upcomingList.size} ${if (upcomingList.size == 1) "programme" else "programmes"}",
+                                        text = "${replaySlotsForSelectedDay.size} émission(s)",
                                         color = Color(0xFF64748B),
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                            }
 
-                            // 4. Scrollable Upcoming EPG List (fills remaining vertical space above Watch CTA)
-                            if (isLoadingPreviewEpg && upcomingList.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .then(if (isShortHeight) Modifier.height(64.dp) else Modifier.weight(1f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Chargement du guide EPG...",
-                                        color = DiamondProColors.TextMuted,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            } else if (upcomingList.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .then(if (isShortHeight) Modifier.height(56.dp) else Modifier.weight(1f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Aucun programme à venir",
-                                        color = DiamondProColors.TextMuted,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            } else if (isShortHeight) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                                ) {
-                                    upcomingList.forEachIndexed { index, slot ->
-                                        UpcomingEpgProgramRow(
-                                            slot = slot,
-                                            showDivider = index < upcomingList.lastIndex
+                                if (isLoadingCatchup && replaySlotsForSelectedDay.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (isShortHeight) Modifier.height(76.dp) else Modifier.weight(1f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Chargement des émissions passées...",
+                                            color = DiamondProColors.TextMuted,
+                                            fontSize = 11.sp
                                         )
+                                    }
+                                } else if (replaySlotsForSelectedDay.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (isShortHeight) Modifier.height(76.dp) else Modifier.weight(1f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (catchupSlots.isEmpty()) {
+                                                "Aucun programme Replay disponible pour cette chaîne"
+                                            } else {
+                                                "Aucune émission enregistrée à cette date — essayez un autre jour (-1j à -7j)"
+                                            },
+                                            color = DiamondProColors.TextMuted,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                } else if (isShortHeight) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        replaySlotsForSelectedDay.forEachIndexed { idx, slot ->
+                                            CatchupReplayProgramRow(
+                                                slot = slot,
+                                                showDivider = idx < replaySlotsForSelectedDay.lastIndex,
+                                                onClick = { onPlayReplayProgram(previewChannel, slot) }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        contentPadding = PaddingValues(vertical = 2.dp)
+                                    ) {
+                                        itemsIndexed(
+                                            items = replaySlotsForSelectedDay,
+                                            key = { idx, slot -> "rep_${slot.id}_$idx" }
+                                        ) { idx, slot ->
+                                            CatchupReplayProgramRow(
+                                                slot = slot,
+                                                showDivider = idx < replaySlotsForSelectedDay.lastIndex,
+                                                onClick = { onPlayReplayProgram(previewChannel, slot) }
+                                            )
+                                        }
                                     }
                                 }
                             } else {
-                                LazyColumn(
+                                // 2. Highlighted Current Program ("En cours") + Cyan Progress Bar
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .weight(1f),
-                                    contentPadding = PaddingValues(vertical = 2.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.Transparent)
+                                        .border(1.dp, Color(0x6600E5FF), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    itemsIndexed(
-                                        items = upcomingList,
-                                        key = { index, slot -> "${slot.id}_$index" }
-                                    ) { index, slot ->
-                                        UpcomingEpgProgramRow(
-                                            slot = slot,
-                                            showDivider = index < upcomingList.lastIndex
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "EN COURS",
+                                            color = Color(0xFF00E5FF),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.9.sp
                                         )
+                                        if (!previewEpg?.currentTimeRange.isNullOrBlank()) {
+                                            Text(
+                                                text = previewEpg?.currentTimeRange.orEmpty(),
+                                                color = Color(0xFF00E5FF),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = currentProgramName,
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val progress = previewEpg?.progressFraction ?: 0f
+                                    if (progress > 0f || hasEpgOk) {
+                                        LinearProgressIndicator(
+                                            progress = { progress.coerceIn(0.02f, 1f) },
+                                            color = Color(0xFF00E5FF),
+                                            trackColor = Color(0xFF1E293B),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(99.dp))
+                                        )
+                                    }
+                                }
+
+                                // 3. Section Header "À suivre"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "À SUIVRE",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 1.sp
+                                    )
+                                    if (upcomingList.isNotEmpty()) {
+                                        Text(
+                                            text = "${upcomingList.size} ${if (upcomingList.size == 1) "programme" else "programmes"}",
+                                            color = Color(0xFF64748B),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                // 4. Scrollable Upcoming EPG List (fills remaining vertical space above Watch CTA)
+                                if (isLoadingPreviewEpg && upcomingList.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (isShortHeight) Modifier.height(64.dp) else Modifier.weight(1f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Chargement du guide EPG...",
+                                            color = DiamondProColors.TextMuted,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                } else if (upcomingList.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (isShortHeight) Modifier.height(56.dp) else Modifier.weight(1f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Aucun programme à venir",
+                                            color = DiamondProColors.TextMuted,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                } else if (isShortHeight) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                                    ) {
+                                        upcomingList.forEachIndexed { index, slot ->
+                                            UpcomingEpgProgramRow(
+                                                slot = slot,
+                                                showDivider = index < upcomingList.lastIndex
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        contentPadding = PaddingValues(vertical = 2.dp)
+                                    ) {
+                                        itemsIndexed(
+                                            items = upcomingList,
+                                            key = { index, slot -> "${slot.id}_$index" }
+                                        ) { index, slot ->
+                                            UpcomingEpgProgramRow(
+                                                slot = slot,
+                                                showDivider = index < upcomingList.lastIndex
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1194,6 +1434,8 @@ private fun EpgCompactBar(
     isRecording: Boolean = false,
     recordingDurationText: String = "",
     epgOffsetHours: Int,
+    isReplayActive: Boolean = false,
+    onToggleReplay: () -> Unit = {},
     onAdjustEpgOffset: (Int) -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleRecord: () -> Unit = {},
@@ -1234,6 +1476,22 @@ private fun EpgCompactBar(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Replay",
+                color = if (isReplayActive) DiamondProColors.NeonCyan else Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(DiamondProColors.BgMidnight)
+                    .border(
+                        1.dp,
+                        if (isReplayActive) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .tvFocusableClickable(shape = RoundedCornerShape(8.dp), onClick = onToggleReplay)
+                    .padding(horizontal = 7.dp, vertical = 6.dp)
+            )
             Text(
                 text = "${if (epgOffsetHours >= 0) "+$epgOffsetHours" else "$epgOffsetHours"}h",
                 color = DiamondProColors.TextSecondary,
@@ -1282,6 +1540,166 @@ private fun EpgCompactBar(
             ) {
                 Text("Watch", color = Color(0xFF14110B), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
+        }
+    }
+}
+
+@Composable
+private fun ReplayScheduleCompactPanel(
+    channel: ChannelEntity,
+    selectedDayOffset: Int,
+    countByDayOffset: Map<Int, Int>,
+    programs: List<EpgProgramSlot>,
+    isLoading: Boolean,
+    onSelectDayOffset: (Int) -> Unit,
+    onPlayProgram: (EpgProgramSlot) -> Unit
+) {
+    val fmt = remember { DateTimeFormatter.ofPattern("EEE dd", Locale.getDefault()) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(DiamondProColors.BgDeepPanel)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items((0..7).toList()) { offset ->
+                val count = countByDayOffset[offset] ?: 0
+                val baseLabel = when (offset) {
+                    0 -> "Aujourd'hui"
+                    1 -> "Hier (-1j)"
+                    else -> "-${offset}j (${LocalDate.now().minusDays(offset.toLong()).format(fmt)})"
+                }
+                val label = if (count > 0) "$baseLabel ($count)" else baseLabel
+                val active = selectedDayOffset == offset
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(DiamondProColors.SurfaceCard)
+                        .border(
+                            1.2.dp,
+                            if (active) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable { onSelectDayOffset(offset) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) DiamondProColors.NeonCyan else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        if (isLoading && programs.isEmpty()) {
+            Text(
+                text = "Chargement du Replay pour ${channel.name}...",
+                color = DiamondProColors.TextMuted,
+                fontSize = 11.sp
+            )
+        } else if (programs.isEmpty()) {
+            Text(
+                text = "Aucune émission passée trouvée pour cette date.",
+                color = DiamondProColors.TextMuted,
+                fontSize = 11.sp
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 180.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                itemsIndexed(
+                    items = programs,
+                    key = { idx, slot -> "cre_${slot.id}_$idx" }
+                ) { idx, slot ->
+                    CatchupReplayProgramRow(
+                        slot = slot,
+                        showDivider = idx < programs.lastIndex,
+                        onClick = { onPlayProgram(slot) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatchupReplayProgramRow(
+    slot: EpgProgramSlot,
+    showDivider: Boolean,
+    onClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Transparent)
+                .tvFocusableClickable(
+                    shape = RoundedCornerShape(8.dp),
+                    focusedOverlayColor = Color.Transparent,
+                    showFocusGlow = false,
+                    onClick = onClick
+                )
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.History,
+                contentDescription = "Replay",
+                tint = Color(0xFF00E5FF),
+                modifier = Modifier.size(15.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = slot.title,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${slot.timeRange} · ${slot.durationMinutes.coerceAtLeast(1)} min",
+                    color = Color(0xFF38BDF8),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Transparent)
+                    .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = if (slot.isPast) "Replay" else "Début",
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        if (showDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .height(1.dp)
+                    .background(DiamondProColors.BorderSubtle.copy(alpha = 0.55f))
+            )
         }
     }
 }
@@ -1464,6 +1882,13 @@ private fun ChannelsColumnList(
                                             fontWeight = FontWeight.ExtraBold
                                         )
                                     }
+                                } else if (channel.hasCatchup) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
+                                        contentDescription = "Replay",
+                                        tint = Color(0xFF38BDF8),
+                                        modifier = Modifier.size(13.dp)
+                                    )
                                 }
                             }
                             val subtitle = if (isCurrent && !previewEpg?.currentTitle.isNullOrBlank()) {

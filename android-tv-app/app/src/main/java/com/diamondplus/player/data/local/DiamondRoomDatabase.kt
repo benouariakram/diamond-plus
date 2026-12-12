@@ -21,7 +21,10 @@ data class ChannelEntity(
     val epgChannelId: String,
     val currentProgramTitle: String = "",
     val nextProgramTitle: String = "",
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val hasCatchup: Boolean = false,
+    val catchupDays: Int = 0,
+    val catchupSource: String = ""
 )
 
 @Entity(tableName = "vod_items", indices = [Index("categoryId"), Index("mediaType"), Index("isFavorite")])
@@ -160,6 +163,9 @@ interface DiamondMediaDao {
     @Query("UPDATE channels SET isFavorite = :favorite WHERE id = :channelId")
     suspend fun setChannelFavorite(channelId: String, favorite: Boolean)
 
+    @Query("UPDATE channels SET isFavorite = 1 WHERE id IN (:ids)")
+    suspend fun setChannelsFavoriteByIds(ids: List<String>)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertChannels(channels: List<ChannelEntity>)
 
@@ -202,6 +208,9 @@ interface DiamondMediaDao {
     @Query("UPDATE vod_items SET isFavorite = :favorite WHERE id = :vodId")
     suspend fun setVodFavorite(vodId: String, favorite: Boolean)
 
+    @Query("UPDATE vod_items SET isFavorite = 1 WHERE id IN (:ids)")
+    suspend fun setVodsFavoriteByIds(ids: List<String>)
+
     @Query("UPDATE channels SET isFavorite = 0 WHERE isFavorite = 1")
     suspend fun clearAllChannelFavorites()
 
@@ -232,6 +241,23 @@ interface DiamondMediaDao {
         limit: Int = 11
     ): List<EpgProgramEntity>
 
+    @Query(
+        """
+        SELECT * FROM epg_programs
+        WHERE channelId = :channelId
+          AND startUtcMillis >= :fromUtcMillis
+          AND startUtcMillis <= :toUtcMillis
+        ORDER BY startUtcMillis DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getCatchupEpgForChannel(
+        channelId: String,
+        fromUtcMillis: Long,
+        toUtcMillis: Long,
+        limit: Int = 500
+    ): List<EpgProgramEntity>
+
     @Query("SELECT COUNT(*) FROM epg_programs")
     suspend fun getEpgCount(): Int
 
@@ -253,6 +279,9 @@ interface DiamondMediaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWatchProgress(progress: WatchProgressEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWatchProgressList(items: List<WatchProgressEntity>)
 
     @Query("DELETE FROM watch_progress")
     suspend fun clearWatchProgress()
@@ -320,7 +349,7 @@ interface DiamondMediaDao {
         WatchProgressEntity::class,
         DownloadItemEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class DiamondRoomDatabase : RoomDatabase() {

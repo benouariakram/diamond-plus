@@ -54,22 +54,22 @@ jobs:
       - name: Compile Debug APK (prêt à installer sur Android & Android TV)
         run: |
           gradle assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/DiamondPlus-v2.5.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/DiamondPlus-v2.6.0.apk
 
       - name: Upload DiamondPlus APK Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: DiamondPlus-v2.5.0-debug-apk
-          path: android-tv-app/app/build/outputs/apk/debug/DiamondPlus-v2.5.0.apk
+          name: DiamondPlus-v2.6.0-debug-apk
+          path: android-tv-app/app/build/outputs/apk/debug/DiamondPlus-v2.6.0.apk
 
       - name: Publish Direct APK to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v2.5.0 >/dev/null 2>&1; then
-            gh release upload v2.5.0 app/build/outputs/apk/debug/DiamondPlus-v2.5.0.apk --clobber
+          if gh release view v2.6.0 >/dev/null 2>&1; then
+            gh release upload v2.6.0 app/build/outputs/apk/debug/DiamondPlus-v2.6.0.apk --clobber
           else
-            gh release create v2.5.0 app/build/outputs/apk/debug/DiamondPlus-v2.5.0.apk \
-              --title "Diamond+ Android & Android TV v2.5.0" \
+            gh release create v2.6.0 app/build/outputs/apk/debug/DiamondPlus-v2.6.0.apk \
+              --title "Diamond+ Android & Android TV v2.6.0" \
               --notes "Téléchargement direct de l'application Android & Android TV Diamond+ (.apk)."
           fi

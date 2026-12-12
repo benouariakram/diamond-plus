@@ -32,7 +32,11 @@ data class EpgProgramSlot(
     val endTimeLabel: String,
     val timeRange: String,
     val startUtcMillis: Long,
-    val endUtcMillis: Long
+    val endUtcMillis: Long,
+    val rawStartUtcMillis: Long = startUtcMillis,
+    val rawEndUtcMillis: Long = endUtcMillis,
+    val durationMinutes: Int = 0,
+    val isPast: Boolean = false
 )
 
 data class EpgNowNext(
@@ -74,8 +78,8 @@ class EpgManager @Inject constructor(
             .build()
 
         val nowMs = System.currentTimeMillis()
-        val minKeepMs = nowMs - 2L * 3600L * 1000L
-        val maxKeepMs = nowMs + 36L * 3600L * 1000L
+        val minKeepMs = nowMs - 7L * 24L * 3600L * 1000L
+        val maxKeepMs = nowMs + 48L * 3600L * 1000L
 
         var inserted = 0
         runCatching {
@@ -242,7 +246,11 @@ class EpgManager @Inject constructor(
                 endTimeLabel = pEnd,
                 timeRange = "$pStart - $pEnd",
                 startUtcMillis = prog.startUtcMillis,
-                endUtcMillis = prog.endUtcMillis
+                endUtcMillis = prog.endUtcMillis,
+                rawStartUtcMillis = prog.startUtcMillis - shiftMs,
+                rawEndUtcMillis = prog.endUtcMillis - shiftMs,
+                durationMinutes = ((prog.endUtcMillis - prog.startUtcMillis) / 60_000L).toInt().coerceAtLeast(1),
+                isPast = false
             )
         }
 
@@ -266,6 +274,163 @@ class EpgManager @Inject constructor(
         )
     }
 
+    /**
+     * Resolves past & in-progress programs across the last [daysBack] days (up to 7 days)
+     * from Room XMLTV cache and Xtream `get_simple_data_table`, ordered newest-first.
+     */
+    suspend fun resolveCatchupSchedule(
+        channel: ChannelEntity,
+        activePlaylist: SavedPlaylistConfig?,
+        timeShiftHours: Int,
+        daysBack: Int = 7
+    ): List<EpgProgramSlot> = withContext(Dispatchers.IO) {
+        val nowMs = System.currentTimeMillis()
+        val shiftMs = timeShiftHours * 3600L * 1000L
+        val effectiveNowUtc = nowMs - shiftMs
+        val clampedDays = daysBack.coerceIn(1, 7)
+        val fromUtc = effectiveNowUtc - (clampedDays + 1L) * 24L * 3600L * 1000L
+        val toUtc = effectiveNowUtc + 6L * 3600L * 1000L
+        val zone = ZoneId.systemDefault()
+
+        val epgKey = channel.epgChannelId.trim()
+        val roomPrograms = if (epgKey.isNotBlank()) {
+            mediaDao.getCatchupEpgForChannel(epgKey, fromUtc, toUtc, limit = 600)
+        } else {
+            emptyList()
+        }
+
+        val xtreamPrograms = if (activePlaylist != null) {
+            fetchXtreamCatchupTable(channel, activePlaylist, effectiveNowUtc, clampedDays)
+        } else {
+            emptyList()
+        }
+
+        val combined = (roomPrograms + xtreamPrograms)
+            .distinctBy { "${it.startUtcMillis}_${it.title}" }
+
+        if (combined.isEmpty()) return@withContext emptyList()
+
+        val cutoffLocalMs = nowMs - (clampedDays.toLong() + 1L) * 24L * 3600L * 1000L
+
+        combined
+            .map { p ->
+                val shiftedStart = p.startUtcMillis + shiftMs
+                val shiftedEnd = p.endUtcMillis + shiftMs
+                val pStart = Instant.ofEpochMilli(shiftedStart).atZone(zone).format(localTimeFormatter)
+                val pEnd = Instant.ofEpochMilli(shiftedEnd).atZone(zone).format(localTimeFormatter)
+                EpgProgramSlot(
+                    id = p.id,
+                    title = p.title,
+                    description = p.description,
+                    startTimeLabel = pStart,
+                    endTimeLabel = pEnd,
+                    timeRange = "$pStart - $pEnd",
+                    startUtcMillis = shiftedStart,
+                    endUtcMillis = shiftedEnd,
+                    rawStartUtcMillis = p.startUtcMillis,
+                    rawEndUtcMillis = p.endUtcMillis,
+                    durationMinutes = ((p.endUtcMillis - p.startUtcMillis) / 60_000L).toInt().coerceAtLeast(1),
+                    isPast = shiftedEnd <= nowMs
+                )
+            }
+            .filter { it.startUtcMillis >= cutoffLocalMs && it.startUtcMillis <= nowMs }
+            .sortedByDescending { it.startUtcMillis }
+    }
+
+    /**
+     * Builds the Catch-Up / Timeshift playback URL for an EPG program using either an explicit
+     * M3U `catchup-source` template or standard Xtream `/timeshift/{user}/{pass}/{duration}/{start}/{streamId}.{ext}`.
+     */
+    fun buildCatchupUrl(
+        channel: ChannelEntity,
+        slot: EpgProgramSlot,
+        activePlaylist: SavedPlaylistConfig?,
+        preferredFormat: String = "ts"
+    ): String? {
+        val rawStartMs = slot.rawStartUtcMillis.takeIf { it > 0L } ?: slot.startUtcMillis
+        val rawEndMs = slot.rawEndUtcMillis.takeIf { it > rawStartMs } ?: (rawStartMs + 3600_000L)
+        val startSec = (rawStartMs / 1000L).coerceAtLeast(1L)
+        val endSec = (rawEndMs / 1000L).coerceAtLeast(startSec + 60L)
+        val durationMin = slot.durationMinutes.takeIf { it > 0 }
+            ?: ((endSec - startSec) / 60L).toInt().coerceAtLeast(1)
+        val offsetSec = ((System.currentTimeMillis() / 1000L) - startSec).coerceAtLeast(0L)
+
+        val customTemplate = channel.catchupSource.trim()
+        if (customTemplate.isNotBlank()) {
+            val expanded = customTemplate
+                .replace("\${start}", startSec.toString())
+                .replace("{start}", startSec.toString())
+                .replace("\${timestamp}", startSec.toString())
+                .replace("{timestamp}", startSec.toString())
+                .replace("\${utc}", startSec.toString())
+                .replace("{utc}", startSec.toString())
+                .replace("\${end}", endSec.toString())
+                .replace("{end}", endSec.toString())
+                .replace("\${utcend}", endSec.toString())
+                .replace("{utcend}", endSec.toString())
+                .replace("\${duration}", durationMin.toString())
+                .replace("{duration}", durationMin.toString())
+                .replace("\${offset}", offsetSec.toString())
+                .replace("{offset}", offsetSec.toString())
+            if (expanded.startsWith("http://", ignoreCase = true) ||
+                expanded.startsWith("https://", ignoreCase = true)
+            ) {
+                return expanded
+            }
+            if (expanded.startsWith("?") || expanded.startsWith("&")) {
+                val base = channel.streamUrl.substringBefore("?")
+                return "$base$expanded"
+            }
+        }
+
+        val creds = activePlaylist?.let { resolveXtreamCreds(it, channel.streamUrl) }
+            ?: resolveXtreamCreds(SavedPlaylistConfig(id = "tmp", name = "Live", type = "m3u"), channel.streamUrl)
+            ?: return null
+
+        val streamIdFromUrl = channel.streamUrl
+            .substringAfterLast("/")
+            .substringBefore(".")
+            .substringBefore("?")
+            .takeIf { it.all(Char::isDigit) && it.isNotBlank() }
+            ?: channel.epgChannelId.trim().takeIf { it.all(Char::isDigit) && it.isNotBlank() }
+            ?: return null
+
+        val ext = if (preferredFormat.equals("m3u8", ignoreCase = true)) "m3u8" else "ts"
+        val startFormatted = Instant.ofEpochMilli(rawStartMs)
+            .atZone(ZoneId.of("UTC"))
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm", Locale.US))
+
+        val userEnc = Uri.encode(creds.second)
+        val passEnc = Uri.encode(creds.third)
+        return "${creds.first}/timeshift/$userEnc/$passEnc/$durationMin/$startFormatted/$streamIdFromUrl.$ext"
+    }
+
+    private fun fetchXtreamCatchupTable(
+        channel: ChannelEntity,
+        playlist: SavedPlaylistConfig,
+        nowUtcMillis: Long,
+        daysBack: Int
+    ): List<EpgProgramEntity> {
+        val streamIdFromUrl = channel.streamUrl
+            .substringAfterLast("/")
+            .substringBefore(".")
+            .substringBefore("?")
+            .takeIf { it.all(Char::isDigit) && it.isNotBlank() }
+            ?: return emptyList()
+
+        val (base, userRaw, passRaw) = resolveXtreamCreds(playlist, channel.streamUrl) ?: return emptyList()
+        val user = Uri.encode(userRaw)
+        val pass = Uri.encode(passRaw)
+        val tableUrl = "$base/player_api.php?username=$user&password=$pass&action=get_simple_data_table&stream_id=$streamIdFromUrl"
+        return fetchAndParseXtreamEpgEndpoint(
+            url = tableUrl,
+            channel = channel,
+            nowUtcMillis = nowUtcMillis,
+            includePast = true,
+            daysBack = daysBack
+        )
+    }
+
     private fun fetchXtreamUpcomingEpg(
         channel: ChannelEntity,
         playlist: SavedPlaylistConfig,
@@ -284,7 +449,7 @@ class EpgManager @Inject constructor(
 
         // Primary: Xtream get_short_epg with limit=12 (current + up to 10 upcoming)
         val shortUrl = "$base/player_api.php?username=$user&password=$pass&action=get_short_epg&stream_id=$streamIdFromUrl&limit=12"
-        val shortList = fetchAndParseXtreamEpgEndpoint(shortUrl, channel, nowUtcMillis)
+        val shortList = fetchAndParseXtreamEpgEndpoint(shortUrl, channel, nowUtcMillis, includePast = false)
 
         // Fallback: Many Xtream servers cap get_short_epg to 2–4 items regardless of limit;
         // if we got fewer than 7 total items (current + 6 upcoming), query get_simple_data_table.
@@ -293,7 +458,7 @@ class EpgManager @Inject constructor(
         }
 
         val tableUrl = "$base/player_api.php?username=$user&password=$pass&action=get_simple_data_table&stream_id=$streamIdFromUrl"
-        val tableList = fetchAndParseXtreamEpgEndpoint(tableUrl, channel, nowUtcMillis)
+        val tableList = fetchAndParseXtreamEpgEndpoint(tableUrl, channel, nowUtcMillis, includePast = false)
         return if (tableList.size > shortList.size) {
             tableList.take(11)
         } else {
@@ -304,8 +469,15 @@ class EpgManager @Inject constructor(
     private fun fetchAndParseXtreamEpgEndpoint(
         url: String,
         channel: ChannelEntity,
-        nowUtcMillis: Long
+        nowUtcMillis: Long,
+        includePast: Boolean = false,
+        daysBack: Int = 7
     ): List<EpgProgramEntity> {
+        val minStopTs = if (includePast) {
+            nowUtcMillis - (daysBack.coerceIn(1, 7) + 1L) * 24L * 3600L * 1000L
+        } else {
+            nowUtcMillis
+        }
         return runCatching {
             okHttpClient.newCall(Request.Builder().url(url).header("User-Agent", "VLC/3.0.20").build()).execute().use { res ->
                 if (!res.isSuccessful) return emptyList()
@@ -325,7 +497,12 @@ class EpgManager @Inject constructor(
                         val stopTs = parseXtreamTimestampMillis(obj.get("stop_timestamp"))
                             ?: parseXtreamDateTimeUtc(obj.get("end")?.takeIf { !it.isJsonNull }?.asString)
                         val decodedTitle = decodeBase64IfNeeded(titleRaw)
-                        if (decodedTitle.isNotBlank() && startTs > 0L && stopTs > startTs && stopTs > nowUtcMillis) {
+                        val inRange = if (includePast) {
+                            stopTs >= minStopTs && startTs <= nowUtcMillis + 12L * 3600L * 1000L
+                        } else {
+                            stopTs > nowUtcMillis
+                        }
+                        if (decodedTitle.isNotBlank() && startTs > 0L && stopTs > startTs && inRange) {
                             result.add(
                                 EpgProgramEntity(
                                     id = "${channel.id}_$startTs",
@@ -424,7 +601,7 @@ class EpgManager @Inject constructor(
                 return Triple("${uri.scheme}://${uri.host}$portPart", user, pass)
             }
         }
-        // Fallback 2: parse /live/{user}/{pass}/{streamId}.ts
+        // Fallback 2: parse /live/{user}/{pass}/{streamId}.ts or /{user}/{pass}/{streamId}.ts
         runCatching {
             val uri = Uri.parse(streamUrl)
             val segments = uri.pathSegments
@@ -435,6 +612,17 @@ class EpgManager @Inject constructor(
                     "${uri.scheme}://${uri.host}$portPart",
                     segments[liveIdx + 1],
                     segments[liveIdx + 2]
+                )
+            }
+            if (segments.size == 3 &&
+                segments[2].substringBefore(".").all(Char::isDigit) &&
+                uri.scheme != null && uri.host != null
+            ) {
+                val portPart = if (uri.port != -1) ":${uri.port}" else ""
+                return Triple(
+                    "${uri.scheme}://${uri.host}$portPart",
+                    segments[0],
+                    segments[1]
                 )
             }
         }
