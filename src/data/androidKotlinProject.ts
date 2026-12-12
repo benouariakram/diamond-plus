@@ -172,8 +172,8 @@ android {
         applicationId = "com.diamondplus.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 240
-        versionName = "2.4.0"
+        versionCode = 250
+        versionName = "2.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -1475,7 +1475,7 @@ jobs:
       - name: Upload DiamondPlus APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DiamondPlus-v2.4.0-debug-apk
+          name: DiamondPlus-v2.5.0-debug-apk
           path: android-tv-app/app/build/outputs/apk/debug/app-debug.apk`,
   },
 ];

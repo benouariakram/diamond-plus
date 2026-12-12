@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.diamondplus.player.BuildConfig
 import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.data.local.PlayerLocalSettings
 import com.diamondplus.player.data.local.SavedPlaylistConfig
@@ -48,7 +49,12 @@ import com.diamondplus.player.data.remote.DiamondCloudSyncService
 import com.diamondplus.player.data.remote.XtreamServerAccountInfo
 import com.diamondplus.player.ui.theme.*
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private enum class SettingsTab(val titleEn: String, val titleFr: String, val icon: ImageVector) {
     ACCOUNT("Account & License", "Compte & Licence", Icons.Rounded.Person),
@@ -478,12 +484,36 @@ private fun AccountSettingsPane(
                     )
                 }
                 if (accountInfo != null) {
+                    val isFr = isFrenchLanguage(LocalAppLanguage.current)
+                    val expDateText = formatEpochSecDate(accountInfo.expDateEpochSec, isFr)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Username", "Identifiant"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = accountInfo.username.ifBlank { activePlaylist?.username.orEmpty() }.ifBlank { "-" },
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("Connections", "Connexions"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            text = "${accountInfo.activeConnections}/${accountInfo.maxConnections} · ${accountInfo.expiresDisplay}",
+                            text = "${accountInfo.activeConnections}/${accountInfo.maxConnections}",
                             color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Account Expires", "Expiration Compte"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "$expDateText (${accountInfo.expiresDisplay})",
+                            color = DiamondProColors.GoldPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -571,6 +601,11 @@ private fun AccountSettingsPane(
                     Text(tr("Validity", "Validité"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                     Text(expiryDaysLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(tr("App Version", "Version Application"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                Text("v${BuildConfig.VERSION_NAME}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1267,4 +1302,501 @@ private fun ClearMetricCard(
         }
     }
 }
+
+private fun formatEpochSecDate(epochSec: Long, isFr: Boolean): String {
+    if (epochSec <= 0L) return if (isFr) "Illimitée" else "Unlimited"
+    return runCatching {
+        val locale = if (isFr) Locale.FRENCH else Locale.ENGLISH
+        val fmt = DateTimeFormatter.ofPattern("dd MMM yyyy · HH:mm", locale)
+            .withZone(ZoneId.systemDefault())
+        fmt.format(Instant.ofEpochSecond(epochSec))
+    }.getOrElse {
+        if (isFr) "Illimitée" else "Unlimited"
+    }
+}
+
+private fun formatDeviceExpirationDate(rawExpiresAt: String, isLifetime: Boolean, isFr: Boolean): String {
+    if (isLifetime) return if (isFr) "Illimitée (À vie)" else "Unlimited (Lifetime)"
+    val cleaned = rawExpiresAt.trim()
+    if (cleaned.isBlank()) return if (isFr) "Essai 15 jours" else "15-Day Trial"
+    return runCatching {
+        val locale = if (isFr) Locale.FRENCH else Locale.ENGLISH
+        val instant = if (cleaned.contains("T")) {
+            Instant.parse(cleaned)
+        } else {
+            LocalDate.parse(cleaned.take(10)).atStartOfDay(ZoneOffset.UTC).toInstant()
+        }
+        DateTimeFormatter.ofPattern("dd MMM yyyy", locale)
+            .withZone(ZoneId.systemDefault())
+            .format(instant)
+    }.getOrElse { cleaned }
+}
+
+@Composable
+fun AccountInfoProScreen(
+    credentials: DeviceCredentials,
+    planLabel: String,
+    expiryDaysLabel: String,
+    licenseExpiresAtRaw: String,
+    isLifetime: Boolean,
+    isExpired: Boolean,
+    activePlaylist: SavedPlaylistConfig?,
+    accountInfo: XtreamServerAccountInfo?,
+    onRefreshAccount: suspend () -> Unit = {},
+    onOpenPlaylists: () -> Unit = {},
+    onOpenUpgrade: () -> Unit = {},
+    onClose: () -> Unit
+) {
+    BackHandler { onClose() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val layoutClass = rememberDeviceLayoutClass()
+    val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
+    val isShortHeight = rememberIsShortHeightPhone()
+    val isFr = isFrenchLanguage(LocalAppLanguage.current)
+    var refreshing by remember { mutableStateOf(false) }
+
+    val iptvStatus = accountInfo?.status?.ifBlank {
+        if (activePlaylist != null) tr("Loaded", "Chargée") else tr("None", "Aucune")
+    } ?: if (activePlaylist != null) tr("Loaded", "Chargée") else tr("None", "Aucune")
+    val isIptvExpired = accountInfo?.expiresDisplay.equals("Expired", ignoreCase = true) ||
+        iptvStatus.equals("Expired", ignoreCase = true) ||
+        iptvStatus.equals("Disabled", ignoreCase = true)
+    val iptvExpiryDateText = if (accountInfo != null) {
+        formatEpochSecDate(accountInfo.expDateEpochSec, isFr)
+    } else if (activePlaylist?.type.equals("xtream", ignoreCase = true)) {
+        tr("Tap Refresh to check server", "Cliquez sur Actualiser pour vérifier")
+    } else if (activePlaylist != null) {
+        tr("Managed by M3U provider", "Gérée par le fournisseur M3U")
+    } else {
+        tr("No active playlist", "Aucune playlist active")
+    }
+
+    val licenseExpiryDateText = formatDeviceExpirationDate(licenseExpiresAtRaw, isLifetime, isFr)
+
+    @Composable
+    fun InfoKeyValRow(label: String, value: String, valueColor: Color = Color.White) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = value,
+                color = valueColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+
+    val iptvAccountCard: @Composable (Modifier) -> Unit = { mod ->
+        Column(
+            modifier = mod
+                .clip(RoundedCornerShape(18.dp))
+                .background(DiamondProColors.BgDeepPanel)
+                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(18.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.SurfaceElevated)
+                            .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(19.dp))
+                    }
+                    Column {
+                        Text(
+                            text = tr("IPTV Account Details", "Détails du compte IPTV"),
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = tr("Active playlist & server expiration", "Playlist active et date d'expiration"),
+                            color = DiamondProColors.TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isIptvExpired) DiamondProColors.CrimsonTint else DiamondProColors.EmeraldTint)
+                        .border(
+                            1.dp,
+                            if (isIptvExpired) DiamondProColors.CrimsonBorder else DiamondProColors.EmeraldBorder,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = iptvStatus,
+                        color = if (isIptvExpired) Color(0xFFFCA5A5) else DiamondProColors.Emerald,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
+            HorizontalDivider(color = DiamondProColors.BorderSubtle)
+
+            InfoKeyValRow(
+                label = tr("Playlist Name", "Nom de la playlist"),
+                value = activePlaylist?.name ?: tr("None", "Aucune")
+            )
+            InfoKeyValRow(
+                label = tr("Type", "Type"),
+                value = when {
+                    activePlaylist?.type.equals("xtream", true) -> "Xtream Codes API"
+                    activePlaylist != null -> "M3U / M3U8"
+                    else -> tr("Demo", "Démo")
+                },
+                valueColor = DiamondProColors.NeonCyan
+            )
+            val usernameDisplay = accountInfo?.username?.trim()?.ifBlank { null }
+                ?: activePlaylist?.username?.trim()?.ifBlank { null }
+                ?: "-"
+            val hostDisplay = accountInfo?.serverBaseUrl?.trim()?.ifBlank { null }
+                ?: activePlaylist?.serverUrl?.trim()?.ifBlank { null }
+                ?: activePlaylist?.m3uUrl?.trim()?.ifBlank { null }
+                ?: "-"
+            InfoKeyValRow(
+                label = tr("Username", "Identifiant"),
+                value = usernameDisplay
+            )
+            InfoKeyValRow(
+                label = tr("Host / Server", "Hôte / Serveur"),
+                value = hostDisplay
+            )
+            if (accountInfo != null) {
+                InfoKeyValRow(
+                    label = tr("Connections", "Connexions actives / max"),
+                    value = "${accountInfo.activeConnections} / ${accountInfo.maxConnections}"
+                )
+                if (accountInfo.createdAtEpochSec > 0L) {
+                    InfoKeyValRow(
+                        label = tr("Created Date", "Date de création"),
+                        value = formatEpochSecDate(accountInfo.createdAtEpochSec, isFr)
+                    )
+                }
+            }
+
+            // Highlighted Account Expiration Date Box
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(DiamondProColors.BgMidnight)
+                    .border(
+                        1.dp,
+                        if (isIptvExpired) DiamondProColors.CrimsonBorder else DiamondProColors.GoldBorder,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = tr("ACCOUNT EXPIRATION DATE", "DATE D'EXPIRATION DU COMPTE"),
+                    color = if (isIptvExpired) Color(0xFFFCA5A5) else DiamondProColors.NeonCyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = iptvExpiryDateText,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (accountInfo != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(
+                                    1.dp,
+                                    if (isIptvExpired) DiamondProColors.CrimsonBorder else DiamondProColors.EmeraldBorder,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = accountInfo.expiresDisplay,
+                                color = if (isIptvExpired) Color(0xFFFCA5A5) else DiamondProColors.Emerald,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        if (!refreshing) {
+                            refreshing = true
+                            scope.launch {
+                                try {
+                                    onRefreshAccount()
+                                } finally {
+                                    refreshing = false
+                                }
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                    border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .diamondFocusable(RoundedCornerShape(12.dp))
+                ) {
+                    if (refreshing) {
+                        CircularProgressIndicator(
+                            color = DiamondProColors.NeonCyan,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("Refresh", "Actualiser"), color = DiamondProColors.NeonCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = onOpenPlaylists,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                    border = BorderStroke(1.dp, DiamondProColors.BorderLight),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .diamondFocusable(RoundedCornerShape(12.dp))
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("Edit Playlist", "Modifier"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    val deviceLicenseCard: @Composable (Modifier) -> Unit = { mod ->
+        Column(
+            modifier = mod
+                .clip(RoundedCornerShape(18.dp))
+                .background(DiamondProColors.BgDeepPanel)
+                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(18.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.SurfaceElevated)
+                            .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Verified, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text(
+                            text = tr("App License & Device", "Licence & Appareil"),
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "DIAMONDPlus v${BuildConfig.VERSION_NAME}",
+                            color = DiamondProColors.NeonCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = DiamondProColors.BorderSubtle)
+
+            CopyValueRow(
+                label = tr("MAC Address", "Adresse MAC"),
+                value = credentials.macAddress,
+                onCopy = { copyToClipboard(context, "MAC", credentials.macAddress) }
+            )
+            CopyValueRow(
+                label = "Device Key",
+                value = credentials.deviceKey,
+                onCopy = { copyToClipboard(context, "Device Key", credentials.deviceKey) }
+            )
+
+            InfoKeyValRow(
+                label = tr("License Plan", "Offre Licence"),
+                value = planLabel,
+                valueColor = if (isLifetime) DiamondProColors.Emerald else DiamondProColors.GoldPrimary
+            )
+            InfoKeyValRow(
+                label = tr("Remaining Validity", "Validité restante"),
+                value = expiryDaysLabel,
+                valueColor = if (isExpired) Color(0xFFFCA5A5) else DiamondProColors.Emerald
+            )
+            InfoKeyValRow(
+                label = tr("App Version", "Version App"),
+                value = "v${BuildConfig.VERSION_NAME}"
+            )
+
+            // Highlighted Device License Expiration Date Box
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(DiamondProColors.BgMidnight)
+                    .border(
+                        1.dp,
+                        if (isExpired) DiamondProColors.CrimsonBorder else DiamondProColors.EmeraldBorder,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = tr("APP LICENSE EXPIRATION DATE", "DATE D'EXPIRATION DE LA LICENCE"),
+                    color = if (isExpired) Color(0xFFFCA5A5) else DiamondProColors.Emerald,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = licenseExpiryDateText,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            if (!isLifetime) {
+                OutlinedButton(
+                    onClick = onOpenUpgrade,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                    border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .diamondFocusable(RoundedCornerShape(12.dp))
+                ) {
+                    Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = tr("Activate / Extend License", "Activer / Prolonger la licence"),
+                        color = DiamondProColors.NeonCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DiamondProColors.BgMidnight)
+            .padding(horizontal = if (isCompact) 14.dp else 24.dp, vertical = if (isShortHeight) 12.dp else 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                DiamondProLogo(compact = true, showProBadge = true)
+                Text(
+                    text = tr("Account Info", "Informations du compte"),
+                    color = Color.White,
+                    fontSize = if (isCompact) 18.sp else 22.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            CloseCircleButton(onClick = onClose)
+        }
+
+        HorizontalDivider(color = DiamondProColors.BorderSubtle)
+
+        if (isCompact || isShortHeight) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                iptvAccountCard(Modifier.fillMaxWidth())
+                deviceLicenseCard(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                iptvAccountCard(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                )
+                deviceLicenseCard(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                )
+            }
+        }
+    }
+}
+
 

@@ -4,6 +4,8 @@ import {
   Check,
   Cloud,
   Edit3,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   LogOut,
@@ -157,6 +159,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
   const [plServerUrl, setPlServerUrl] = useState('');
   const [plUsername, setPlUsername] = useState('');
   const [plPassword, setPlPassword] = useState('');
+  const [showPlPassword, setShowPlPassword] = useState(false);
   const [plPinProtected, setPlPinProtected] = useState(false);
   const [plDefault, setPlDefault] = useState(false);
   const [plError, setPlError] = useState('');
@@ -259,6 +262,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
 
   const openPlaylistModal = (type: PlaylistType, existing?: DiamondPlaylist) => {
     setPlError('');
+    setShowPlPassword(Boolean(existing));
     setModalMode(type);
     if (existing) {
       setEditingPlaylist(existing);
@@ -901,9 +905,10 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       type="button"
                       onClick={() => openPlaylistModal(pl.type, pl)}
                       title={t(lang, 'Edit', 'Modifier')}
-                      className="p-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-[#94A3B8] hover:text-white rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-xs font-bold text-[#94A3B8] hover:text-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      <Edit3 className="w-4 h-4" />
+                      <Edit3 className="w-3.5 h-3.5 text-[#00E5FF]" />
+                      {t(lang, 'Edit', 'Modifier')}
                     </button>
                     <button
                       type="button"
@@ -1201,14 +1206,24 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                       <label className="text-sm font-bold text-white">
                         {t(lang, 'Password', 'Mot de passe')}
                       </label>
-                      <input
-                        type="password"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.PASSWORD_MAX}
-                        value={plPassword}
-                        onChange={(e) => setPlPassword(e.target.value)}
-                        className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base text-white"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showPlPassword ? 'text' : 'password'}
+                          required
+                          maxLength={BLUEPRINT_LIMITS.PASSWORD_MAX}
+                          value={plPassword}
+                          onChange={(e) => setPlPassword(e.target.value)}
+                          className="w-full px-4 py-3 pr-11 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPlPassword((prev) => !prev)}
+                          aria-label={t(lang, 'Toggle password visibility', 'Afficher/masquer le mot de passe')}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#00E5FF] cursor-pointer"
+                        >
+                          {showPlPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </>

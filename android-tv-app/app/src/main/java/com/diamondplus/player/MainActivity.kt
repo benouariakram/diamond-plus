@@ -64,6 +64,7 @@ private enum class ProRoute {
     PLAYLISTS,
     UPGRADE,
     SETTINGS,
+    ACCOUNT_INFO,
     LIVE_TV,
     MULTI_SCREEN,
     DOWNLOADS,
@@ -212,7 +213,7 @@ private fun mergeCloudAndLocalPlaylists(
 }
 
 private fun playlistListSignature(list: List<SavedPlaylistConfig>): String =
-    list.joinToString(";") { "${it.id}:${it.type}:${it.m3uUrl}:${it.serverUrl}:${it.username}:${it.isActive}" }
+    list.joinToString(";") { "${it.id}:${it.name}:${it.type}:${it.m3uUrl}:${it.serverUrl}:${it.username}:${it.password}:${it.isActive}" }
 
 @Composable
 private fun DiamondProRootHost(
@@ -626,7 +627,7 @@ private fun DiamondProRootHost(
             .ifBlank { "ts" }
 
         if (activePl != null) {
-            val activeSig = "${activePl.id}|${activePl.type}|${activePl.m3uUrl}|${activePl.serverUrl}|${activePl.username}|$streamFmt"
+            val activeSig = "${activePl.id}|${activePl.type}|${activePl.m3uUrl}|${activePl.serverUrl}|${activePl.username}|${activePl.password}|$streamFmt"
             val canReuseRoomCache = !shouldForceNetwork &&
                 effectiveSettings.cachedPlaylistSignature == activeSig &&
                 (System.currentTimeMillis() - effectiveSettings.lastCatalogSyncEpochMs) < 24L * 3600L * 1000L
@@ -795,6 +796,7 @@ private fun DiamondProRootHost(
                     onOpenDeviceUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
                     onReload = { triggerManualRefresh() },
                     onOpenSettings = { route = ProRoute.SETTINGS },
+                    onOpenAccountInfo = { route = ProRoute.ACCOUNT_INFO },
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
                     onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
@@ -833,6 +835,22 @@ private fun DiamondProRootHost(
                         Toast.makeText(context, "Playlist ajoutée et synchronisée avec le portail web...", Toast.LENGTH_SHORT).show()
                         scope.launch { runCatching { viewModel.pushPlaylistsToCloud(updatedList) } }
                         persistSettingsAndReload(localSettings.copy(playlists = updatedList, cachedPlaylistSignature = ""))
+                    },
+                    onEditPlaylist = { editedPl ->
+                        val updatedList = localSettings.playlists.map {
+                            if (it.id == editedPl.id) editedPl else it
+                        }
+                        Toast.makeText(
+                            context,
+                            trLang(localSettings.language, "Playlist updated and synced", "Playlist mise à jour et synchronisée"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        scope.launch { runCatching { viewModel.pushPlaylistsToCloud(updatedList) } }
+                        if (editedPl.isActive || updatedList.size == 1) {
+                            persistSettingsAndReload(localSettings.copy(playlists = updatedList, cachedPlaylistSignature = ""))
+                        } else {
+                            persistSettingsOnly(localSettings.copy(playlists = updatedList))
+                        }
                     },
                     onSelectPlaylist = { targetId ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = it.id == targetId) }
@@ -1004,6 +1022,35 @@ private fun DiamondProRootHost(
                         }
                     )
                 }
+            }
+
+            ProRoute.ACCOUNT_INFO -> {
+                val licenseExpiresAtRaw = (startupState as? AppStartupState.Ready)?.expiresAt.orEmpty()
+                AccountInfoProScreen(
+                    credentials = credentials,
+                    planLabel = planLabel,
+                    expiryDaysLabel = remainingDaysStatusLabel,
+                    licenseExpiresAtRaw = licenseExpiresAtRaw,
+                    isLifetime = isLifetime,
+                    isExpired = isLicenseExpired,
+                    activePlaylist = activePlaylist,
+                    accountInfo = accountInfo,
+                    onRefreshAccount = {
+                        runCatching { viewModel.syncNow() }
+                        val latest = activePlaylist?.let { m3uParser.refreshXtreamAccountInfo(it) }
+                        if (latest != null) {
+                            accountInfo = latest
+                        }
+                        Toast.makeText(
+                            context,
+                            trLang(localSettings.language, "Account info updated", "Informations du compte actualisées"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onOpenPlaylists = { route = ProRoute.PLAYLISTS },
+                    onOpenUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
+                    onClose = { route = ProRoute.HOME }
+                )
             }
 
             ProRoute.LIVE_TV, ProRoute.REPLAY -> {

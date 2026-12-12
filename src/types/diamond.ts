@@ -61,9 +61,9 @@ export interface PortalSettings {
 
 export const DEFAULT_PORTAL_SETTINGS: PortalSettings = {
   downloaderCode: '849201',
-  appVersion: '2.4.0',
+  appVersion: '2.5.0',
   apkDownloadUrl:
-    'https://github.com/benouariakram/diamond-plus/releases/latest/download/DiamondPlus-v2.4.0.apk',
+    'https://github.com/benouariakram/diamond-plus/releases/latest/download/DiamondPlus-v2.5.0.apk',
   trialDays: 15,
   priceYearlyMad: '4,00 $',
   priceYearlyEur: '4,00 $',

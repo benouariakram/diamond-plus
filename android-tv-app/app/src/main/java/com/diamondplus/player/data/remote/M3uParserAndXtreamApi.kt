@@ -39,7 +39,9 @@ data class XtreamServerAccountInfo(
     val isTrial: Boolean = false,
     val activeConnections: Int = 1,
     val maxConnections: Int = 1,
-    val expiresDisplay: String = "Unlimited"
+    val expiresDisplay: String = "Unlimited",
+    val username: String = "",
+    val createdAtEpochSec: Long = 0L
 )
 
 data class CatalogBundle(
@@ -392,6 +394,11 @@ class M3uParser @Inject constructor(
         }.getOrElse { -1L }
     }
 
+    suspend fun refreshXtreamAccountInfo(config: SavedPlaylistConfig): XtreamServerAccountInfo? =
+        withContext(Dispatchers.IO) {
+            fetchXtreamAccountInfo(config)
+        }
+
     private fun fetchXtreamAccountInfo(config: SavedPlaylistConfig): XtreamServerAccountInfo? {
         val creds = if (config.type.equals("xtream", ignoreCase = true)) {
             val base = normalizeUrlScheme(config.serverUrl).trimEnd('/')
@@ -410,6 +417,7 @@ class M3uParser @Inject constructor(
                 val userInfo = root.getAsJsonObject("user_info") ?: return@use null
                 val status = userInfo.get("status")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
                 val expEpoch = userInfo.get("exp_date")?.takeIf { !it.isJsonNull }?.asString?.toLongOrNull() ?: 0L
+                val createdEpoch = userInfo.get("created_at")?.takeIf { !it.isJsonNull }?.asString?.toLongOrNull() ?: 0L
                 val isTrial = userInfo.get("is_trial")?.takeIf { !it.isJsonNull }?.asString == "1"
                 val activeConns = userInfo.get("active_cons")?.takeIf { !it.isJsonNull }?.asString?.toIntOrNull() ?: 0
                 val maxConns = userInfo.get("max_connections")?.takeIf { !it.isJsonNull }?.asString?.toIntOrNull() ?: 1
@@ -417,10 +425,15 @@ class M3uParser @Inject constructor(
                 val expiresDisplay = if (expEpoch <= 0L) {
                     "Unlimited"
                 } else {
-                    val remainingSec = (expEpoch - System.currentTimeMillis() / 1000L).coerceAtLeast(0L)
-                    val days = remainingSec / 86400L
-                    val hours = (remainingSec % 86400L) / 3600L
-                    if (days > 0) "${days}d ${hours}h" else "${hours}h"
+                    val nowSec = System.currentTimeMillis() / 1000L
+                    if (expEpoch <= nowSec) {
+                        "Expired"
+                    } else {
+                        val remainingSec = expEpoch - nowSec
+                        val days = remainingSec / 86400L
+                        val hours = (remainingSec % 86400L) / 3600L
+                        if (days > 0) "${days}d ${hours}h" else "${hours}h"
+                    }
                 }
 
                 XtreamServerAccountInfo(
@@ -430,7 +443,9 @@ class M3uParser @Inject constructor(
                     isTrial = isTrial,
                     activeConnections = activeConns,
                     maxConnections = maxConns.coerceAtLeast(1),
-                    expiresDisplay = expiresDisplay
+                    expiresDisplay = expiresDisplay,
+                    username = creds.second,
+                    createdAtEpochSec = createdEpoch
                 )
             }
         }.getOrNull()

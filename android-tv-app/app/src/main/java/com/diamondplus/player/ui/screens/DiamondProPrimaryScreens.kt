@@ -35,11 +35,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.diamondplus.player.BuildConfig
 import com.diamondplus.player.R
 import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.data.local.SavedPlaylistConfig
@@ -321,6 +324,7 @@ fun HomeBrowseScreen(
     onOpenDeviceUpgrade: () -> Unit,
     onReload: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAccountInfo: () -> Unit = {},
     onOpenPlaylists: () -> Unit,
     onOpenMultiScreen: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -610,6 +614,7 @@ fun HomeBrowseScreen(
                 RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = tr("Downloads", "Téléch."), badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay, modifier = Modifier.width(64.dp))
+                RailNavItem(icon = Icons.Rounded.AccountCircle, label = tr("Account Info", "Compte"), onClick = onOpenAccountInfo, modifier = Modifier.width(72.dp))
                 RailNavItem(icon = Icons.Rounded.Settings, label = tr("Settings", "Réglages"), onClick = onOpenSettings, modifier = Modifier.width(66.dp))
             }
         }
@@ -669,8 +674,18 @@ fun HomeBrowseScreen(
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    RailNavItem(icon = Icons.Rounded.AccountCircle, label = tr("Account Info", "Mon Compte"), onClick = onOpenAccountInfo)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.Settings, label = tr("Settings", "Paramètres"), onClick = onOpenSettings)
                 }
+
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    color = DiamondProColors.TextMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
             }
 
             // Main Right Content Area
@@ -1142,6 +1157,7 @@ fun PlaylistsQrSplitScreen(
     autoLoadPlaylist: Boolean,
     onToggleAutoLoad: (Boolean) -> Unit,
     onAddPlaylist: (SavedPlaylistConfig) -> Unit,
+    onEditPlaylist: (SavedPlaylistConfig) -> Unit = {},
     onSelectPlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onReloadPlaylists: () -> Unit,
@@ -1153,6 +1169,7 @@ fun PlaylistsQrSplitScreen(
     val isShortHeight = rememberIsShortHeightPhone()
     val portalUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}?mac=${credentials.macAddress}&key=${credentials.deviceKey}"
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingPlaylist by remember { mutableStateOf<SavedPlaylistConfig?>(null) }
 
     val goldQrPane: @Composable (Modifier) -> Unit = { modifier ->
         Column(
@@ -1298,24 +1315,54 @@ fun PlaylistsQrSplitScreen(
                                             if (pl.isActive) DiamondProColors.GoldBorder else DiamondProColors.BorderSubtle,
                                             RoundedCornerShape(12.dp)
                                         )
-                                        .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) { onSelectPlaylist(pl.id) }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(pl.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) { onSelectPlaylist(pl.id) }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = pl.name,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         Text(
                                             text = if (pl.type == "xtream") "Xtream · ${pl.username}" else "M3U Playlist",
                                             color = if (pl.isActive) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
-                                            fontSize = 11.sp
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { editingPlaylist = pl },
+                                        modifier = Modifier.size(32.dp).diamondFocusable(RoundedCornerShape(8.dp))
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = tr("Edit", "Modifier"),
+                                            tint = DiamondProColors.NeonCyan,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                     IconButton(
                                         onClick = { onDeletePlaylist(pl.id) },
-                                        modifier = Modifier.size(28.dp).diamondFocusable(RoundedCornerShape(8.dp))
+                                        modifier = Modifier.size(32.dp).diamondFocusable(RoundedCornerShape(8.dp))
                                     ) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = DiamondProColors.Crimson, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = tr("Delete", "Supprimer"),
+                                            tint = DiamondProColors.Crimson,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             }
@@ -1389,12 +1436,22 @@ fun PlaylistsQrSplitScreen(
         }
     }
 
-    if (showAddDialog) {
+    if (showAddDialog || editingPlaylist != null) {
+        val editing = editingPlaylist
         AddPlaylistDialog(
-            onDismiss = { showAddDialog = false },
-            onSave = { config ->
-                onAddPlaylist(config)
+            initialPlaylist = editing,
+            onDismiss = {
                 showAddDialog = false
+                editingPlaylist = null
+            },
+            onSave = { config ->
+                if (editing != null) {
+                    onEditPlaylist(config)
+                    editingPlaylist = null
+                } else {
+                    onAddPlaylist(config)
+                    showAddDialog = false
+                }
             }
         )
     }
@@ -1402,17 +1459,25 @@ fun PlaylistsQrSplitScreen(
 
 @Composable
 private fun AddPlaylistDialog(
+    initialPlaylist: SavedPlaylistConfig? = null,
     onDismiss: () -> Unit,
     onSave: (SavedPlaylistConfig) -> Unit
 ) {
     val context = LocalContext.current
-    var type by remember { mutableStateOf("m3u") }
-    var name by remember { mutableStateOf("") }
-    var m3uUrl by remember { mutableStateOf("") }
-    var epgUrl by remember { mutableStateOf("") }
-    var serverUrl by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val appLanguage = LocalAppLanguage.current
+    val isEditing = initialPlaylist != null
+    var type by remember(initialPlaylist?.id) {
+        mutableStateOf(
+            if (initialPlaylist?.type.equals("xtream", ignoreCase = true)) "xtream" else "m3u"
+        )
+    }
+    var name by remember(initialPlaylist?.id) { mutableStateOf(initialPlaylist?.name.orEmpty()) }
+    var m3uUrl by remember(initialPlaylist?.id) { mutableStateOf(initialPlaylist?.m3uUrl.orEmpty()) }
+    var epgUrl by remember(initialPlaylist?.id) { mutableStateOf(initialPlaylist?.epgUrl.orEmpty()) }
+    var serverUrl by remember(initialPlaylist?.id) { mutableStateOf(initialPlaylist?.serverUrl.orEmpty()) }
+    var username by remember(initialPlaylist?.id) { mutableStateOf(initialPlaylist?.username.orEmpty()) }
+    var password by remember(initialPlaylist?.id) { mutableStateOf(initialPlaylist?.password.orEmpty()) }
+    var showPassword by remember(initialPlaylist?.id) { mutableStateOf(isEditing) }
 
     fun withHttpScheme(raw: String): String {
         val cleaned = raw.trim()
@@ -1425,6 +1490,16 @@ private fun AddPlaylistDialog(
             "http://$cleaned"
         }
     }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedBorderColor = DiamondProColors.NeonCyan,
+        unfocusedBorderColor = DiamondProColors.BorderLight,
+        focusedLabelColor = DiamondProColors.NeonCyan,
+        unfocusedLabelColor = DiamondProColors.TextSecondary,
+        cursorColor = DiamondProColors.NeonCyan
+    )
 
     Dialog(onDismissRequest = onDismiss) {
         ImmersiveDialogBars()
@@ -1439,7 +1514,12 @@ private fun AddPlaylistDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Ajouter une Playlist", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isEditing) tr("Edit Playlist", "Modifier la Playlist") else tr("Add Playlist", "Ajouter une Playlist"),
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 CloseCircleButton(onClick = onDismiss)
             }
 
@@ -1464,8 +1544,9 @@ private fun AddPlaylistDialog(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Nom de la playlist") },
+                label = { Text(tr("Playlist Name", "Nom de la playlist")) },
                 singleLine = true,
+                colors = fieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -1475,35 +1556,54 @@ private fun AddPlaylistDialog(
                     onValueChange = { m3uUrl = it },
                     label = { Text("URL M3U / M3U8 (http://...)") },
                     singleLine = true,
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = epgUrl,
                     onValueChange = { epgUrl = it },
-                    label = { Text("URL EPG XMLTV (optionnelle)") },
+                    label = { Text(tr("XMLTV EPG URL (optional)", "URL EPG XMLTV (optionnelle)")) },
                     singleLine = true,
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 OutlinedTextField(
                     value = serverUrl,
                     onValueChange = { serverUrl = it },
-                    label = { Text("URL Serveur (http://host:port)") },
+                    label = { Text(tr("Host / Server URL (http://host:port)", "Hôte / URL Serveur (http://host:port)")) },
                     singleLine = true,
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("Identifiant") },
+                    label = { Text(tr("Username", "Identifiant")) },
                     singleLine = true,
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Mot de passe") },
+                    label = { Text(tr("Password", "Mot de passe")) },
                     singleLine = true,
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { showPassword = !showPassword },
+                            modifier = Modifier.size(30.dp).diamondFocusable(RoundedCornerShape(8.dp))
+                        ) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = tr("Show/Hide password", "Afficher/Masquer"),
+                                tint = DiamondProColors.TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    },
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1513,7 +1613,7 @@ private fun AddPlaylistDialog(
                     onClick = onDismiss,
                     modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
                 ) {
-                    Text("Annuler", color = DiamondProColors.TextSecondary)
+                    Text(tr("Cancel", "Annuler"), color = DiamondProColors.TextSecondary)
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(
@@ -1530,28 +1630,41 @@ private fun AddPlaylistDialog(
                         if (valid) {
                             onSave(
                                 SavedPlaylistConfig(
-                                    id = "pl_${System.currentTimeMillis()}",
+                                    id = initialPlaylist?.id ?: "pl_${System.currentTimeMillis()}",
                                     name = safeName,
                                     type = type,
-                                    m3uUrl = normalizedM3u,
-                                    epgUrl = normalizedEpg,
-                                    serverUrl = normalizedServer,
-                                    username = username.trim(),
-                                    password = password.trim(),
-                                    isActive = true
+                                    m3uUrl = if (type == "m3u") normalizedM3u else "",
+                                    epgUrl = if (type == "m3u") normalizedEpg else "",
+                                    serverUrl = if (type == "xtream") normalizedServer else "",
+                                    username = if (type == "xtream") username.trim() else "",
+                                    password = if (type == "xtream") password.trim() else "",
+                                    isActive = initialPlaylist?.isActive ?: true
                                 )
                             )
                         } else {
                             Toast.makeText(
                                 context,
-                                if (type == "m3u") "Veuillez saisir une URL M3U valide." else "Veuillez saisir l'URL serveur et l'identifiant Xtream.",
+                                if (type == "m3u") {
+                                    trLang(
+                                        appLanguage,
+                                        "Please enter a valid M3U URL.",
+                                        "Veuillez saisir une URL M3U valide."
+                                    )
+                                } else {
+                                    trLang(
+                                        appLanguage,
+                                        "Please enter Xtream server URL and username.",
+                                        "Veuillez saisir l'URL serveur et l'identifiant Xtream."
+                                    )
+                                },
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
+                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                    modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
                 ) {
-                    Text("Enregistrer", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
+                    Text(tr("Save", "Enregistrer"), color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
                 }
             }
         }
