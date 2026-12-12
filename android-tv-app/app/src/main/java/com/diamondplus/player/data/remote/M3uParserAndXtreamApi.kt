@@ -195,6 +195,7 @@ class M3uParser @Inject constructor(
         config: SavedPlaylistConfig,
         preferredStreamFormat: String = "ts",
         favoriteChannelIds: Set<String> = emptySet(),
+        favoriteVodIds: Set<String> = emptySet(),
         onProgress: (stepIndex: Int, progressPct: Int, message: String) -> Unit = { _, _, _ -> }
     ): CatalogImportSummary = withContext(Dispatchers.IO) {
         val liveExt = if (preferredStreamFormat.equals("m3u8", ignoreCase = true)) "m3u8" else "ts"
@@ -207,6 +208,7 @@ class M3uParser @Inject constructor(
                 playlistName = config.name,
                 liveExt = liveExt,
                 favoriteChannelIds = favoriteChannelIds,
+                favoriteVodIds = favoriteVodIds,
                 onProgress = onProgress
             )
         }
@@ -227,6 +229,7 @@ class M3uParser @Inject constructor(
                     playlistName = config.name,
                     liveExt = liveExt,
                     favoriteChannelIds = favoriteChannelIds,
+                    favoriteVodIds = favoriteVodIds,
                     onProgress = onProgress
                 )
             }.getOrNull()
@@ -243,6 +246,7 @@ class M3uParser @Inject constructor(
             explicitEpgUrl = config.epgUrl,
             playlistName = config.name,
             favoriteChannelIds = favoriteChannelIds,
+            favoriteVodIds = favoriteVodIds,
             onProgress = onProgress
         )
     }
@@ -258,6 +262,7 @@ class M3uParser @Inject constructor(
         preferredStreamFormat: String = "ts",
         tmdbApiKey: String = "",
         favoriteChannelIds: Set<String> = emptySet(),
+        favoriteVodIds: Set<String> = emptySet(),
         useCachedRoomIfAvailable: Boolean = false,
         onProgress: (stepIndex: Int, progressPct: Int) -> Unit = { _, _ -> }
     ): CatalogBundle = withContext(Dispatchers.IO) {
@@ -291,6 +296,7 @@ class M3uParser @Inject constructor(
             config = config,
             preferredStreamFormat = preferredStreamFormat,
             favoriteChannelIds = favoriteChannelIds,
+            favoriteVodIds = favoriteVodIds,
             onProgress = { step, pct, _ -> onProgress(step, pct) }
         )
 
@@ -471,6 +477,7 @@ class M3uParser @Inject constructor(
         explicitEpgUrl: String,
         playlistName: String,
         favoriteChannelIds: Set<String>,
+        favoriteVodIds: Set<String>,
         onProgress: (Int, Int, String) -> Unit
     ): CatalogImportSummary {
         var lastError: Exception? = null
@@ -482,6 +489,7 @@ class M3uParser @Inject constructor(
                     playlistName = playlistName,
                     userAgent = ua,
                     favoriteChannelIds = favoriteChannelIds,
+                    favoriteVodIds = favoriteVodIds,
                     onProgress = onProgress
                 )
             } catch (e: Exception) {
@@ -497,6 +505,7 @@ class M3uParser @Inject constructor(
         playlistName: String,
         userAgent: String,
         favoriteChannelIds: Set<String>,
+        favoriteVodIds: Set<String>,
         onProgress: (Int, Int, String) -> Unit
     ): CatalogImportSummary {
         val request = Request.Builder()
@@ -595,10 +604,11 @@ class M3uParser @Inject constructor(
 
                                 when {
                                     isSeries -> {
+                                        val serId = "m3u_ser_$totalIndex"
                                         seriesGroups.add(pendingGroup)
                                         vodBatch.add(
                                             VodEntity(
-                                                id = "m3u_ser_$totalIndex",
+                                                id = serId,
                                                 title = pendingName,
                                                 mediaType = "series",
                                                 categoryId = pendingGroup,
@@ -610,16 +620,18 @@ class M3uParser @Inject constructor(
                                                 genre = pendingGroup,
                                                 cast = playlistName,
                                                 streamUrl = trimmed,
+                                                isFavorite = serId in favoriteVodIds,
                                                 containerExtension = normalizeExtension(urlNoQuery.substringAfterLast(".", "mp4"))
                                             )
                                         )
                                         seriesCount++
                                     }
                                     isMovie -> {
+                                        val movId = "m3u_mov_$totalIndex"
                                         movieGroups.add(pendingGroup)
                                         vodBatch.add(
                                             VodEntity(
-                                                id = "m3u_mov_$totalIndex",
+                                                id = movId,
                                                 title = pendingName,
                                                 mediaType = "movie",
                                                 categoryId = pendingGroup,
@@ -631,6 +643,7 @@ class M3uParser @Inject constructor(
                                                 genre = pendingGroup,
                                                 cast = playlistName,
                                                 streamUrl = trimmed,
+                                                isFavorite = movId in favoriteVodIds,
                                                 containerExtension = normalizeExtension(urlNoQuery.substringAfterLast(".", "mp4"))
                                             )
                                         )
@@ -723,6 +736,7 @@ class M3uParser @Inject constructor(
         playlistName: String,
         liveExt: String,
         favoriteChannelIds: Set<String>,
+        favoriteVodIds: Set<String>,
         onProgress: (Int, Int, String) -> Unit
     ): CatalogImportSummary {
         val baseUrl = normalizeUrlScheme(rawServerUrl).trimEnd('/')
@@ -844,9 +858,10 @@ class M3uParser @Inject constructor(
                 }
                 val rating = obj["rating"].orEmpty().ifBlank { obj["rating_5based"].orEmpty() }.ifBlank { "8.0" }
                 val poster = obj["stream_icon"].orEmpty()
+                val vodId = "xt_vod_${streamId}_$movieCount"
                 vodBatch.add(
                     VodEntity(
-                        id = "xt_vod_${streamId}_$movieCount",
+                        id = vodId,
                         title = title,
                         mediaType = "movie",
                         categoryId = catId,
@@ -858,6 +873,7 @@ class M3uParser @Inject constructor(
                         genre = catName,
                         cast = playlistName,
                         streamUrl = "$baseUrl/movie/$encodedUser/$encodedPass/$streamId.$ext",
+                        isFavorite = vodId in favoriteVodIds,
                         streamId = streamId,
                         containerExtension = ext
                     )
@@ -895,9 +911,10 @@ class M3uParser @Inject constructor(
                 val year = obj["releaseDate"].orEmpty().take(4).ifBlank {
                     yearRegex.find(title)?.groupValues?.get(1).orEmpty()
                 }
+                val serEntityId = "xt_ser_${seriesId}_$seriesCount"
                 seriesBatch.add(
                     VodEntity(
-                        id = "xt_ser_${seriesId}_$seriesCount",
+                        id = serEntityId,
                         title = title,
                         mediaType = "series",
                         categoryId = catId,
@@ -911,6 +928,7 @@ class M3uParser @Inject constructor(
                         cast = obj["cast"].orEmpty(),
                         trailerUrl = buildTrailerUrl(obj["youtube_trailer"].orEmpty()),
                         streamUrl = "xtream_series://$baseUrl|$encodedUser|$encodedPass|$seriesId",
+                        isFavorite = serEntityId in favoriteVodIds,
                         streamId = seriesId
                     )
                 )

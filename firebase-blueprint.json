@@ -615,6 +615,11 @@
           "type": "string",
           "maxLength": 50000
         },
+        "userStateJson": {
+          "type": "string",
+          "maxLength": 100000,
+          "description": "JSON-serialized device user state (favorite IDs, recent channel/VOD IDs, and VOD/series watch progress) synced across app updates and reinstalls."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"

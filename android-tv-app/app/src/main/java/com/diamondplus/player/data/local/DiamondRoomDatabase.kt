@@ -202,6 +202,12 @@ interface DiamondMediaDao {
     @Query("UPDATE vod_items SET isFavorite = :favorite WHERE id = :vodId")
     suspend fun setVodFavorite(vodId: String, favorite: Boolean)
 
+    @Query("UPDATE channels SET isFavorite = 1 WHERE id IN (:ids)")
+    suspend fun setChannelsFavoriteByIds(ids: List<String>)
+
+    @Query("UPDATE vod_items SET isFavorite = 1 WHERE id IN (:ids)")
+    suspend fun setVodsFavoriteByIds(ids: List<String>)
+
     @Query("UPDATE channels SET isFavorite = 0 WHERE isFavorite = 1")
     suspend fun clearAllChannelFavorites()
 
@@ -245,6 +251,9 @@ interface DiamondMediaDao {
     @Query("SELECT * FROM watch_progress ORDER BY lastUpdated DESC")
     fun observeAllWatchProgress(): Flow<List<WatchProgressEntity>>
 
+    @Query("SELECT * FROM watch_progress ORDER BY lastUpdated DESC")
+    suspend fun getAllWatchProgress(): List<WatchProgressEntity>
+
     @Query("SELECT * FROM watch_progress WHERE seriesId = :seriesId ORDER BY lastUpdated DESC")
     fun observeSeriesWatchProgress(seriesId: String): Flow<List<WatchProgressEntity>>
 
@@ -253,6 +262,9 @@ interface DiamondMediaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWatchProgress(progress: WatchProgressEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWatchProgressList(items: List<WatchProgressEntity>)
 
     @Query("DELETE FROM watch_progress")
     suspend fun clearWatchProgress()

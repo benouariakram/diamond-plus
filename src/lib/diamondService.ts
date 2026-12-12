@@ -838,22 +838,26 @@ export async function publishDeviceSyncFirestore(
       }
     }
 
-    await setDoc(doc(db, 'deviceSync', syncId), {
-      deviceId: device.id,
-      macAddress: device.macAddress.toUpperCase(),
-      deviceKey: device.deviceKey,
-      ownerId: device.ownerId,
-      pairedClientUid: device.pairedClientUid || '',
-      licenseType: device.licenseType,
-      expiresAt: device.expiresAt,
-      parentalPin: device.parentalPin,
-      theme: device.theme,
-      streamFormat: device.streamFormat,
-      playerEngine: device.playerEngine || 'exoplayer_hw',
-      language: device.language,
-      playlistsJson,
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, 'deviceSync', syncId),
+      {
+        deviceId: device.id,
+        macAddress: device.macAddress.toUpperCase(),
+        deviceKey: device.deviceKey,
+        ownerId: device.ownerId,
+        pairedClientUid: device.pairedClientUid || '',
+        licenseType: device.licenseType,
+        expiresAt: device.expiresAt,
+        parentalPin: device.parentalPin,
+        theme: device.theme,
+        streamFormat: device.streamFormat,
+        playerEngine: device.playerEngine || 'exoplayer_hw',
+        language: device.language,
+        playlistsJson,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
     return { ok: true, syncId };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

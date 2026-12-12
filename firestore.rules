@@ -132,7 +132,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'deviceId', 'macAddress', 'deviceKey', 'ownerId', 'pairedClientUid',
           'licenseType', 'expiresAt', 'parentalPin', 'theme', 'streamFormat',
-          'playerEngine', 'language', 'playlistsJson', 'updatedAt'
+          'playerEngine', 'language', 'playlistsJson', 'userStateJson', 'updatedAt'
         ]) &&
         data.deviceId is string && data.deviceId.size() == 17 &&
         isValidMac(data.macAddress) &&
@@ -149,6 +149,7 @@ service cloud.firestore {
         (!('playerEngine' in data) || data.playerEngine in ['exoplayer_hw', 'exoplayer_sw']) &&
         data.language in ['fr', 'en', 'ar', 'es'] &&
         data.playlistsJson is string && data.playlistsJson.size() <= 50000 &&
+        (!('userStateJson' in data) || (data.userStateJson is string && data.userStateJson.size() <= 100000)) &&
         data.updatedAt is timestamp;
     }
 
@@ -738,7 +739,7 @@ service cloud.firestore {
              incoming().expiresAt.size() >= 8)
           ) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'playlistsJson', 'parentalPin', 'theme', 'streamFormat',
+            'playlistsJson', 'userStateJson', 'parentalPin', 'theme', 'streamFormat',
             'playerEngine', 'language', 'licenseType', 'expiresAt', 'updatedAt'
           ]);
       }
