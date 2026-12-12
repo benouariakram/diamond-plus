@@ -132,6 +132,10 @@ class M3uParser @Inject constructor(
     private val tvgNameRegex = Regex("""tvg-name=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val groupTitleRegex = Regex("""group-title=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val urlTvgRegex = Regex("""(?:url-tvg|x-tvg-url)=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+    private val tvgRecRegex = Regex("""tvg-rec=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+    private val catchupDaysRegex = Regex("""catchup-days=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+    private val catchupSourceRegex = Regex("""catchup-source=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+    private val catchupAttrRegex = Regex("""catchup=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val seriesEpisodeRegex = Regex("""(?i)(S\d{1,2}\s*E\d{1,2}|Season\s*\d+|Saison\s*\d+|Episode\s*\d+)""")
     private val yearRegex = Regex("""\b(19\d{2}|20\d{2})\b""")
 
@@ -540,6 +544,9 @@ class M3uParser @Inject constructor(
                 var pendingLogo = ""
                 var pendingGroup = "Général"
                 var pendingName = ""
+                var pendingHasCatchup = false
+                var pendingCatchupDays = 0
+                var pendingCatchupSource = ""
                 var hasExtInf = false
 
                 var line: String? = reader.readLine()
@@ -557,6 +564,14 @@ class M3uParser @Inject constructor(
                             pendingGroup = groupTitleRegex.find(trimmed)?.groupValues?.get(1)
                                 ?.trim()
                                 ?.takeIf { it.isNotBlank() } ?: "Général"
+                            val recVal = tvgRecRegex.find(trimmed)?.groupValues?.get(1)?.trim()?.toIntOrNull() ?: 0
+                            val daysVal = catchupDaysRegex.find(trimmed)?.groupValues?.get(1)?.trim()?.toIntOrNull() ?: 0
+                            val catchupAttr = catchupAttrRegex.find(trimmed)?.groupValues?.get(1)?.trim().orEmpty()
+                            pendingCatchupSource = catchupSourceRegex.find(trimmed)?.groupValues?.get(1)?.trim().orEmpty()
+                            pendingCatchupDays = maxOf(recVal, daysVal).coerceIn(0, 30)
+                            pendingHasCatchup = pendingCatchupDays > 0 ||
+                                pendingCatchupSource.isNotBlank() ||
+                                (catchupAttr.isNotBlank() && !catchupAttr.equals("none", ignoreCase = true) && catchupAttr != "0")
                             val afterComma = trimmed.substringAfterLast(",", "").trim()
                             val tvgName = tvgNameRegex.find(trimmed)?.groupValues?.get(1).orEmpty().trim()
                             pendingName = afterComma.ifBlank { tvgName.ifBlank { "Chaîne sans nom" } }
@@ -662,7 +677,10 @@ class M3uParser @Inject constructor(
                                                 epgChannelId = pendingTvgId,
                                                 currentProgramTitle = pendingGroup,
                                                 nextProgramTitle = playlistName,
-                                                isFavorite = chId in favoriteChannelIds
+                                                isFavorite = chId in favoriteChannelIds,
+                                                hasCatchup = pendingHasCatchup,
+                                                catchupDays = if (pendingHasCatchup) pendingCatchupDays.coerceAtLeast(7) else 0,
+                                                catchupSource = pendingCatchupSource
                                             )
                                         )
                                         liveCount++
@@ -809,6 +827,14 @@ class M3uParser @Inject constructor(
                 val catId = obj["category_id"].orEmpty().trim().ifBlank { "GENERAL" }
                 val catName = liveCatMap[catId] ?: "Live TV"
                 val chId = "xt_live_${streamId}_$liveCount"
+                val tvArchive = obj["tv_archive"]?.trim()?.toIntOrNull() ?: 0
+                val tvArchiveDuration = obj["tv_archive_duration"]?.trim()?.toIntOrNull() ?: 0
+                val hasCatchup = tvArchive > 0 || tvArchiveDuration > 0
+                val catchupDays = when {
+                    tvArchiveDuration > 0 -> tvArchiveDuration.coerceIn(1, 30)
+                    tvArchive > 0 -> 7
+                    else -> 0
+                }
                 liveBatch.add(
                     ChannelEntity(
                         id = chId,
@@ -819,7 +845,10 @@ class M3uParser @Inject constructor(
                         epgChannelId = obj["epg_channel_id"].orEmpty().ifBlank { streamId },
                         currentProgramTitle = catName,
                         nextProgramTitle = playlistName,
-                        isFavorite = chId in favoriteChannelIds
+                        isFavorite = chId in favoriteChannelIds,
+                        hasCatchup = hasCatchup,
+                        catchupDays = catchupDays,
+                        catchupSource = ""
                     )
                 )
                 liveCount++
