@@ -69,11 +69,36 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+
+private fun safeReplayDayDiff(epochMs: Long): Int? = runCatching {
+    if (epochMs <= 0L) return@runCatching null
+    val todayCal = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val slotCal = Calendar.getInstance().apply {
+        timeInMillis = epochMs
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val diffMs = todayCal.timeInMillis - slotCal.timeInMillis
+    kotlin.math.round(diffMs.toDouble() / 86_400_000.0).toInt()
+}.getOrNull()
+
+private fun safeFormatReplayDayOffset(offset: Int): String = runCatching {
+    val cal = Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_YEAR, -offset)
+    }
+    SimpleDateFormat("EEE dd", Locale.getDefault()).format(Date(cal.timeInMillis))
+}.getOrDefault("-${offset}j")
 
 @Composable
 fun LiveTvThreeColumnScreen(
@@ -230,11 +255,11 @@ fun LiveTvThreeColumnScreen(
             result.add(CategoryEntity("FAV", "★ Favorites (${favoriteChannelIds.size})", "live", false))
         }
         categories.forEach { cat ->
-            if (cat.id != "FAV" && cat.id !in hiddenCategories) {
+            if (cat.id != "FAV" && cat.id != "RECENT" && cat.id !in hiddenCategories) {
                 result.add(cat)
             }
         }
-        result
+        result.distinctBy { it.id }
     }
 
     val hasAnyCatchupChannels = remember(allChannels) {
@@ -255,36 +280,34 @@ fun LiveTvThreeColumnScreen(
             q.isNotBlank() -> allChannels
             selectedCategoryId == "FAV" -> allChannels.filter { it.id in favoriteChannelIds || it.isFavorite }
             selectedCategoryId == "RECENT" -> {
+                val distinctRecentIds = recentChannelIds.distinct()
                 if (recentChannelsList.isNotEmpty()) {
                     val byId = recentChannelsList.associateBy { it.id }
-                    recentChannelIds.mapNotNull { byId[it] }
+                    distinctRecentIds.mapNotNull { byId[it] }
                 } else {
                     val byId = allChannels.associateBy { it.id }
-                    recentChannelIds.mapNotNull { byId[it] }
+                    distinctRecentIds.mapNotNull { byId[it] }
                 }
             }
             else -> allChannels
         }
-        if (onlyCatchupChannels) base.filter { it.hasCatchup } else base
+        val catchupFiltered = if (onlyCatchupChannels) base.filter { it.hasCatchup } else base
+        catchupFiltered.distinctBy { it.id }
     }
 
-    val deviceZone = remember { ZoneId.systemDefault() }
-    val replayCountByDayOffset = remember(catchupSlots, deviceZone) {
-        val today = LocalDate.now(deviceZone)
+    val replayCountByDayOffset = remember(catchupSlots) {
         val counts = HashMap<Int, Int>(8)
         catchupSlots.forEach { slot ->
-            val slotDate = Instant.ofEpochMilli(slot.startUtcMillis).atZone(deviceZone).toLocalDate()
-            val diff = java.time.temporal.ChronoUnit.DAYS.between(slotDate, today).toInt()
-            if (diff in 0..7) {
+            val diff = safeReplayDayDiff(slot.startUtcMillis)
+            if (diff != null && diff in 0..7) {
                 counts[diff] = (counts[diff] ?: 0) + 1
             }
         }
         counts
     }
-    val replaySlotsForSelectedDay = remember(catchupSlots, selectedReplayDayOffset, deviceZone) {
-        val targetDate = LocalDate.now(deviceZone).minusDays(selectedReplayDayOffset.toLong())
+    val replaySlotsForSelectedDay = remember(catchupSlots, selectedReplayDayOffset) {
         catchupSlots.filter { slot ->
-            Instant.ofEpochMilli(slot.startUtcMillis).atZone(deviceZone).toLocalDate() == targetDate
+            safeReplayDayDiff(slot.startUtcMillis) == selectedReplayDayOffset
         }
     }
 
@@ -444,7 +467,7 @@ fun LiveTvThreeColumnScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 212.dp)
+                            .height(204.dp)
                             .background(Color.Black),
                         contentAlignment = Alignment.Center
                     ) {
@@ -454,9 +477,7 @@ fun LiveTvThreeColumnScreen(
                             okHttpClient = okHttpClient,
                             useSoftwareDecoder = useSoftwareDecoder,
                             onDoubleClickFullscreen = { onOpenFullscreen(previewChannel) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 9f)
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                     val compactProgramTitle = previewEpg?.currentTitle?.takeIf { it.isNotBlank() }
@@ -747,7 +768,11 @@ fun LiveTvThreeColumnScreen(
                 ) {
                     if (previewChannel == null) {
                         Column(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = if (isShortHeight) {
+                                Modifier.fillMaxWidth().heightIn(min = 220.dp)
+                            } else {
+                                Modifier.fillMaxSize()
+                            },
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -849,14 +874,13 @@ fun LiveTvThreeColumnScreen(
                         }
 
                         if (isReplayTabActive) {
-                            val fmt = remember { DateTimeFormatter.ofPattern("EEE dd", Locale.getDefault()) }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items((0..7).toList()) { offset ->
+                                items((0..7).toList(), key = { it }) { offset ->
                                     val count = replayCountByDayOffset[offset] ?: 0
                                     val baseLabel = when (offset) {
                                         0 -> "Aujourd'hui"
                                         1 -> "Hier (-1j)"
-                                        else -> "-${offset}j (${LocalDate.now().minusDays(offset.toLong()).format(fmt)})"
+                                        else -> "-${offset}j (${safeFormatReplayDayOffset(offset)})"
                                     }
                                     val label = if (count > 0) "$baseLabel ($count)" else baseLabel
                                     val active = selectedReplayDayOffset == offset
@@ -1115,7 +1139,8 @@ fun LiveTvThreeColumnScreen(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val progress = previewEpg?.progressFraction ?: 0f
+                                    val rawProgress = previewEpg?.progressFraction ?: 0f
+                                    val progress = if (rawProgress.isNaN()) 0f else rawProgress.coerceIn(0f, 1f)
                                     if (progress > 0f || hasEpgOk) {
                                         LinearProgressIndicator(
                                             progress = { progress.coerceIn(0.02f, 1f) },
@@ -1554,7 +1579,6 @@ private fun ReplayScheduleCompactPanel(
     onSelectDayOffset: (Int) -> Unit,
     onPlayProgram: (EpgProgramSlot) -> Unit
 ) {
-    val fmt = remember { DateTimeFormatter.ofPattern("EEE dd", Locale.getDefault()) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1563,12 +1587,12 @@ private fun ReplayScheduleCompactPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items((0..7).toList()) { offset ->
+            items((0..7).toList(), key = { it }) { offset ->
                 val count = countByDayOffset[offset] ?: 0
                 val baseLabel = when (offset) {
                     0 -> "Aujourd'hui"
                     1 -> "Hier (-1j)"
-                    else -> "-${offset}j (${LocalDate.now().minusDays(offset.toLong()).format(fmt)})"
+                    else -> "-${offset}j (${safeFormatReplayDayOffset(offset)})"
                 }
                 val label = if (count > 0) "$baseLabel ($count)" else baseLabel
                 val active = selectedDayOffset == offset
@@ -1907,10 +1931,12 @@ private fun ChannelsColumnList(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (isCurrent && (previewEpg?.progressFraction ?: 0f) > 0f) {
+                            val rowProgress = (previewEpg?.progressFraction ?: 0f)
+                                .let { if (it.isNaN()) 0f else it.coerceIn(0f, 1f) }
+                            if (isCurrent && rowProgress > 0f) {
                                 Spacer(Modifier.height(2.dp))
                                 LinearProgressIndicator(
-                                    progress = { previewEpg?.progressFraction ?: 0f },
+                                    progress = { rowProgress },
                                     color = DiamondProColors.GoldPrimary,
                                     trackColor = DiamondProColors.BorderSubtle,
                                     modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(99.dp))

@@ -15,11 +15,14 @@ import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedInputStream
 import java.io.InputStream
+import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.zip.GZIPInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,6 +66,24 @@ class EpgManager @Inject constructor(
 
     private val xmltvFormatterNoOffset: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMddHHmmss", Locale.US)
+
+    private fun formatLocalHm(epochMs: Long): String = runCatching {
+        Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(localTimeFormatter)
+    }.getOrElse {
+        runCatching {
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochMs))
+        }.getOrDefault("--:--")
+    }
+
+    private fun formatUtcCatchupStart(epochMs: Long): String = runCatching {
+        Instant.ofEpochMilli(epochMs)
+            .atZone(ZoneId.of("UTC"))
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm", Locale.US))
+    }.getOrElse {
+        SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date(epochMs))
+    }
 
     /**
      * Streams XMLTV (.xml or .xml.gz) into Room in batches of 2,000 programmes,
@@ -180,12 +201,13 @@ class EpgManager @Inject constructor(
         val nowMs = System.currentTimeMillis()
         val shiftMs = timeShiftHours * 3600L * 1000L
         val effectiveNowUtc = nowMs - shiftMs
-        val zone = ZoneId.systemDefault()
 
         // 1. Query Room XMLTV EPG cache (current + up to 10 upcoming ordered by startUtcMillis ASC)
         val epgKey = channel.epgChannelId.trim()
         var programs = if (epgKey.isNotBlank()) {
-            mediaDao.getUpcomingEpgForChannel(epgKey, effectiveNowUtc, limit = 11)
+            runCatching {
+                mediaDao.getUpcomingEpgForChannel(epgKey, effectiveNowUtc, limit = 11)
+            }.getOrDefault(emptyList())
         } else {
             emptyList()
         }
@@ -236,8 +258,8 @@ class EpgManager @Inject constructor(
             .take(10)
 
         val upcomingSlots = upcomingEntities.map { prog ->
-            val pStart = Instant.ofEpochMilli(prog.startUtcMillis).atZone(zone).format(localTimeFormatter)
-            val pEnd = Instant.ofEpochMilli(prog.endUtcMillis).atZone(zone).format(localTimeFormatter)
+            val pStart = formatLocalHm(prog.startUtcMillis)
+            val pEnd = formatLocalHm(prog.endUtcMillis)
             EpgProgramSlot(
                 id = prog.id,
                 title = prog.title,
@@ -254,8 +276,8 @@ class EpgManager @Inject constructor(
             )
         }
 
-        val startLocal = Instant.ofEpochMilli(current.startUtcMillis).atZone(zone).format(localTimeFormatter)
-        val endLocal = Instant.ofEpochMilli(current.endUtcMillis).atZone(zone).format(localTimeFormatter)
+        val startLocal = formatLocalHm(current.startUtcMillis)
+        val endLocal = formatLocalHm(current.endUtcMillis)
         val totalDuration = (current.endUtcMillis - current.startUtcMillis).coerceAtLeast(1L)
         val elapsed = (nowMs - current.startUtcMillis).coerceIn(0L, totalDuration)
         val progress = (elapsed.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
@@ -284,57 +306,60 @@ class EpgManager @Inject constructor(
         timeShiftHours: Int,
         daysBack: Int = 7
     ): List<EpgProgramSlot> = withContext(Dispatchers.IO) {
-        val nowMs = System.currentTimeMillis()
-        val shiftMs = timeShiftHours * 3600L * 1000L
-        val effectiveNowUtc = nowMs - shiftMs
-        val clampedDays = daysBack.coerceIn(1, 7)
-        val fromUtc = effectiveNowUtc - (clampedDays + 1L) * 24L * 3600L * 1000L
-        val toUtc = effectiveNowUtc + 6L * 3600L * 1000L
-        val zone = ZoneId.systemDefault()
+        runCatching {
+            val nowMs = System.currentTimeMillis()
+            val shiftMs = timeShiftHours * 3600L * 1000L
+            val effectiveNowUtc = nowMs - shiftMs
+            val clampedDays = daysBack.coerceIn(1, 7)
+            val fromUtc = effectiveNowUtc - (clampedDays + 1L) * 24L * 3600L * 1000L
+            val toUtc = effectiveNowUtc + 6L * 3600L * 1000L
 
-        val epgKey = channel.epgChannelId.trim()
-        val roomPrograms = if (epgKey.isNotBlank()) {
-            mediaDao.getCatchupEpgForChannel(epgKey, fromUtc, toUtc, limit = 600)
-        } else {
-            emptyList()
-        }
-
-        val xtreamPrograms = if (activePlaylist != null) {
-            fetchXtreamCatchupTable(channel, activePlaylist, effectiveNowUtc, clampedDays)
-        } else {
-            emptyList()
-        }
-
-        val combined = (roomPrograms + xtreamPrograms)
-            .distinctBy { "${it.startUtcMillis}_${it.title}" }
-
-        if (combined.isEmpty()) return@withContext emptyList()
-
-        val cutoffLocalMs = nowMs - (clampedDays.toLong() + 1L) * 24L * 3600L * 1000L
-
-        combined
-            .map { p ->
-                val shiftedStart = p.startUtcMillis + shiftMs
-                val shiftedEnd = p.endUtcMillis + shiftMs
-                val pStart = Instant.ofEpochMilli(shiftedStart).atZone(zone).format(localTimeFormatter)
-                val pEnd = Instant.ofEpochMilli(shiftedEnd).atZone(zone).format(localTimeFormatter)
-                EpgProgramSlot(
-                    id = p.id,
-                    title = p.title,
-                    description = p.description,
-                    startTimeLabel = pStart,
-                    endTimeLabel = pEnd,
-                    timeRange = "$pStart - $pEnd",
-                    startUtcMillis = shiftedStart,
-                    endUtcMillis = shiftedEnd,
-                    rawStartUtcMillis = p.startUtcMillis,
-                    rawEndUtcMillis = p.endUtcMillis,
-                    durationMinutes = ((p.endUtcMillis - p.startUtcMillis) / 60_000L).toInt().coerceAtLeast(1),
-                    isPast = shiftedEnd <= nowMs
-                )
+            val epgKey = channel.epgChannelId.trim()
+            val roomPrograms = if (epgKey.isNotBlank()) {
+                runCatching {
+                    mediaDao.getCatchupEpgForChannel(epgKey, fromUtc, toUtc, limit = 600)
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
             }
-            .filter { it.startUtcMillis >= cutoffLocalMs && it.startUtcMillis <= nowMs }
-            .sortedByDescending { it.startUtcMillis }
+
+            val xtreamPrograms = if (activePlaylist != null) {
+                fetchXtreamCatchupTable(channel, activePlaylist, effectiveNowUtc, clampedDays)
+            } else {
+                emptyList()
+            }
+
+            val combined = (roomPrograms + xtreamPrograms)
+                .distinctBy { "${it.startUtcMillis}_${it.title}" }
+
+            if (combined.isEmpty()) return@runCatching emptyList()
+
+            val cutoffLocalMs = nowMs - (clampedDays.toLong() + 1L) * 24L * 3600L * 1000L
+
+            combined
+                .map { p ->
+                    val shiftedStart = p.startUtcMillis + shiftMs
+                    val shiftedEnd = p.endUtcMillis + shiftMs
+                    val pStart = formatLocalHm(shiftedStart)
+                    val pEnd = formatLocalHm(shiftedEnd)
+                    EpgProgramSlot(
+                        id = p.id,
+                        title = p.title,
+                        description = p.description,
+                        startTimeLabel = pStart,
+                        endTimeLabel = pEnd,
+                        timeRange = "$pStart - $pEnd",
+                        startUtcMillis = shiftedStart,
+                        endUtcMillis = shiftedEnd,
+                        rawStartUtcMillis = p.startUtcMillis,
+                        rawEndUtcMillis = p.endUtcMillis,
+                        durationMinutes = ((p.endUtcMillis - p.startUtcMillis) / 60_000L).toInt().coerceAtLeast(1),
+                        isPast = shiftedEnd <= nowMs
+                    )
+                }
+                .filter { it.startUtcMillis >= cutoffLocalMs && it.startUtcMillis <= nowMs }
+                .sortedByDescending { it.startUtcMillis }
+        }.getOrDefault(emptyList())
     }
 
     /**
@@ -396,9 +421,7 @@ class EpgManager @Inject constructor(
             ?: return null
 
         val ext = if (preferredFormat.equals("m3u8", ignoreCase = true)) "m3u8" else "ts"
-        val startFormatted = Instant.ofEpochMilli(rawStartMs)
-            .atZone(ZoneId.of("UTC"))
-            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm", Locale.US))
+        val startFormatted = formatUtcCatchupStart(rawStartMs)
 
         val userEnc = Uri.encode(creds.second)
         val passEnc = Uri.encode(creds.third)

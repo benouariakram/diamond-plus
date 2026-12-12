@@ -413,10 +413,11 @@ private fun DiamondProRootHost(
     }.collectAsState(initial = emptyList())
     var recentChannelsList by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
     LaunchedEffect(localSettings.recentChannelIds, allLiveChannels.size, reloadNonce) {
-        recentChannelsList = if (localSettings.recentChannelIds.isNotEmpty()) {
+        val recentIds = localSettings.recentChannelIds.filter { it.isNotBlank() }.distinct().take(30)
+        recentChannelsList = if (recentIds.isNotEmpty()) {
             runCatching {
-                val orderMap = localSettings.recentChannelIds.withIndex().associate { it.value to it.index }
-                mediaDao.getChannelsByIds(localSettings.recentChannelIds)
+                val orderMap = recentIds.withIndex().associate { it.value to it.index }
+                mediaDao.getChannelsByIds(recentIds)
                     .sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
             }.getOrDefault(emptyList())
         } else {
@@ -472,7 +473,7 @@ private fun DiamondProRootHost(
                 }
             }
             if (orderedIds.isEmpty()) return@withContext emptyList()
-            val dbById = mediaDao.getVodItemsByIds(orderedIds.toList())
+            val dbById = mediaDao.getVodItemsByIds(orderedIds.toList().take(200))
                 .filter { it.mediaType.equals("movie", true) }
                 .associateBy { it.id }
             val progressById = roomEntries.associateBy { it.contentId }
@@ -507,7 +508,7 @@ private fun DiamondProRootHost(
             val orderedSeriesIds = seriesGroups.entries
                 .sortedByDescending { (_, entries) -> entries.maxOfOrNull { it.lastUpdated } ?: 0L }
                 .map { it.key }
-            val dbById = mediaDao.getVodItemsByIds(orderedSeriesIds)
+            val dbById = mediaDao.getVodItemsByIds(orderedSeriesIds.take(200))
                 .filter { it.mediaType.equals("series", true) }
                 .associateBy { it.id }
             orderedSeriesIds.mapNotNull { sid -> dbById[sid] }
@@ -651,7 +652,10 @@ private fun DiamondProRootHost(
     }
 
     fun recordRecentChannel(channelId: String) {
-        val nextRecents = (listOf(channelId) + localSettings.recentChannelIds.filterNot { it == channelId }).take(30)
+        if (channelId.isBlank()) return
+        val nextRecents = (listOf(channelId) + localSettings.recentChannelIds.filterNot { it == channelId || it.isBlank() })
+            .distinct()
+            .take(30)
         val nextSettings = localSettings.copy(recentChannelIds = nextRecents)
         persistSettingsOnly(nextSettings)
         syncUserStateToCloudNow(nextSettings, debounceMs = 1_500L)
@@ -1297,8 +1301,18 @@ private fun DiamondProRootHost(
 
             ProRoute.LIVE_TV, ProRoute.REPLAY -> {
                 val isReplay = route == ProRoute.REPLAY
-                val displayCategories = if (isReplay && activePlaylist == null) emptyList() else liveCategories
-                val displayChannels = if (isReplay && activePlaylist == null) emptyList() else allLiveChannels
+                val displayCategories = (if (isReplay && activePlaylist == null) emptyList() else liveCategories)
+                    .distinctBy { it.id }
+                val displayChannels = (if (isReplay && activePlaylist == null) emptyList() else allLiveChannels)
+                    .distinctBy { it.id }
+                val safeSelectedCategoryId = if (
+                    selectedLiveCategoryId == "RECENT" &&
+                    (!localSettings.showRecentlyWatching || localSettings.recentChannelIds.isEmpty())
+                ) {
+                    "ALL"
+                } else {
+                    selectedLiveCategoryId
+                }
                 val currentPreview = activeChannel?.takeIf { displayChannels.isNotEmpty() }
                     ?: displayChannels.firstOrNull()
 
@@ -1310,11 +1324,11 @@ private fun DiamondProRootHost(
                     recentChannelsList = recentChannelsList,
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteChannelIds = localSettings.favoriteChannelIds,
-                    recentChannelIds = localSettings.recentChannelIds,
+                    recentChannelIds = localSettings.recentChannelIds.distinct(),
                     showRecentlyWatching = localSettings.showRecentlyWatching,
                     showFavoritesPinned = localSettings.showFavoritesPinned,
                     epgTimeOffsetHours = localSettings.epgTimeOffsetHours,
-                    selectedCategoryId = selectedLiveCategoryId,
+                    selectedCategoryId = safeSelectedCategoryId,
                     previewChannel = currentPreview,
                     searchQuery = liveSearchQuery,
                     okHttpClient = okHttpClient,
@@ -1324,20 +1338,24 @@ private fun DiamondProRootHost(
                     unlockedCategoryIds = unlockedCategoryIds,
                     onUnlockCategory = { catId -> unlockedCategoryIds = unlockedCategoryIds + catId },
                     onLoadChannelEpg = { ch ->
-                        m3uParser.fetchChannelEpg(
-                            channel = ch,
-                            accountInfo = accountInfo,
-                            epgOffsetHours = localSettings.epgTimeOffsetHours,
-                            activePlaylist = activePlaylist
-                        )
+                        runCatching {
+                            m3uParser.fetchChannelEpg(
+                                channel = ch,
+                                accountInfo = accountInfo,
+                                epgOffsetHours = localSettings.epgTimeOffsetHours,
+                                activePlaylist = activePlaylist
+                            )
+                        }.getOrDefault(EpgNowNext())
                     },
                     onLoadChannelCatchup = { ch ->
-                        m3uParser.fetchChannelCatchup(
-                            channel = ch,
-                            accountInfo = accountInfo,
-                            epgOffsetHours = localSettings.epgTimeOffsetHours,
-                            activePlaylist = activePlaylist
-                        )
+                        runCatching {
+                            m3uParser.fetchChannelCatchup(
+                                channel = ch,
+                                accountInfo = accountInfo,
+                                epgOffsetHours = localSettings.epgTimeOffsetHours,
+                                activePlaylist = activePlaylist
+                            )
+                        }.getOrDefault(emptyList())
                     },
                     onPlayReplayProgram = { ch, slot ->
                         val catchupUrl = m3uParser.buildCatchupPlaybackUrl(
