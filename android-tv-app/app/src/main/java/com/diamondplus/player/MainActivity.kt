@@ -67,6 +67,7 @@ private enum class ProRoute {
     LIVE_TV,
     MULTI_SCREEN,
     DOWNLOADS,
+    RECORDINGS,
     REPLAY,
     MOVIES,
     SERIES,
@@ -90,6 +91,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var offlineDownloadManager: OfflineDownloadManager
+
+    @Inject
+    lateinit var liveRecordingManager: LiveRecordingManager
 
     @Inject
     lateinit var localPlaylistStore: LocalPlaylistStore
@@ -171,6 +175,7 @@ class MainActivity : ComponentActivity() {
                     epgManager = epgManager,
                     mediaDao = mediaDao,
                     offlineDownloadManager = offlineDownloadManager,
+                    liveRecordingManager = liveRecordingManager,
                     localPlaylistStore = localPlaylistStore,
                     isInPipMode = isInPipModeState,
                     onFullscreenActiveChange = { active -> isFullscreenPlaying = active },
@@ -216,6 +221,7 @@ private fun DiamondProRootHost(
     epgManager: EpgManager,
     mediaDao: DiamondMediaDao,
     offlineDownloadManager: OfflineDownloadManager,
+    liveRecordingManager: LiveRecordingManager,
     localPlaylistStore: LocalPlaylistStore,
     isInPipMode: Boolean,
     onFullscreenActiveChange: (Boolean) -> Unit,
@@ -359,6 +365,7 @@ private fun DiamondProRootHost(
     }
 
     val downloads by offlineDownloadManager.downloads.collectAsState()
+    val recordings by liveRecordingManager.recordings.collectAsState()
 
     // Active playback state
     var activeChannel by remember { mutableStateOf<ChannelEntity?>(null) }
@@ -782,6 +789,7 @@ private fun DiamondProRootHost(
                     remainingDaysStatusLabel = remainingDaysStatusLabel,
                     isLifetime = isLifetime,
                     downloadsCount = downloads.size,
+                    recordingsCount = recordings.size,
                     continueWatching = continueWatching,
                     loadStatusMessage = loadStatusMessage,
                     onOpenDeviceUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
@@ -790,6 +798,7 @@ private fun DiamondProRootHost(
                     onOpenPlaylists = { route = ProRoute.PLAYLISTS },
                     onOpenMultiScreen = { route = ProRoute.MULTI_SCREEN },
                     onOpenDownloads = { route = ProRoute.DOWNLOADS },
+                    onOpenRecordings = { route = ProRoute.RECORDINGS },
                     onOpenReplay = { route = ProRoute.REPLAY },
                     onOpenLiveTv = { route = ProRoute.LIVE_TV },
                     onOpenMovies = { route = ProRoute.MOVIES },
@@ -1091,7 +1100,24 @@ private fun DiamondProRootHost(
                         playingEpisodeIndex = -1
                         returnRoute = route
                         route = ProRoute.FULLSCREEN
-                    }
+                    },
+                    recordings = recordings,
+                    onToggleRecordChannel = { ch, programTitle ->
+                        val started = liveRecordingManager.toggleRecording(
+                            channelId = ch.id,
+                            channelName = ch.name,
+                            programTitle = programTitle,
+                            logoUrl = ch.logoUrl,
+                            streamUrl = ch.streamUrl
+                        )
+                        val msg = if (started) {
+                            trLang(localSettings.language, "Recording started: ${ch.name}", "Enregistrement démarré : ${ch.name}")
+                        } else {
+                            trLang(localSettings.language, "Recording saved: ${ch.name}", "Enregistrement sauvegardé : ${ch.name}")
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    },
+                    onOpenRecordings = { route = ProRoute.RECORDINGS }
                 )
             }
 
@@ -1139,6 +1165,34 @@ private fun DiamondProRootHost(
                     onRetry = { id -> offlineDownloadManager.retryDownload(id) },
                     onCancel = { id -> offlineDownloadManager.cancelDownload(id) },
                     onDelete = { id -> offlineDownloadManager.deleteDownload(id) }
+                )
+            }
+
+            ProRoute.RECORDINGS -> {
+                RecordingsProScreen(
+                    recordings = recordings,
+                    onBack = { route = ProRoute.HOME },
+                    onPlayRecording = { title, subtitle, localFileUri, posterUrl, itemId ->
+                        playingEpisodeQueue = emptyList()
+                        playingEpisodeIndex = -1
+                        launchVodOrOfflinePlayback(
+                            mediaId = itemId,
+                            title = title,
+                            subtitle = subtitle,
+                            posterUrl = posterUrl,
+                            streamUrl = localFileUri,
+                            originRoute = ProRoute.RECORDINGS
+                        )
+                    },
+                    onStopRecording = { id ->
+                        liveRecordingManager.stopRecording(id)
+                        Toast.makeText(
+                            context,
+                            trLang(localSettings.language, "Recording stopped and saved.", "Enregistrement arrêté et sauvegardé."),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onDeleteRecording = { id -> liveRecordingManager.deleteRecording(id) }
                 )
             }
 
@@ -1409,6 +1463,35 @@ private fun DiamondProRootHost(
                                 playingStartPositionMs = 0L
                                 Toast.makeText(context, "Lecture suivante : ${nextEp.title}", Toast.LENGTH_SHORT).show()
                             }
+                        }
+                    } else {
+                        null
+                    },
+                    isRecordingCurrentChannel = playingIsLive && recordings.any {
+                        it.channelId == playingMediaId && it.status == RecordingStatus.RECORDING
+                    },
+                    recordingStartedAtMs = if (playingIsLive) {
+                        recordings.firstOrNull {
+                            it.channelId == playingMediaId && it.status == RecordingStatus.RECORDING
+                        }?.startedAtMs ?: 0L
+                    } else 0L,
+                    onToggleRecordCurrentChannel = if (playingIsLive && playingMediaId.isNotBlank() && playingUrl.isNotBlank()) {
+                        {
+                            val currentProgram = activeChannelEpg?.currentTitle?.takeIf { it.isNotBlank() }
+                                ?: playingSubtitle
+                            val started = liveRecordingManager.toggleRecording(
+                                channelId = playingMediaId,
+                                channelName = playingTitle,
+                                programTitle = currentProgram,
+                                logoUrl = playingPosterUrl,
+                                streamUrl = playingUrl
+                            )
+                            val msg = if (started) {
+                                trLang(localSettings.language, "Recording started: $playingTitle", "Enregistrement démarré : $playingTitle")
+                            } else {
+                                trLang(localSettings.language, "Recording saved: $playingTitle", "Enregistrement sauvegardé : $playingTitle")
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
                     } else {
                         null

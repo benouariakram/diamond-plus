@@ -76,6 +76,7 @@ import androidx.media3.ui.PlayerView
 import com.diamondplus.player.R
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
+import com.diamondplus.player.data.local.formatRecordingDuration
 import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondSearchBar
@@ -345,6 +346,9 @@ fun Media3FullscreenPlayer(
     onRequestPip: () -> Unit = {},
     nextEpisodeTitle: String? = null,
     onPlayNextEpisode: (() -> Unit)? = null,
+    isRecordingCurrentChannel: Boolean = false,
+    recordingStartedAtMs: Long = 0L,
+    onToggleRecordCurrentChannel: (() -> Unit)? = null,
     onChannelUp: () -> Unit,
     onChannelDown: () -> Unit,
     onExit: () -> Unit
@@ -352,6 +356,19 @@ fun Media3FullscreenPlayer(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+
+    var recClockMs by remember(isRecordingCurrentChannel, recordingStartedAtMs) {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
+    LaunchedEffect(isRecordingCurrentChannel, recordingStartedAtMs) {
+        while (isRecordingCurrentChannel) {
+            recClockMs = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+    val recElapsedText = if (isRecordingCurrentChannel && recordingStartedAtMs > 0L) {
+        formatRecordingDuration((recClockMs - recordingStartedAtMs).coerceAtLeast(0L))
+    } else ""
 
     var controlsVisible by remember { mutableStateOf(true) }
     var lastInteractionTick by remember { mutableIntStateOf(0) }
@@ -789,6 +806,13 @@ fun Media3FullscreenPlayer(
                             return@onPreviewKeyEvent true
                         }
                     }
+                    KeyEvent.KEYCODE_MEDIA_RECORD -> {
+                        if (isLiveTv && onToggleRecordCurrentChannel != null) {
+                            onToggleRecordCurrentChannel()
+                            lastInteractionTick += 1
+                            return@onPreviewKeyEvent true
+                        }
+                    }
                 }
 
                 // 3. When Quick-Zap drawer or Audio/Subtitle dialog is open, let Compose focus handle everything natively
@@ -891,6 +915,26 @@ fun Media3FullscreenPlayer(
                     text = seekFeedbackText.orEmpty(),
                     color = DiamondProColors.NeonCyan,
                     fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        // Subtle Live Recording Status Pill (visible even when OSD controls auto-hide)
+        if (isLiveTv && isRecordingCurrentChannel && !controlsVisible && !showQuickZap && !isInPipMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 18.dp, end = 24.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xDD7F1D1D))
+                    .border(1.dp, Color(0xFFEF4444), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (recElapsedText.isNotBlank()) "● REC $recElapsedText" else "● REC",
+                    color = Color.White,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
@@ -1408,6 +1452,24 @@ fun Media3FullscreenPlayer(
                             }
                         }
 
+                        if (isLiveTv && onToggleRecordCurrentChannel != null) {
+                            PlayerControlButton(
+                                icon = if (isRecordingCurrentChannel) Icons.Rounded.Stop else Icons.Rounded.RadioButtonChecked,
+                                label = if (isRecordingCurrentChannel) {
+                                    if (recElapsedText.isNotBlank()) "Stop REC ($recElapsedText)" else "Arrêter REC"
+                                } else {
+                                    "Enregistrer"
+                                },
+                                accentHighlightColor = Color(0xFFEF4444),
+                                isHighlighted = isRecordingCurrentChannel,
+                                modifier = Modifier.focusProperties { up = bottomRowUpTarget },
+                                onClick = {
+                                    onToggleRecordCurrentChannel()
+                                    lastInteractionTick += 1
+                                }
+                            )
+                        }
+
                         PlayerControlButton(
                             icon = Icons.Rounded.Subtitles,
                             label = "Audio / Sous-titres",
@@ -1565,6 +1627,8 @@ private fun PlayerControlButton(
     icon: ImageVector,
     label: String,
     isPrimary: Boolean = false,
+    isHighlighted: Boolean = false,
+    accentHighlightColor: Color? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -1576,16 +1640,24 @@ private fun PlayerControlButton(
     val shape = RoundedCornerShape(12.dp)
     val bgColor = when {
         isPrimary -> DiamondProColors.NeonCyan
+        isHighlighted && accentHighlightColor != null -> accentHighlightColor.copy(alpha = 0.24f)
         isFocused -> Color(0xE60F172A)
         else -> Color(0xCC0F172A)
     }
     val borderColor = when {
         isFocused -> DiamondProColors.NeonCyan
         isPrimary -> DiamondProColors.NeonCyan
+        isHighlighted && accentHighlightColor != null -> accentHighlightColor
         else -> Color.White.copy(alpha = 0.20f)
     }
-    val borderWidth = if (isFocused) 2.5.dp else 1.dp
+    val borderWidth = if (isFocused) 2.5.dp else if (isHighlighted) 1.5.dp else 1.dp
     val contentColor = if (isPrimary) Color(0xFF070B14) else Color.White
+    val resolvedIconTint = when {
+        isPrimary -> Color(0xFF070B14)
+        accentHighlightColor != null -> accentHighlightColor
+        isFocused -> DiamondProColors.NeonCyan
+        else -> Color.White
+    }
 
     Row(
         modifier = modifier
@@ -1629,14 +1701,14 @@ private fun PlayerControlButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (isPrimary) Color(0xFF070B14) else if (isFocused) DiamondProColors.NeonCyan else Color.White,
+            tint = resolvedIconTint,
             modifier = Modifier.size(if (isPrimary) 18.dp else 15.dp)
         )
         Text(
             text = label,
             color = contentColor,
             fontSize = 12.sp,
-            fontWeight = if (isPrimary || isFocused) FontWeight.ExtraBold else FontWeight.SemiBold,
+            fontWeight = if (isPrimary || isFocused || isHighlighted) FontWeight.ExtraBold else FontWeight.SemiBold,
             maxLines = 1
         )
     }

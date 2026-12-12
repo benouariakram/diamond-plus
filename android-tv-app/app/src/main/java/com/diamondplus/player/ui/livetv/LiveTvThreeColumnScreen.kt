@@ -49,6 +49,9 @@ import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
+import com.diamondplus.player.data.local.LiveRecordingItem
+import com.diamondplus.player.data.local.RecordingStatus
+import com.diamondplus.player.data.local.formatRecordingDuration
 import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.data.remote.EpgProgramSlot
 import com.diamondplus.player.ui.player.Media3InlineMiniPlayer
@@ -109,7 +112,10 @@ fun LiveTvThreeColumnScreen(
     onResetHiddenCategories: () -> Unit,
     onAdjustEpgOffset: (Int) -> Unit,
     onStartPreviewChannel: (ChannelEntity) -> Unit,
-    onOpenFullscreen: (ChannelEntity) -> Unit
+    onOpenFullscreen: (ChannelEntity) -> Unit,
+    recordings: List<LiveRecordingItem> = emptyList(),
+    onToggleRecordChannel: (ChannelEntity, String) -> Unit = { _, _ -> },
+    onOpenRecordings: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -117,6 +123,23 @@ fun LiveTvThreeColumnScreen(
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
     val isReplayMode = screenTitle.equals("Replay", ignoreCase = true)
+
+    val activeRecordings = remember(recordings) {
+        recordings.filter { it.status == RecordingStatus.RECORDING }
+    }
+    val activeRecordingChannelIds = remember(activeRecordings) {
+        activeRecordings.map { it.channelId }.toSet()
+    }
+    val activePreviewRecording = remember(activeRecordings, previewChannel?.id) {
+        previewChannel?.let { ch -> activeRecordings.firstOrNull { it.channelId == ch.id } }
+    }
+    var recTickMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(activeRecordings.isNotEmpty()) {
+        while (activeRecordings.isNotEmpty()) {
+            recTickMs = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
 
     var isEditCategories by remember { mutableStateOf(false) }
     var pendingPinCategory by remember { mutableStateOf<CategoryEntity?>(null) }
@@ -294,6 +317,17 @@ fun LiveTvThreeColumnScreen(
                         tint = Color(0xFF38BDF8),
                         onClick = onOpenMultiScreen
                     )
+                    val recCountLabel = when {
+                        activeRecordings.isNotEmpty() -> "REC (${activeRecordings.size})"
+                        recordings.isNotEmpty() -> if (isShortHeight) "Rec (${recordings.size})" else "Enreg. (${recordings.size})"
+                        else -> if (isShortHeight) "Rec" else "Enreg."
+                    }
+                    HeaderPillBtn(
+                        icon = Icons.Rounded.RadioButtonChecked,
+                        label = recCountLabel,
+                        tint = if (activeRecordings.isNotEmpty()) Color(0xFFEF4444) else DiamondProColors.GoldPrimary,
+                        onClick = onOpenRecordings
+                    )
                 }
                 Row(
                     modifier = Modifier
@@ -337,6 +371,13 @@ fun LiveTvThreeColumnScreen(
                         onClick = onOpenMultiScreen,
                         height = 42.dp
                     )
+                    HeaderPillBtn(
+                        icon = Icons.Rounded.RadioButtonChecked,
+                        label = if (activeRecordings.isNotEmpty()) "REC" else "Enreg.",
+                        tint = if (activeRecordings.isNotEmpty()) Color(0xFFEF4444) else DiamondProColors.GoldPrimary,
+                        onClick = onOpenRecordings,
+                        height = 42.dp
+                    )
                     DiamondSearchBar(
                         query = searchQuery,
                         onQueryChange = onSearchChange,
@@ -372,13 +413,20 @@ fun LiveTvThreeColumnScreen(
                                 .aspectRatio(16f / 9f)
                         )
                     }
+                    val compactProgramTitle = previewEpg?.currentTitle?.takeIf { it.isNotBlank() }
+                        ?: previewChannel.currentProgramTitle
                     EpgCompactBar(
                         channel = previewChannel,
                         epg = previewEpg,
                         isFavorite = previewChannel.id in favoriteChannelIds || previewChannel.isFavorite,
+                        isRecording = activePreviewRecording != null,
+                        recordingDurationText = activePreviewRecording?.let {
+                            formatRecordingDuration((recTickMs - it.startedAtMs).coerceAtLeast(it.durationMs))
+                        }.orEmpty(),
                         epgOffsetHours = epgTimeOffsetHours,
                         onAdjustEpgOffset = onAdjustEpgOffset,
                         onToggleFavorite = { onToggleFavoriteChannel(previewChannel.id) },
+                        onToggleRecord = { onToggleRecordChannel(previewChannel, compactProgramTitle) },
                         onWatchFullscreen = { onOpenFullscreen(previewChannel) }
                     )
                 }
@@ -436,6 +484,7 @@ fun LiveTvThreeColumnScreen(
                     previewChannel = previewChannel,
                     previewEpg = previewEpg,
                     favoriteChannelIds = favoriteChannelIds,
+                    recordingChannelIds = activeRecordingChannelIds,
                     lastClickedChannelId = lastClickedChannelId,
                     lastClickTimeMs = lastClickTimeMs,
                     onClickStateUpdate = { id, ts ->
@@ -583,6 +632,7 @@ fun LiveTvThreeColumnScreen(
                         previewChannel = previewChannel,
                         previewEpg = previewEpg,
                         favoriteChannelIds = favoriteChannelIds,
+                        recordingChannelIds = activeRecordingChannelIds,
                         lastClickedChannelId = lastClickedChannelId,
                         lastClickTimeMs = lastClickTimeMs,
                         onClickStateUpdate = { id, ts ->
@@ -630,7 +680,11 @@ fun LiveTvThreeColumnScreen(
                                 .aspectRatio(16f / 9f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Color.Black)
-                                .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+                                .border(
+                                    width = if (activePreviewRecording != null) 1.5.dp else 1.dp,
+                                    color = if (activePreviewRecording != null) Color(0xFFEF4444) else DiamondProColors.GoldBorder.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(14.dp)
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Media3InlineMiniPlayer(
@@ -641,6 +695,27 @@ fun LiveTvThreeColumnScreen(
                                 onDoubleClickFullscreen = { onOpenFullscreen(previewChannel) },
                                 modifier = Modifier.fillMaxSize()
                             )
+                            if (activePreviewRecording != null) {
+                                val elapsedTxt = formatRecordingDuration(
+                                    (recTickMs - activePreviewRecording.startedAtMs).coerceAtLeast(activePreviewRecording.durationMs)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(8.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xDD7F1D1D))
+                                        .border(1.dp, Color(0xFFEF4444), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "● REC $elapsedTxt",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
                         }
 
                         if (isReplayMode) {
@@ -897,7 +972,11 @@ fun LiveTvThreeColumnScreen(
                                 }
                             }
 
-                            // 5. Watch & Favorite CTA Row
+                            // 5. Watch, Record & Favorite CTA Row
+                            val isChannelRec = activePreviewRecording != null
+                            val recElapsedLabel = activePreviewRecording?.let {
+                                formatRecordingDuration((recTickMs - it.startedAtMs).coerceAtLeast(it.durationMs))
+                            }.orEmpty()
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -912,6 +991,37 @@ fun LiveTvThreeColumnScreen(
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Watch", color = Color(0xFF14110B), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isChannelRec) Color(0x33EF4444) else DiamondProColors.BgMidnight)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isChannelRec) Color(0xFFEF4444) else DiamondProColors.BorderLight,
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
+                                            onToggleRecordChannel(previewChannel, currentProgramName)
+                                        }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isChannelRec) Icons.Rounded.Stop else Icons.Rounded.RadioButtonChecked,
+                                        contentDescription = if (isChannelRec) "Stop Recording" else "Record",
+                                        tint = Color(0xFFEF4444),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (isChannelRec) "Stop $recElapsedLabel" else "Rec",
+                                        color = if (isChannelRec) Color(0xFFFCA5A5) else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1
+                                    )
                                 }
                                 Box(
                                     modifier = Modifier
@@ -1081,9 +1191,12 @@ private fun EpgCompactBar(
     channel: ChannelEntity,
     epg: EpgNowNext?,
     isFavorite: Boolean,
+    isRecording: Boolean = false,
+    recordingDurationText: String = "",
     epgOffsetHours: Int,
     onAdjustEpgOffset: (Int) -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleRecord: () -> Unit = {},
     onWatchFullscreen: () -> Unit
 ) {
     Row(
@@ -1105,11 +1218,15 @@ private fun EpgCompactBar(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = listOfNotNull(
-                    epg?.currentTimeRange?.takeIf { it.isNotBlank() },
-                    epg?.currentTitle?.takeIf { it.isNotBlank() } ?: channel.currentProgramTitle.ifBlank { "Live" }
-                ).joinToString(" · "),
-                color = DiamondProColors.GoldPrimary,
+                text = if (isRecording) {
+                    "● REC $recordingDurationText · ${epg?.currentTitle?.takeIf { it.isNotBlank() } ?: channel.currentProgramTitle.ifBlank { "Live" }}"
+                } else {
+                    listOfNotNull(
+                        epg?.currentTimeRange?.takeIf { it.isNotBlank() },
+                        epg?.currentTitle?.takeIf { it.isNotBlank() } ?: channel.currentProgramTitle.ifBlank { "Live" }
+                    ).joinToString(" · ")
+                },
+                color = if (isRecording) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
                 fontSize = 11.sp,
                 lineHeight = 14.sp,
                 maxLines = 1,
@@ -1129,6 +1246,22 @@ private fun EpgCompactBar(
                     }
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(if (isRecording) Color(0x33EF4444) else DiamondProColors.BgMidnight)
+                    .border(1.dp, if (isRecording) Color(0xFFEF4444) else DiamondProColors.BorderSubtle, CircleShape)
+                    .tvFocusableClickable(shape = CircleShape, onClick = onToggleRecord),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.RadioButtonChecked,
+                    contentDescription = if (isRecording) "Stop Recording" else "Record",
+                    tint = Color(0xFFEF4444),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             IconButton(
                 onClick = onToggleFavorite,
                 modifier = Modifier.size(34.dp).diamondFocusable(CircleShape)
@@ -1216,6 +1349,7 @@ private fun ChannelsColumnList(
     previewChannel: ChannelEntity?,
     previewEpg: EpgNowNext?,
     favoriteChannelIds: Set<String>,
+    recordingChannelIds: Set<String> = emptySet(),
     lastClickedChannelId: String?,
     lastClickTimeMs: Long,
     onClickStateUpdate: (String?, Long) -> Unit,
@@ -1244,6 +1378,7 @@ private fun ChannelsColumnList(
             items(channels, key = { it.id }) { channel ->
                 val isCurrent = previewChannel?.id == channel.id
                 val isFav = channel.id in favoriteChannelIds || channel.isFavorite
+                val isRec = channel.id in recordingChannelIds
                 DiamondTvFocusableRow(
                     isSelected = isCurrent,
                     onClick = {
@@ -1300,15 +1435,37 @@ private fun ChannelsColumnList(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
-                                text = channel.name,
-                                color = if (isCurrent) DiamondProColors.GoldPrimary else Color.White,
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = channel.name,
+                                    color = if (isCurrent) DiamondProColors.GoldPrimary else Color.White,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (isRec) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Color(0x33EF4444))
+                                            .border(1.dp, Color(0xFFEF4444), RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = "● REC",
+                                            color = Color(0xFFFCA5A5),
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
                             val subtitle = if (isCurrent && !previewEpg?.currentTitle.isNullOrBlank()) {
                                 listOfNotNull(
                                     previewEpg?.currentTimeRange?.takeIf { it.isNotBlank() },

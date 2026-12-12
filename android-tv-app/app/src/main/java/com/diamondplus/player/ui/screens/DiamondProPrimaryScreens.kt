@@ -315,6 +315,7 @@ fun HomeBrowseScreen(
     remainingDaysStatusLabel: String,
     isLifetime: Boolean,
     downloadsCount: Int,
+    recordingsCount: Int = 0,
     continueWatching: List<WatchProgressEntity>,
     loadStatusMessage: String?,
     onOpenDeviceUpgrade: () -> Unit,
@@ -323,6 +324,7 @@ fun HomeBrowseScreen(
     onOpenPlaylists: () -> Unit,
     onOpenMultiScreen: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenRecordings: () -> Unit = {},
     onOpenReplay: () -> Unit,
     onOpenLiveTv: () -> Unit,
     onOpenMovies: () -> Unit,
@@ -604,6 +606,7 @@ fun HomeBrowseScreen(
                     RailNavItem(icon = Icons.Rounded.Tv, label = tr("Activate", "Activer"), onClick = onOpenDeviceUpgrade, modifier = Modifier.width(68.dp))
                 }
                 RailNavItem(icon = Icons.Rounded.GridView, label = "Multi", onClick = onOpenMultiScreen, modifier = Modifier.width(64.dp))
+                RailNavItem(icon = Icons.Rounded.RadioButtonChecked, label = tr("Recordings", "Enreg."), badgeCount = recordingsCount, onClick = onOpenRecordings, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = tr("Downloads", "Téléch."), badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.Replay, label = "Replay", onClick = onOpenReplay, modifier = Modifier.width(64.dp))
@@ -647,6 +650,13 @@ fun HomeBrowseScreen(
                     RailNavItem(icon = Icons.Rounded.Refresh, label = tr("Refresh", "Actualiser"), onClick = onReload)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.GridView, label = tr("Multi-Screen", "Multi-Écran"), onClick = onOpenMultiScreen)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    RailNavItem(
+                        icon = Icons.Rounded.RadioButtonChecked,
+                        label = tr("Recordings", "Enreg."),
+                        badgeCount = recordingsCount,
+                        onClick = onOpenRecordings
+                    )
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(
                         icon = Icons.Rounded.DownloadForOffline,
