@@ -172,8 +172,8 @@ android {
         applicationId = "com.diamondplus.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 260
-        versionName = "2.6.0"
+        versionCode = 261
+        versionName = "2.6.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -1445,7 +1445,11 @@ class DiamondMainViewModel @Inject constructor(
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -1456,27 +1460,29 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: 8.10.2
+          gradle-version: 8.13
 
       - name: Compile Debug APK (prêt à installer sur Android & Android TV)
-        run: gradle assembleDebug
+        run: |
+          gradle assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/DiamondPlus-v2.6.1.apk
 
       - name: Upload DiamondPlus APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: DiamondPlus-v2.6.0-debug-apk
-          path: android-tv-app/app/build/outputs/apk/debug/app-debug.apk`,
+          name: DiamondPlus-v2.6.1-debug-apk
+          path: android-tv-app/app/build/outputs/apk/debug/DiamondPlus-v2.6.1.apk`,
   },
 ];
 

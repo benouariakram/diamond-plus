@@ -3,6 +3,7 @@ name: Build Diamond+ Android APK
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
@@ -36,6 +37,17 @@ jobs:
         with:
           gradle-version: 8.13
 
+      - name: Resolve Release Version
+        run: |
+          GRADLE_VER="$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            RELEASE_TAG="${{ github.ref_name }}"
+          else
+            RELEASE_TAG="v${GRADLE_VER}"
+          fi
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+          echo "APK_NAME=DiamondPlus-${RELEASE_TAG}.apk" >> "$GITHUB_ENV"
+
       - name: Install Permanent Signing Keystore (preserves MAC & Device Key across updates)
         run: |
           mkdir -p "$HOME/.android"
@@ -54,22 +66,26 @@ jobs:
       - name: Compile Debug APK (prêt à installer sur Android & Android TV)
         run: |
           gradle assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/DiamondPlus-v2.6.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/${APK_NAME}"
+          cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/DiamondPlus-latest.apk"
 
       - name: Upload DiamondPlus APK Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: DiamondPlus-v2.6.0-debug-apk
-          path: android-tv-app/app/build/outputs/apk/debug/DiamondPlus-v2.6.0.apk
+          name: DiamondPlus-${{ env.RELEASE_TAG }}-debug-apk
+          path: android-tv-app/app/build/outputs/apk/debug/${{ env.APK_NAME }}
+          if-no-files-found: error
 
       - name: Publish Direct APK to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v2.6.0 >/dev/null 2>&1; then
-            gh release upload v2.6.0 app/build/outputs/apk/debug/DiamondPlus-v2.6.0.apk --clobber
+          APK_PATH="app/build/outputs/apk/debug/${APK_NAME}"
+          LATEST_PATH="app/build/outputs/apk/debug/DiamondPlus-latest.apk"
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" "${APK_PATH}" "${LATEST_PATH}" --clobber
           else
-            gh release create v2.6.0 app/build/outputs/apk/debug/DiamondPlus-v2.6.0.apk \
-              --title "Diamond+ Android & Android TV v2.6.0" \
+            gh release create "${RELEASE_TAG}" "${APK_PATH}" "${LATEST_PATH}" \
+              --title "Diamond+ Android & Android TV ${RELEASE_TAG}" \
               --notes "Téléchargement direct de l'application Android & Android TV Diamond+ (.apk)."
           fi
