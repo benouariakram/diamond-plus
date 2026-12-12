@@ -293,45 +293,37 @@ private fun MultiScreenTile(
 ) {
     val context = LocalContext.current
     val player = remember(slotIndex) {
-        runCatching {
-            buildFastDiamondExoPlayer(
-                context = context,
-                okHttpClient = okHttpClient,
-                trackSelector = DefaultTrackSelector(context),
-                useSoftwareDecoder = false,
-                minBufferMs = 1500,
-                maxBufferMs = 10000,
-                bufferForPlaybackMs = 600,
-                bufferForPlaybackAfterRebufferMs = 1000
-            )
-        }.getOrNull()
+        buildFastDiamondExoPlayer(
+            context = context,
+            okHttpClient = okHttpClient,
+            trackSelector = DefaultTrackSelector(context),
+            useSoftwareDecoder = false,
+            minBufferMs = 1500,
+            maxBufferMs = 10000,
+            bufferForPlaybackMs = 600,
+            bufferForPlaybackAfterRebufferMs = 1000
+        )
     }
 
-    LaunchedEffect(channel?.streamUrl, player) {
-        val p = player ?: return@LaunchedEffect
-        val url = channel?.streamUrl.orEmpty().trim()
-        runCatching {
-            if (url.isNotBlank()) {
-                val b = MediaItem.Builder().setUri(url)
-                if (url.contains(".m3u8", ignoreCase = true)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
-                p.setMediaItem(b.build())
-                p.prepare()
-                p.playWhenReady = true
-            } else {
-                p.stop()
-            }
+    LaunchedEffect(channel?.streamUrl) {
+        val url = channel?.streamUrl.orEmpty()
+        if (url.isNotBlank()) {
+            val b = MediaItem.Builder().setUri(url)
+            if (url.contains(".m3u8", ignoreCase = true)) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+            player.setMediaItem(b.build())
+            player.prepare()
+            player.playWhenReady = true
+        } else {
+            player.stop()
         }
     }
 
-    LaunchedEffect(isAudioActive, player) {
-        runCatching {
-            player?.volume = if (isAudioActive) 1f else 0f
-        }
+    LaunchedEffect(isAudioActive) {
+        player.volume = if (isAudioActive) 1f else 0f
     }
 
     DisposableEffect(player) {
-        val p = player ?: return@DisposableEffect onDispose {}
-        onDispose { runCatching { p.release() } }
+        onDispose { player.release() }
     }
 
     Box(
@@ -352,17 +344,7 @@ private fun MultiScreenTile(
         if (channel != null) {
             AndroidView(
                 factory = { ctx ->
-                    val inflated = runCatching {
-                        LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView
-                    }.getOrElse {
-                        PlayerView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                        }
-                    }
-                    inflated.apply {
+                    (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                         this.player = player
                         useController = false
                         isFocusable = false

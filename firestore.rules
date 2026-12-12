@@ -8,10 +8,14 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // Core Shared Primitives
+    // Global Hardened Primitives
     // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     function isVerified() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
     function isOwner(uid) {
@@ -22,15 +26,36 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSyncId(syncId) {
+      return syncId is string && syncId.size() == 24 && syncId.matches('^([0-9A-F]{2}_){5}[0-9A-F]{2}_[0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isBootstrappedAdmin() {
       return isVerified() && request.auth.token.email == 'startime.iptv@gmail.com';
     }
 
     function isAdmin() {
-      return isVerified() && (
-        request.auth.token.email == 'startime.iptv@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
+    }
+
+    function emailToInviteId(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isResellerNotBlocked() {
+      return exists(/databases/$(database)/documents/resellers/$(request.auth.uid)) &&
+        (!('isBlocked' in get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.isBlocked == false);
     }
 
     function isValidMac(mac) {
@@ -41,42 +66,297 @@ service cloud.firestore {
       return key is string && key.size() == 6 && key.matches('^[0-9]{6}$');
     }
 
-    // Collection-specific validation blueprints are scoped inside their match blocks.
+    function isValidPin(pin) {
+      return pin is string && pin.size() == 4 && pin.matches('^[0-9]{4}$');
+    }
+
+    function isSafeHttpUrl(url) {
+      return url is string && url.size() <= 2000 && url.matches('^https?://.+');
+    }
+
+    function isOptionalHttpUrl(url) {
+      return url is string && (url.size() == 0 || isSafeHttpUrl(url));
+    }
+
+    function requiredCreditsForLicense(licenseType) {
+      return licenseType == 'active_lifetime' ? 2 : 1;
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidAdmin(data, targetUid) {
+      return data.keys().hasAll(['uid', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'grantedAt']) &&
+        data.uid is string && data.uid == targetUid && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidDevice(data, targetDeviceId) {
+      return data.keys().hasAll([
+          'macAddress', 'deviceKey', 'ownerId', 'licenseType', 'expiresAt',
+          'parentalPin', 'theme', 'streamFormat', 'playerEngine', 'language',
+          'cacheClearedAt', 'platform', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'macAddress', 'deviceKey', 'ownerId', 'resellerId', 'pairedClientUid',
+          'licenseType', 'expiresAt', 'parentalPin', 'theme', 'streamFormat',
+          'playerEngine', 'language', 'cacheClearedAt', 'platform', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidMac(data.macAddress) &&
+        data.macAddress.replace(':', '_') == targetDeviceId &&
+        isValidDeviceKey(data.deviceKey) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        (!('resellerId' in data) || (data.resellerId is string && data.resellerId.size() <= 128)) &&
+        (!('pairedClientUid' in data) || (data.pairedClientUid is string && data.pairedClientUid.size() <= 128)) &&
+        data.licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime', 'expired'] &&
+        data.expiresAt is string && data.expiresAt.size() >= 4 && data.expiresAt.size() <= 64 &&
+        (data.licenseType != 'active_lifetime' || data.expiresAt == 'LIFETIME') &&
+        isValidPin(data.parentalPin) &&
+        data.theme in ['sapphire_dark', 'obsidian_pro', 'midnight_cinema'] &&
+        data.streamFormat in ['m3u8', 'ts'] &&
+        data.playerEngine in ['exoplayer_hw', 'exoplayer_sw'] &&
+        data.language in ['fr', 'en', 'ar', 'es'] &&
+        data.cacheClearedAt is string && data.cacheClearedAt.size() <= 64 &&
+        data.platform in ['android_tv', 'google_tv', 'android_mobile', 'fire_tv', 'nvidia_shield'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDeviceSync(data, targetSyncId) {
+      return data.keys().hasAll([
+          'deviceId', 'macAddress', 'deviceKey', 'ownerId', 'licenseType',
+          'expiresAt', 'parentalPin', 'theme', 'streamFormat', 'language',
+          'playlistsJson', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'deviceId', 'macAddress', 'deviceKey', 'ownerId', 'pairedClientUid',
+          'licenseType', 'expiresAt', 'parentalPin', 'theme', 'streamFormat',
+          'playerEngine', 'language', 'playlistsJson', 'updatedAt'
+        ]) &&
+        data.deviceId is string && data.deviceId.size() == 17 &&
+        isValidMac(data.macAddress) &&
+        data.macAddress.replace(':', '_') == data.deviceId &&
+        isValidDeviceKey(data.deviceKey) &&
+        (data.deviceId + '_' + data.deviceKey) == targetSyncId &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        (!('pairedClientUid' in data) || (data.pairedClientUid is string && data.pairedClientUid.size() <= 128)) &&
+        data.licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime', 'expired'] &&
+        data.expiresAt is string && data.expiresAt.size() >= 4 && data.expiresAt.size() <= 64 &&
+        isValidPin(data.parentalPin) &&
+        data.theme in ['sapphire_dark', 'obsidian_pro', 'midnight_cinema'] &&
+        data.streamFormat in ['m3u8', 'ts'] &&
+        (!('playerEngine' in data) || data.playerEngine in ['exoplayer_hw', 'exoplayer_sw']) &&
+        data.language in ['fr', 'en', 'ar', 'es'] &&
+        data.playlistsJson is string && data.playlistsJson.size() <= 50000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlaylist(data, parentDeviceId) {
+      return data.keys().hasAll([
+          'deviceId', 'ownerId', 'name', 'type', 'm3uUrl', 'epgUrl',
+          'serverUrl', 'username', 'password', 'isPinProtected', 'isDefault',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'deviceId', 'ownerId', 'sharedClientUid', 'name', 'type', 'm3uUrl', 'epgUrl',
+          'serverUrl', 'username', 'password', 'isPinProtected', 'isDefault',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.deviceId is string && data.deviceId == parentDeviceId && isValidId(data.deviceId) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        (!('sharedClientUid' in data) || (data.sharedClientUid is string && data.sharedClientUid.size() <= 128)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.type in ['m3u', 'xtream'] &&
+        data.m3uUrl is string && data.m3uUrl.size() <= 2000 &&
+        data.epgUrl is string && data.epgUrl.size() <= 2000 &&
+        data.serverUrl is string && data.serverUrl.size() <= 500 &&
+        data.username is string && data.username.size() <= 120 &&
+        data.password is string && data.password.size() <= 120 &&
+        (
+          (data.type == 'm3u' && isSafeHttpUrl(data.m3uUrl) && isOptionalHttpUrl(data.epgUrl)) ||
+          (data.type == 'xtream' && isSafeHttpUrl(data.serverUrl) && data.username.size() >= 1 && data.password.size() >= 1)
+        ) &&
+        data.isPinProtected is bool &&
+        data.isDefault is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReseller(data, targetUid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'credits', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'credits', 'role',
+          'isBlocked', 'blockedReason', 'phone', 'note',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == targetUid && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
+        data.role in ['reseller', 'admin'] &&
+        (!('isBlocked' in data) || data.isBlocked is bool) &&
+        (!('blockedReason' in data) || (data.blockedReason is string && data.blockedReason.size() <= 200)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResellerInvite(data, targetInviteId) {
+      return data.keys().hasAll([
+          'inviteId', 'email', 'displayName', 'credits', 'isBlocked',
+          'blockedReason', 'phone', 'note', 'claimedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inviteId', 'email', 'displayName', 'credits', 'isBlocked',
+          'blockedReason', 'phone', 'note', 'claimedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.inviteId is string && data.inviteId == targetInviteId &&
+        data.inviteId.size() >= 1 && data.inviteId.size() <= 128 &&
+        data.inviteId.matches('^[a-z0-9_]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
+        data.isBlocked is bool &&
+        data.blockedReason is string && data.blockedReason.size() <= 200 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.note is string && data.note.size() <= 200 &&
+        data.claimedByUid is string && data.claimedByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCreditTransfer(data) {
+      return data.keys().hasAll([
+          'targetType', 'targetId', 'targetEmail', 'targetName',
+          'deltaCredits', 'newBalance', 'note', 'performedByUid',
+          'performedByEmail', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'targetType', 'targetId', 'targetEmail', 'targetName',
+          'deltaCredits', 'newBalance', 'note', 'performedByUid',
+          'performedByEmail', 'createdAt'
+        ]) &&
+        data.targetType in ['reseller', 'invite'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.targetEmail is string && data.targetEmail.size() >= 3 && data.targetEmail.size() <= 120 &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 80 &&
+        data.deltaCredits is int && data.deltaCredits >= -1000000 && data.deltaCredits <= 1000000 &&
+        data.newBalance is int && data.newBalance >= 0 && data.newBalance <= 1000000 &&
+        data.note is string && data.note.size() <= 200 &&
+        data.performedByUid is string && data.performedByUid.size() >= 1 && data.performedByUid.size() <= 128 &&
+        data.performedByEmail is string && data.performedByEmail.size() >= 3 && data.performedByEmail.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll([
+          'senderUid', 'name', 'email', 'phone', 'subject',
+          'macAddress', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'senderUid', 'name', 'email', 'phone', 'subject',
+          'macAddress', 'message', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+        data.macAddress is string && data.macAddress.size() <= 17 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
+        data.status in ['new', 'read', 'replied'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivation(data) {
+      return data.keys().hasAll([
+          'deviceId', 'macAddress', 'plan', 'creditsUsed',
+          'activatedByUid', 'activatedByEmail', 'note', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'deviceId', 'macAddress', 'plan', 'creditsUsed',
+          'activatedByUid', 'activatedByEmail', 'note', 'createdAt'
+        ]) &&
+        data.deviceId is string && isValidId(data.deviceId) &&
+        isValidMac(data.macAddress) &&
+        data.macAddress.replace(':', '_') == data.deviceId &&
+        data.plan in ['active_yearly', 'active_lifetime'] &&
+        (
+          (data.creditsUsed == 0) ||
+          (data.plan == 'active_yearly' && data.creditsUsed == 1) ||
+          (data.plan == 'active_lifetime' && data.creditsUsed == 2)
+        ) &&
+        data.activatedByUid is string && data.activatedByUid.size() >= 1 && data.activatedByUid.size() <= 128 &&
+        data.activatedByEmail is string && data.activatedByEmail.size() >= 3 && data.activatedByEmail.size() <= 120 &&
+        data.note is string && data.note.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPortalSettings(data) {
+      return data.keys().hasAll([
+          'downloaderCode', 'appVersion', 'apkDownloadUrl', 'trialDays',
+          'priceYearlyMad', 'priceYearlyEur', 'priceLifetimeMad', 'priceLifetimeEur',
+          'supportWhatsapp', 'supportEmail', 'announcementText', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'downloaderCode', 'appVersion', 'apkDownloadUrl', 'trialDays',
+          'priceYearlyMad', 'priceYearlyEur', 'priceLifetimeMad', 'priceLifetimeEur',
+          'supportWhatsapp', 'supportEmail', 'announcementText', 'updatedAt'
+        ]) &&
+        data.downloaderCode is string && data.downloaderCode.size() >= 3 && data.downloaderCode.size() <= 20 &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+        isSafeHttpUrl(data.apkDownloadUrl) &&
+        data.trialDays is int && data.trialDays >= 1 && data.trialDays <= 365 &&
+        data.priceYearlyMad is string && data.priceYearlyMad.size() >= 1 && data.priceYearlyMad.size() <= 40 &&
+        data.priceYearlyEur is string && data.priceYearlyEur.size() >= 1 && data.priceYearlyEur.size() <= 40 &&
+        data.priceLifetimeMad is string && data.priceLifetimeMad.size() >= 1 && data.priceLifetimeMad.size() <= 40 &&
+        data.priceLifetimeEur is string && data.priceLifetimeEur.size() >= 1 && data.priceLifetimeEur.size() <= 40 &&
+        data.supportWhatsapp is string && data.supportWhatsapp.size() >= 3 && data.supportWhatsapp.size() <= 40 &&
+        data.supportEmail is string && data.supportEmail.size() >= 3 && data.supportEmail.size() <= 120 &&
+        data.announcementText is string && data.announcementText.size() <= 500 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResellerTerminal(data, targetSyncId) {
+      return data.keys().hasAll([
+          'syncId', 'macAddress', 'deviceKey', 'displayName', 'email',
+          'phone', 'credits', 'isBlocked', 'blockedReason', 'note',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'syncId', 'macAddress', 'deviceKey', 'displayName', 'email',
+          'phone', 'credits', 'isBlocked', 'blockedReason', 'note',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.syncId is string && data.syncId == targetSyncId &&
+        isValidMac(data.macAddress) &&
+        isValidDeviceKey(data.deviceKey) &&
+        (data.macAddress.replace(':', '_') + '_' + data.deviceKey) == targetSyncId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
+        data.isBlocked is bool &&
+        data.blockedReason is string && data.blockedReason.size() <= 200 &&
+        data.note is string && data.note.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
 
     // =========================================================================
     // Collection: /portalSettings/{settingId} (Admin-Managed Global Config)
     // =========================================================================
     match /portalSettings/{settingId} {
-      function isValidPortalSettings(data) {
-        return data.keys().hasAll([
-            'downloaderCode', 'appVersion', 'apkDownloadUrl', 'trialDays',
-            'priceYearlyMad', 'priceYearlyEur', 'priceLifetimeMad', 'priceLifetimeEur',
-            'supportWhatsapp', 'supportEmail', 'announcementText', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'downloaderCode', 'appVersion', 'apkDownloadUrl', 'trialDays',
-            'priceYearlyMad', 'priceYearlyEur', 'priceLifetimeMad', 'priceLifetimeEur',
-            'supportWhatsapp', 'supportEmail', 'announcementText', 'updatedAt'
-          ]) &&
-          data.downloaderCode is string && data.downloaderCode.size() >= 3 && data.downloaderCode.size() <= 20 &&
-          data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
-          data.apkDownloadUrl is string && data.apkDownloadUrl.size() <= 2000 && data.apkDownloadUrl.matches('^https?://.+') &&
-          data.trialDays is int && data.trialDays >= 1 && data.trialDays <= 365 &&
-          data.priceYearlyMad is string && data.priceYearlyMad.size() >= 1 && data.priceYearlyMad.size() <= 40 &&
-          data.priceYearlyEur is string && data.priceYearlyEur.size() >= 1 && data.priceYearlyEur.size() <= 40 &&
-          data.priceLifetimeMad is string && data.priceLifetimeMad.size() >= 1 && data.priceLifetimeMad.size() <= 40 &&
-          data.priceLifetimeEur is string && data.priceLifetimeEur.size() >= 1 && data.priceLifetimeEur.size() <= 40 &&
-          data.supportWhatsapp is string && data.supportWhatsapp.size() >= 3 && data.supportWhatsapp.size() <= 40 &&
-          data.supportEmail is string && data.supportEmail.size() >= 3 && data.supportEmail.size() <= 120 &&
-          data.announcementText is string && data.announcementText.size() <= 500 &&
-          data.updatedAt is timestamp;
-      }
-
       allow get: if settingId == 'global';
       allow list: if false;
       allow create, update: if settingId == 'global' &&
-        isValidPortalSettings(request.resource.data) &&
-        request.resource.data.updatedAt == request.time &&
+        isValidPortalSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
         isAdmin();
       allow delete: if settingId == 'global' && isAdmin();
     }
@@ -85,82 +365,45 @@ service cloud.firestore {
     // Collection: /resellerTerminals/{syncId} (Reseller Login via MAC + Key)
     // =========================================================================
     match /resellerTerminals/{syncId} {
-      function isValidSyncId() {
-        return syncId is string && syncId.size() == 24 && syncId.matches('^([0-9A-F]{2}_){5}[0-9A-F]{2}_[0-9]{6}$');
-      }
-
-      function isValidResellerTerminal(data) {
-        return data.keys().hasAll([
-            'syncId', 'macAddress', 'deviceKey', 'displayName', 'email',
-            'phone', 'credits', 'isBlocked', 'blockedReason', 'note',
-            'createdAt', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'syncId', 'macAddress', 'deviceKey', 'displayName', 'email',
-            'phone', 'credits', 'isBlocked', 'blockedReason', 'note',
-            'createdAt', 'updatedAt'
-          ]) &&
-          data.syncId == syncId &&
-          isValidMac(data.macAddress) &&
-          isValidDeviceKey(data.deviceKey) &&
-          (data.macAddress.replace(':', '_') + '_' + data.deviceKey) == syncId &&
-          data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
-          data.email is string && data.email.size() <= 120 &&
-          data.phone is string && data.phone.size() <= 40 &&
-          data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
-          data.isBlocked is bool &&
-          data.blockedReason is string && data.blockedReason.size() <= 200 &&
-          data.note is string && data.note.size() <= 200 &&
-          data.createdAt is timestamp &&
-          data.updatedAt is timestamp;
-      }
-
-      allow get: if isValidSyncId();
+      allow get: if isValidSyncId(syncId);
       allow list: if isBootstrappedAdmin();
 
-      allow create: if isValidSyncId() &&
-        isValidResellerTerminal(request.resource.data) &&
-        request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time && (
+      allow create: if isValidSyncId(syncId) &&
+        isValidResellerTerminal(incoming(), syncId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
           isAdmin() || (
             syncId == '00_1A_79_55_66_77_654321' &&
-            request.resource.data.credits == 20 &&
-            request.resource.data.isBlocked == false
+            incoming().credits == 20 &&
+            incoming().isBlocked == false
           )
         );
 
-      allow update: if isValidSyncId() &&
-        isValidResellerTerminal(request.resource.data) &&
-        request.resource.data.syncId == resource.data.syncId &&
-        request.resource.data.macAddress == resource.data.macAddress &&
-        request.resource.data.deviceKey == resource.data.deviceKey &&
-        request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time && (
+      allow update: if isValidSyncId(syncId) &&
+        isValidResellerTerminal(incoming(), syncId) &&
+        incoming().syncId == existing().syncId &&
+        incoming().macAddress == existing().macAddress &&
+        incoming().deviceKey == existing().deviceKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
           isAdmin() || (
-            resource.data.isBlocked == false &&
-            request.resource.data.isBlocked == false &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['credits', 'updatedAt'])
+            existing().isBlocked == false &&
+            incoming().isBlocked == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['credits', 'updatedAt'])
           )
         );
 
-      allow delete: if isValidSyncId() && isAdmin();
+      allow delete: if isValidSyncId(syncId) && isAdmin();
     }
 
     // =========================================================================
     // Collection: /admins/{adminId}
     // =========================================================================
     match /admins/{adminId} {
-      function isValidAdmin(data) {
-        return data.keys().hasAll(['uid', 'grantedAt']) &&
-          data.keys().hasOnly(['uid', 'grantedAt']) &&
-          data.uid == adminId &&
-          data.grantedAt is timestamp;
-      }
-
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
       allow list: if isBootstrappedAdmin();
-      allow create: if isValidId(adminId) && isValidAdmin(request.resource.data) && request.resource.data.grantedAt == request.time && isAdmin();
-      allow update: if isValidId(adminId) && isValidAdmin(request.resource.data) && request.resource.data.uid == resource.data.uid && isAdmin();
+      allow create: if isValidId(adminId) && isValidAdmin(incoming(), adminId) && incoming().grantedAt == request.time && isAdmin();
+      allow update: if isValidId(adminId) && isValidAdmin(incoming(), adminId) && incoming().uid == existing().uid && isAdmin();
       allow delete: if isValidId(adminId) && isAdmin();
     }
 
@@ -168,55 +411,33 @@ service cloud.firestore {
     // Collection: /resellerInvites/{inviteId} (Admin-Provisioned Resellers)
     // =========================================================================
     match /resellerInvites/{inviteId} {
-      function isValidResellerInvite(data, targetInviteId) {
-        return data.keys().hasAll([
-            'inviteId', 'email', 'displayName', 'credits', 'isBlocked',
-            'blockedReason', 'phone', 'note', 'claimedByUid', 'createdAt', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'inviteId', 'email', 'displayName', 'credits', 'isBlocked',
-            'blockedReason', 'phone', 'note', 'claimedByUid', 'createdAt', 'updatedAt'
-          ]) &&
-          data.inviteId is string && data.inviteId == targetInviteId &&
-          data.inviteId.size() >= 1 && data.inviteId.size() <= 128 &&
-          data.inviteId.matches('^[a-z0-9_]+$') &&
-          data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
-          data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
-          data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
-          data.isBlocked is bool &&
-          data.blockedReason is string && data.blockedReason.size() <= 200 &&
-          data.phone is string && data.phone.size() <= 40 &&
-          data.note is string && data.note.size() <= 200 &&
-          data.claimedByUid is string && data.claimedByUid.size() <= 128 &&
-          data.createdAt is timestamp &&
-          data.updatedAt is timestamp;
-      }
-
       allow get: if isVerified() && isValidId(inviteId) && (
         isAdmin() ||
         resource == null ||
-        resource.data.email == request.auth.token.email.lower()
+        existing().email == request.auth.token.email.lower()
       );
       allow list: if isBootstrappedAdmin();
 
-      allow create: if isValidId(inviteId) &&
-        isValidResellerInvite(request.resource.data, inviteId) &&
-        request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time &&
+      allow create: if isVerified() &&
+        isValidId(inviteId) &&
+        isValidResellerInvite(incoming(), inviteId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
         isAdmin();
 
       allow update: if isVerified() &&
         isValidId(inviteId) &&
-        isValidResellerInvite(request.resource.data, inviteId) &&
-        request.resource.data.inviteId == resource.data.inviteId &&
-        request.resource.data.email == resource.data.email &&
-        request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time && (
+        isValidResellerInvite(incoming(), inviteId) &&
+        incoming().inviteId == existing().inviteId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
           isAdmin() || (
-            resource.data.email == request.auth.token.email.lower() &&
-            resource.data.claimedByUid == '' &&
-            request.resource.data.claimedByUid == request.auth.uid &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimedByUid', 'updatedAt'])
+            // Invited reseller marks invite as claimed on first sign-in
+            existing().email == request.auth.token.email.lower() &&
+            existing().claimedByUid == '' &&
+            incoming().claimedByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['claimedByUid', 'updatedAt'])
           )
         );
 
@@ -227,75 +448,55 @@ service cloud.firestore {
     // Collection: /resellers/{resellerId} (Private PII + Credit Ledger + Block)
     // =========================================================================
     match /resellers/{resellerId} {
-      function isValidReseller(data) {
-        return data.keys().hasAll([
-            'uid', 'displayName', 'email', 'credits', 'role', 'createdAt', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'uid', 'displayName', 'email', 'credits', 'role',
-            'isBlocked', 'blockedReason', 'phone', 'note',
-            'createdAt', 'updatedAt'
-          ]) &&
-          data.uid == resellerId &&
-          data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
-          data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
-          data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
-          data.role in ['reseller', 'admin'] &&
-          (!('isBlocked' in data) || data.isBlocked is bool) &&
-          (!('blockedReason' in data) || (data.blockedReason is string && data.blockedReason.size() <= 200)) &&
-          (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
-          (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
-          data.createdAt is timestamp &&
-          data.updatedAt is timestamp;
-      }
-
-      function matchesInviteDoc(inv) {
-        return request.resource.data.credits == inv.credits &&
-          request.resource.data.isBlocked == inv.isBlocked;
-      }
-
       allow get: if isValidId(resellerId) && (isOwner(resellerId) || isAdmin());
       allow list: if isBootstrappedAdmin();
 
-      allow create: if isValidId(resellerId) &&
-        isValidReseller(request.resource.data) &&
-        request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time && (
+      allow create: if isVerified() &&
+        isValidId(resellerId) &&
+        isValidReseller(incoming(), resellerId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
           isAdmin() || (
+            // Standard self-signup (0 credits, not blocked)
             isOwner(resellerId) &&
-            request.resource.data.uid == request.auth.uid &&
-            request.resource.data.email.lower() == request.auth.token.email.lower() &&
-            request.resource.data.role == 'reseller' && (
-              (
-                request.resource.data.credits == 0 &&
-                (!('isBlocked' in request.resource.data) || request.resource.data.isBlocked == false)
-              ) || (
-                exists(/databases/$(database)/documents/resellerInvites/$(request.auth.token.email.lower().replace('[^a-z0-9]', '_'))) &&
-                matchesInviteDoc(get(/databases/$(database)/documents/resellerInvites/$(request.auth.token.email.lower().replace('[^a-z0-9]', '_'))).data)
-              )
-            )
+            incoming().uid == request.auth.uid &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            incoming().role == 'reseller' &&
+            incoming().credits == 0 &&
+            (!('isBlocked' in incoming()) || incoming().isBlocked == false)
+          ) || (
+            // Claiming an Admin-created ResellerInvite with exact pre-assigned credits & block status
+            isOwner(resellerId) &&
+            incoming().uid == request.auth.uid &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            incoming().role == 'reseller' &&
+            exists(/databases/$(database)/documents/resellerInvites/$(emailToInviteId(request.auth.token.email))) &&
+            incoming().credits == get(/databases/$(database)/documents/resellerInvites/$(emailToInviteId(request.auth.token.email))).data.credits &&
+            incoming().isBlocked == get(/databases/$(database)/documents/resellerInvites/$(emailToInviteId(request.auth.token.email))).data.isBlocked
           )
         );
 
-      allow update: if isValidId(resellerId) &&
-        isValidReseller(request.resource.data) &&
-        request.resource.data.uid == resource.data.uid &&
-        request.resource.data.email == resource.data.email &&
-        request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time && (
+      allow update: if isVerified() &&
+        isValidId(resellerId) &&
+        isValidReseller(incoming(), resellerId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
           isAdmin() || (
+            // Action 1: Reseller updates display name or phone
             isOwner(resellerId) &&
-            request.resource.data.role == resource.data.role && (
-              (
-                request.resource.data.credits == resource.data.credits &&
-                (!('isBlocked' in resource.data) || request.resource.data.isBlocked == resource.data.isBlocked) &&
-                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt'])
-              ) || (
-                (!('isBlocked' in resource.data) || resource.data.isBlocked == false) &&
-                (resource.data.credits - request.resource.data.credits == 1 || resource.data.credits - request.resource.data.credits == 2) &&
-                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['credits', 'updatedAt'])
-              )
-            )
+            incoming().role == existing().role &&
+            incoming().credits == existing().credits &&
+            (!('isBlocked' in existing()) || incoming().isBlocked == existing().isBlocked) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt'])
+          ) || (
+            // Action 2: Active (non-blocked) reseller spends exact 1 (yearly) or 2 (lifetime) credits
+            isOwner(resellerId) &&
+            (!('isBlocked' in existing()) || existing().isBlocked == false) &&
+            incoming().role == existing().role &&
+            (existing().credits - incoming().credits == 1 || existing().credits - incoming().credits == 2) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['credits', 'updatedAt'])
           )
         );
 
@@ -306,32 +507,9 @@ service cloud.firestore {
     // Collection: /creditTransfers/{transferId} (Admin Credit Sales Ledger)
     // =========================================================================
     match /creditTransfers/{transferId} {
-      function isValidCreditTransfer(data) {
-        return data.keys().hasAll([
-            'targetType', 'targetId', 'targetEmail', 'targetName',
-            'deltaCredits', 'newBalance', 'note', 'performedByUid',
-            'performedByEmail', 'createdAt'
-          ]) &&
-          data.keys().hasOnly([
-            'targetType', 'targetId', 'targetEmail', 'targetName',
-            'deltaCredits', 'newBalance', 'note', 'performedByUid',
-            'performedByEmail', 'createdAt'
-          ]) &&
-          data.targetType in ['reseller', 'invite'] &&
-          data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
-          data.targetEmail is string && data.targetEmail.size() >= 3 && data.targetEmail.size() <= 120 &&
-          data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 80 &&
-          data.deltaCredits is int && data.deltaCredits >= -1000000 && data.deltaCredits <= 1000000 &&
-          data.newBalance is int && data.newBalance >= 0 && data.newBalance <= 1000000 &&
-          data.note is string && data.note.size() <= 200 &&
-          data.performedByUid is string && data.performedByUid.size() >= 1 && data.performedByUid.size() <= 128 &&
-          data.performedByEmail is string && data.performedByEmail.size() >= 3 && data.performedByEmail.size() <= 120 &&
-          data.createdAt is timestamp;
-      }
-
       allow get: if isVerified() && isValidId(transferId) && (
         isAdmin() ||
-        (resource != null && resource.data.targetId == request.auth.uid)
+        (resource != null && existing().targetId == request.auth.uid)
       );
       allow list: if isVerified() && (
         isBootstrappedAdmin() ||
@@ -339,9 +517,9 @@ service cloud.firestore {
       );
       allow create: if isVerified() &&
         isValidId(transferId) &&
-        isValidCreditTransfer(request.resource.data) &&
-        request.resource.data.performedByUid == request.auth.uid &&
-        request.resource.data.createdAt == request.time &&
+        isValidCreditTransfer(incoming()) &&
+        incoming().performedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
         isAdmin();
       allow update, delete: if isValidId(transferId) && isAdmin();
     }
@@ -350,30 +528,9 @@ service cloud.firestore {
     // Collection: /contactMessages/{messageId} (Contact Us Support Inbox)
     // =========================================================================
     match /contactMessages/{messageId} {
-      function isValidContactMessage(data) {
-        return data.keys().hasAll([
-            'senderUid', 'name', 'email', 'phone', 'subject',
-            'macAddress', 'message', 'status', 'createdAt', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'senderUid', 'name', 'email', 'phone', 'subject',
-            'macAddress', 'message', 'status', 'createdAt', 'updatedAt'
-          ]) &&
-          data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
-          data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-          data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
-          data.phone is string && data.phone.size() <= 40 &&
-          data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
-          data.macAddress is string && data.macAddress.size() <= 17 &&
-          data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
-          data.status in ['new', 'read', 'replied'] &&
-          data.createdAt is timestamp &&
-          data.updatedAt is timestamp;
-      }
-
       allow get: if isVerified() && isValidId(messageId) && (
         isAdmin() ||
-        (resource != null && resource.data.senderUid == request.auth.uid)
+        (resource != null && existing().senderUid == request.auth.uid)
       );
       allow list: if isVerified() && (
         isBootstrappedAdmin() ||
@@ -381,16 +538,17 @@ service cloud.firestore {
       );
       allow create: if isVerified() &&
         isValidId(messageId) &&
-        isValidContactMessage(request.resource.data) &&
-        request.resource.data.senderUid == request.auth.uid &&
-        request.resource.data.status == 'new' &&
-        request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time;
-      allow update: if isValidId(messageId) &&
-        isValidContactMessage(request.resource.data) &&
-        request.resource.data.senderUid == resource.data.senderUid &&
-        request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time &&
+        isValidContactMessage(incoming()) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
         isAdmin();
       allow delete: if isValidId(messageId) && isAdmin();
     }
@@ -399,51 +557,12 @@ service cloud.firestore {
     // Collection: /devices/{deviceId}
     // =========================================================================
     match /devices/{deviceId} {
-      function isResellerCreditSpendValid(cost) {
-        return exists(/databases/$(database)/documents/resellers/$(request.auth.uid)) &&
-          (!('isBlocked' in get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data) ||
-            get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.isBlocked == false) &&
-          get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits -
-            getAfter(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits == cost;
-      }
-
-      function isValidDevice(data) {
-        return data.keys().hasAll([
-            'macAddress', 'deviceKey', 'ownerId', 'licenseType', 'expiresAt',
-            'parentalPin', 'theme', 'streamFormat', 'playerEngine', 'language',
-            'cacheClearedAt', 'platform', 'createdAt', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'macAddress', 'deviceKey', 'ownerId', 'resellerId', 'pairedClientUid',
-            'licenseType', 'expiresAt', 'parentalPin', 'theme', 'streamFormat',
-            'playerEngine', 'language', 'cacheClearedAt', 'platform', 'createdAt', 'updatedAt'
-          ]) &&
-          isValidMac(data.macAddress) &&
-          data.macAddress.replace(':', '_') == deviceId &&
-          isValidDeviceKey(data.deviceKey) &&
-          data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
-          (!('resellerId' in data) || (data.resellerId is string && data.resellerId.size() <= 128)) &&
-          (!('pairedClientUid' in data) || (data.pairedClientUid is string && data.pairedClientUid.size() <= 128)) &&
-          data.licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime', 'expired'] &&
-          data.expiresAt is string && data.expiresAt.size() >= 4 && data.expiresAt.size() <= 64 &&
-          (data.licenseType != 'active_lifetime' || data.expiresAt == 'LIFETIME') &&
-          data.parentalPin is string && data.parentalPin.size() == 4 && data.parentalPin.matches('^[0-9]{4}$') &&
-          data.theme in ['sapphire_dark', 'obsidian_pro', 'midnight_cinema'] &&
-          data.streamFormat in ['m3u8', 'ts'] &&
-          data.playerEngine in ['exoplayer_hw', 'exoplayer_sw'] &&
-          data.language in ['fr', 'en', 'ar', 'es'] &&
-          data.cacheClearedAt is string && data.cacheClearedAt.size() <= 64 &&
-          data.platform in ['android_tv', 'google_tv', 'android_mobile', 'fire_tv', 'nvidia_shield'] &&
-          data.createdAt is timestamp &&
-          data.updatedAt is timestamp;
-      }
-
       allow get: if isVerified() && isValidId(deviceId) && (
         isAdmin() ||
         resource == null ||
-        resource.data.ownerId == request.auth.uid ||
-        ('pairedClientUid' in resource.data && resource.data.pairedClientUid == request.auth.uid) ||
-        ('resellerId' in resource.data && resource.data.resellerId == request.auth.uid)
+        existing().ownerId == request.auth.uid ||
+        ('pairedClientUid' in existing() && existing().pairedClientUid == request.auth.uid) ||
+        ('resellerId' in existing() && existing().resellerId == request.auth.uid)
       );
 
       allow list: if isVerified() && (
@@ -455,54 +574,65 @@ service cloud.firestore {
 
       allow create: if isVerified() &&
         isValidId(deviceId) &&
-        isValidDevice(request.resource.data) &&
-        request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time && (
+        isValidDevice(incoming(), deviceId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
           isAdmin() || (
-            request.resource.data.ownerId == request.auth.uid &&
-            request.resource.data.licenseType == 'trial_7_days'
+            // Action 1: Owner registers device with free 7-day trial
+            incoming().ownerId == request.auth.uid &&
+            incoming().licenseType == 'trial_7_days'
           ) || (
-            request.resource.data.ownerId == request.auth.uid &&
-            request.resource.data.resellerId == request.auth.uid &&
-            request.resource.data.licenseType in ['active_yearly', 'active_lifetime'] &&
-            isResellerCreditSpendValid(request.resource.data.licenseType == 'active_lifetime' ? 2 : 1)
+            // Action 2: Non-blocked Reseller registers and activates with exact credit cost
+            incoming().ownerId == request.auth.uid &&
+            incoming().resellerId == request.auth.uid &&
+            incoming().licenseType in ['active_yearly', 'active_lifetime'] &&
+            isResellerNotBlocked() &&
+            get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits -
+              getAfter(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits ==
+              requiredCreditsForLicense(incoming().licenseType)
           )
         );
 
       allow update: if isVerified() &&
         isValidId(deviceId) &&
-        isValidDevice(request.resource.data) &&
-        request.resource.data.macAddress == resource.data.macAddress &&
-        request.resource.data.ownerId == resource.data.ownerId &&
-        request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time && (
+        isValidDevice(incoming(), deviceId) &&
+        incoming().macAddress == existing().macAddress &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
           isAdmin() || (
-            (resource.data.ownerId == request.auth.uid || ('pairedClientUid' in resource.data && resource.data.pairedClientUid == request.auth.uid)) &&
-            request.resource.data.licenseType == resource.data.licenseType &&
-            request.resource.data.expiresAt == resource.data.expiresAt &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            // Action 1: Device Owner or Paired Client Remote Settings & Key Re-pairing Update
+            (existing().ownerId == request.auth.uid || ('pairedClientUid' in existing() && existing().pairedClientUid == request.auth.uid)) &&
+            incoming().licenseType == existing().licenseType &&
+            incoming().expiresAt == existing().expiresAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
               'deviceKey', 'parentalPin', 'theme', 'streamFormat', 'playerEngine', 'language', 'cacheClearedAt', 'updatedAt'
             ])
           ) || (
-            (resource.data.ownerId == request.auth.uid || ('resellerId' in resource.data && resource.data.resellerId == request.auth.uid)) &&
-            resource.data.licenseType != 'active_lifetime' &&
-            request.resource.data.licenseType in ['active_yearly', 'active_lifetime'] &&
-            request.resource.data.resellerId == request.auth.uid &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceKey', 'licenseType', 'expiresAt', 'resellerId', 'updatedAt']) &&
-            isResellerCreditSpendValid(request.resource.data.licenseType == 'active_lifetime' ? 2 : 1)
+            // Action 2: Active (Non-Blocked) Reseller Activation
+            (existing().ownerId == request.auth.uid || ('resellerId' in existing() && existing().resellerId == request.auth.uid)) &&
+            existing().licenseType != 'active_lifetime' &&
+            incoming().licenseType in ['active_yearly', 'active_lifetime'] &&
+            incoming().resellerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['deviceKey', 'licenseType', 'expiresAt', 'resellerId', 'updatedAt']) &&
+            isResellerNotBlocked() &&
+            get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits -
+              getAfter(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits ==
+              requiredCreditsForLicense(incoming().licenseType)
           ) || (
-            request.resource.data.deviceKey == resource.data.deviceKey &&
-            request.resource.data.pairedClientUid == request.auth.uid &&
-            (!('pairedClientUid' in resource.data) || resource.data.pairedClientUid == '' || resource.data.pairedClientUid == request.auth.uid) &&
-            request.resource.data.licenseType == resource.data.licenseType &&
-            request.resource.data.expiresAt == resource.data.expiresAt &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pairedClientUid', 'updatedAt'])
+            // Action 3: Client claims pairing access on a reseller-created device via matching 6-digit Device Key
+            incoming().deviceKey == existing().deviceKey &&
+            incoming().pairedClientUid == request.auth.uid &&
+            (!('pairedClientUid' in existing()) || existing().pairedClientUid == '' || existing().pairedClientUid == request.auth.uid) &&
+            incoming().licenseType == existing().licenseType &&
+            incoming().expiresAt == existing().expiresAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pairedClientUid', 'updatedAt'])
           )
         );
 
       allow delete: if isVerified() && isValidId(deviceId) && (
-        resource.data.ownerId == request.auth.uid ||
-        ('resellerId' in resource.data && resource.data.resellerId == request.auth.uid) ||
+        existing().ownerId == request.auth.uid ||
+        ('resellerId' in existing() && existing().resellerId == request.auth.uid) ||
         isAdmin()
       );
 
@@ -510,47 +640,23 @@ service cloud.firestore {
       // Subcollection: /devices/{deviceId}/playlists/{playlistId} (Master Gate)
       // =======================================================================
       match /playlists/{playlistId} {
-        function isValidPlaylist(data) {
-          return data.keys().hasAll([
-              'deviceId', 'ownerId', 'name', 'type', 'm3uUrl', 'epgUrl',
-              'serverUrl', 'username', 'password', 'isPinProtected', 'isDefault',
-              'createdAt', 'updatedAt'
-            ]) &&
-            data.keys().hasOnly([
-              'deviceId', 'ownerId', 'sharedClientUid', 'name', 'type', 'm3uUrl', 'epgUrl',
-              'serverUrl', 'username', 'password', 'isPinProtected', 'isDefault',
-              'createdAt', 'updatedAt'
-            ]) &&
-            data.deviceId == deviceId &&
-            data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
-            (!('sharedClientUid' in data) || (data.sharedClientUid is string && data.sharedClientUid.size() <= 128)) &&
-            data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-            data.type in ['m3u', 'xtream'] &&
-            data.m3uUrl is string && data.m3uUrl.size() <= 2000 &&
-            data.epgUrl is string && data.epgUrl.size() <= 2000 &&
-            data.serverUrl is string && data.serverUrl.size() <= 500 &&
-            data.username is string && data.username.size() <= 120 &&
-            data.password is string && data.password.size() <= 120 &&
-            (
-              (data.type == 'm3u' && data.m3uUrl.matches('^https?://.+') && (data.epgUrl.size() == 0 || data.epgUrl.matches('^https?://.+'))) ||
-              (data.type == 'xtream' && data.serverUrl.matches('^https?://.+') && data.username.size() >= 1 && data.password.size() >= 1)
-            ) &&
-            data.isPinProtected is bool &&
-            data.isDefault is bool &&
-            data.createdAt is timestamp &&
-            data.updatedAt is timestamp;
+        function parentDevice() {
+          return get(/databases/$(database)/documents/devices/$(deviceId));
         }
 
-        function isDevDataMember(devData) {
-          return devData.ownerId == request.auth.uid ||
-            ('pairedClientUid' in devData && devData.pairedClientUid == request.auth.uid);
+        function isParentOwner() {
+          return exists(/databases/$(database)/documents/devices/$(deviceId)) &&
+            parentDevice().data.ownerId == request.auth.uid;
+        }
+
+        function isParentPairedClient() {
+          return exists(/databases/$(database)/documents/devices/$(deviceId)) &&
+            'pairedClientUid' in parentDevice().data &&
+            parentDevice().data.pairedClientUid == request.auth.uid;
         }
 
         allow get: if isVerified() && isValidId(deviceId) && isValidId(playlistId) && (
-          isAdmin() || (
-            exists(/databases/$(database)/documents/devices/$(deviceId)) &&
-            isDevDataMember(get(/databases/$(database)/documents/devices/$(deviceId)).data)
-          )
+          isAdmin() || isParentOwner() || isParentPairedClient()
         );
 
         allow list: if isVerified() && (
@@ -562,33 +668,30 @@ service cloud.firestore {
         allow create: if isVerified() &&
           isValidId(deviceId) &&
           isValidId(playlistId) &&
-          isValidPlaylist(request.resource.data) &&
-          request.resource.data.createdAt == request.time &&
-          request.resource.data.updatedAt == request.time && (
+          isValidPlaylist(incoming(), deviceId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
             isAdmin() || (
-              exists(/databases/$(database)/documents/devices/$(deviceId)) &&
-              isDevDataMember(get(/databases/$(database)/documents/devices/$(deviceId)).data) &&
-              request.resource.data.ownerId == request.auth.uid &&
-              (!('sharedClientUid' in request.resource.data) ||
-                request.resource.data.sharedClientUid == '' ||
-                request.resource.data.sharedClientUid == get(/databases/$(database)/documents/devices/$(deviceId)).data.ownerId ||
-                ('pairedClientUid' in get(/databases/$(database)/documents/devices/$(deviceId)).data &&
-                  request.resource.data.sharedClientUid == get(/databases/$(database)/documents/devices/$(deviceId)).data.pairedClientUid))
+              (isParentOwner() || isParentPairedClient()) &&
+              incoming().ownerId == request.auth.uid &&
+              (!('sharedClientUid' in incoming()) ||
+                incoming().sharedClientUid == '' ||
+                incoming().sharedClientUid == parentDevice().data.ownerId ||
+                ('pairedClientUid' in parentDevice().data && incoming().sharedClientUid == parentDevice().data.pairedClientUid))
             )
           );
 
         allow update: if isVerified() &&
           isValidId(deviceId) &&
           isValidId(playlistId) &&
-          isValidPlaylist(request.resource.data) &&
-          request.resource.data.deviceId == resource.data.deviceId &&
-          request.resource.data.ownerId == resource.data.ownerId &&
-          request.resource.data.createdAt == resource.data.createdAt &&
-          request.resource.data.updatedAt == request.time && (
+          isValidPlaylist(incoming(), deviceId) &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
             isAdmin() || (
-              exists(/databases/$(database)/documents/devices/$(deviceId)) &&
-              isDevDataMember(get(/databases/$(database)/documents/devices/$(deviceId)).data) &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              (isParentOwner() || isParentPairedClient()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
                 'name', 'type', 'm3uUrl', 'epgUrl', 'serverUrl', 'username', 'password',
                 'isPinProtected', 'isDefault', 'sharedClientUid', 'updatedAt'
               ])
@@ -596,10 +699,7 @@ service cloud.firestore {
           );
 
         allow delete: if isVerified() && isValidId(deviceId) && isValidId(playlistId) && (
-          isAdmin() || (
-            exists(/databases/$(database)/documents/devices/$(deviceId)) &&
-            isDevDataMember(get(/databases/$(database)/documents/devices/$(deviceId)).data)
-          )
+          isParentOwner() || isParentPairedClient() || isAdmin()
         );
       }
     }
@@ -612,130 +712,82 @@ service cloud.firestore {
     // immutable against client tampering.
     // =========================================================================
     match /deviceSync/{syncId} {
-      function isValidSyncId() {
-        return syncId is string && syncId.size() == 24 && syncId.matches('^([0-9A-F]{2}_){5}[0-9A-F]{2}_[0-9]{6}$');
+      function isSyncParentAuthorized(devId) {
+        return existsAfter(/databases/$(database)/documents/devices/$(devId)) && (
+          getAfter(/databases/$(database)/documents/devices/$(devId)).data.ownerId == request.auth.uid ||
+          ('pairedClientUid' in getAfter(/databases/$(database)/documents/devices/$(devId)).data &&
+           getAfter(/databases/$(database)/documents/devices/$(devId)).data.pairedClientUid == request.auth.uid) ||
+          ('resellerId' in getAfter(/databases/$(database)/documents/devices/$(devId)).data &&
+           getAfter(/databases/$(database)/documents/devices/$(devId)).data.resellerId == request.auth.uid)
+        );
       }
 
-      function isValidDeviceSync(data) {
-        return data.keys().hasAll([
-            'deviceId', 'macAddress', 'deviceKey', 'ownerId', 'licenseType',
-            'expiresAt', 'parentalPin', 'theme', 'streamFormat', 'language',
-            'playlistsJson', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'deviceId', 'macAddress', 'deviceKey', 'ownerId', 'pairedClientUid',
-            'licenseType', 'expiresAt', 'parentalPin', 'theme', 'streamFormat',
-            'playerEngine', 'language', 'playlistsJson', 'userStateJson', 'updatedAt'
-          ]) &&
-          data.deviceId is string && data.deviceId.size() == 17 &&
-          isValidMac(data.macAddress) &&
-          data.macAddress.replace(':', '_') == data.deviceId &&
-          isValidDeviceKey(data.deviceKey) &&
-          (data.deviceId + '_' + data.deviceKey) == syncId &&
-          data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
-          (!('pairedClientUid' in data) || (data.pairedClientUid is string && data.pairedClientUid.size() <= 128)) &&
-          data.licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime', 'expired'] &&
-          data.expiresAt is string && data.expiresAt.size() >= 4 && data.expiresAt.size() <= 64 &&
-          data.parentalPin is string && data.parentalPin.size() == 4 && data.parentalPin.matches('^[0-9]{4}$') &&
-          data.theme in ['sapphire_dark', 'obsidian_pro', 'midnight_cinema'] &&
-          data.streamFormat in ['m3u8', 'ts'] &&
-          (!('playerEngine' in data) || data.playerEngine in ['exoplayer_hw', 'exoplayer_sw']) &&
-          data.language in ['fr', 'en', 'ar', 'es'] &&
-          data.playlistsJson is string && data.playlistsJson.size() <= 50000 &&
-          (!('userStateJson' in data) || (data.userStateJson is string && data.userStateJson.size() <= 50000)) &&
-          data.updatedAt is timestamp;
+      function isPasswordlessSelfCreate() {
+        return incoming().ownerId == 'device_self' &&
+          incoming().licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime'] &&
+          (!('pairedClientUid' in incoming()) || incoming().pairedClientUid == '');
       }
 
-      function isSyncDevAuth(devData) {
-        return devData.ownerId == request.auth.uid ||
-          ('pairedClientUid' in devData && devData.pairedClientUid == request.auth.uid) ||
-          ('resellerId' in devData && devData.resellerId == request.auth.uid);
+      function isPasswordlessPlaylistUpdate() {
+        return incoming().ownerId == existing().ownerId &&
+          (
+            (incoming().licenseType == existing().licenseType &&
+             incoming().expiresAt == existing().expiresAt) ||
+            (incoming().licenseType in ['active_yearly', 'active_lifetime'] &&
+             incoming().expiresAt is string &&
+             incoming().expiresAt.size() >= 8)
+          ) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'playlistsJson', 'parentalPin', 'theme', 'streamFormat',
+            'playerEngine', 'language', 'licenseType', 'expiresAt', 'updatedAt'
+          ]);
       }
 
-      allow get: if isValidSyncId();
+      allow get: if isValidSyncId(syncId);
       allow list: if false;
 
-      allow create: if isValidSyncId() &&
-        isValidDeviceSync(request.resource.data) &&
-        request.resource.data.updatedAt == request.time && (
+      allow create: if isValidSyncId(syncId) &&
+        isValidDeviceSync(incoming(), syncId) &&
+        incoming().updatedAt == request.time && (
           (
-            isAdmin() || (
-              isVerified() &&
-              existsAfter(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)) &&
-              isSyncDevAuth(getAfter(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data) &&
-              request.resource.data.ownerId == getAfter(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data.ownerId
+            isVerified() && (
+              isAdmin() || (
+                isSyncParentAuthorized(incoming().deviceId) &&
+                incoming().ownerId == getAfter(/databases/$(database)/documents/devices/$(incoming().deviceId)).data.ownerId
+              )
             )
-          ) || (
-            request.resource.data.ownerId == 'device_self' &&
-            request.resource.data.licenseType in ['trial_7_days', 'active_yearly', 'active_lifetime'] &&
-            (!('pairedClientUid' in request.resource.data) || request.resource.data.pairedClientUid == '')
-          )
+          ) ||
+          isPasswordlessSelfCreate()
         );
 
-      allow update: if isValidSyncId() &&
-        isValidDeviceSync(request.resource.data) &&
-        request.resource.data.deviceId == resource.data.deviceId &&
-        request.resource.data.macAddress == resource.data.macAddress &&
-        request.resource.data.deviceKey == resource.data.deviceKey &&
-        request.resource.data.updatedAt == request.time && (
+      allow update: if isValidSyncId(syncId) &&
+        isValidDeviceSync(incoming(), syncId) &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().macAddress == existing().macAddress &&
+        incoming().deviceKey == existing().deviceKey &&
+        incoming().updatedAt == request.time && (
           (
-            isAdmin() || (
-              isVerified() &&
-              existsAfter(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)) &&
-              isSyncDevAuth(getAfter(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data) &&
-              (request.resource.data.ownerId == resource.data.ownerId || resource.data.ownerId == 'device_self')
+            isVerified() && (
+              isAdmin() || (
+                isSyncParentAuthorized(incoming().deviceId) &&
+                (incoming().ownerId == existing().ownerId || existing().ownerId == 'device_self')
+              )
             )
-          ) || (
-            request.resource.data.ownerId == resource.data.ownerId &&
-            (
-              (request.resource.data.licenseType == resource.data.licenseType &&
-               request.resource.data.expiresAt == resource.data.expiresAt) ||
-              (request.resource.data.licenseType in ['active_yearly', 'active_lifetime'] &&
-               request.resource.data.expiresAt is string &&
-               request.resource.data.expiresAt.size() >= 8)
-            ) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'playlistsJson', 'userStateJson', 'parentalPin', 'theme', 'streamFormat',
-              'playerEngine', 'language', 'licenseType', 'expiresAt', 'updatedAt'
-            ])
-          )
+          ) ||
+          isPasswordlessPlaylistUpdate()
         );
 
-      allow delete: if isValidSyncId();
+      allow delete: if isValidSyncId(syncId);
     }
 
     // =========================================================================
     // Collection: /activations/{activationId} (Append-Only Audit Log)
     // =========================================================================
     match /activations/{activationId} {
-      function isValidActivation(data) {
-        return data.keys().hasAll([
-            'deviceId', 'macAddress', 'plan', 'creditsUsed',
-            'activatedByUid', 'activatedByEmail', 'note', 'createdAt'
-          ]) &&
-          data.keys().hasOnly([
-            'deviceId', 'macAddress', 'plan', 'creditsUsed',
-            'activatedByUid', 'activatedByEmail', 'note', 'createdAt'
-          ]) &&
-          data.deviceId is string && isValidId(data.deviceId) &&
-          isValidMac(data.macAddress) &&
-          data.macAddress.replace(':', '_') == data.deviceId &&
-          data.plan in ['active_yearly', 'active_lifetime'] &&
-          (
-            (data.creditsUsed == 0) ||
-            (data.plan == 'active_yearly' && data.creditsUsed == 1) ||
-            (data.plan == 'active_lifetime' && data.creditsUsed == 2)
-          ) &&
-          data.activatedByUid is string && data.activatedByUid.size() >= 1 && data.activatedByUid.size() <= 128 &&
-          data.activatedByEmail is string && data.activatedByEmail.size() >= 3 && data.activatedByEmail.size() <= 120 &&
-          data.note is string && data.note.size() <= 200 &&
-          data.createdAt is timestamp;
-      }
-
       allow get: if isVerified() && isValidId(activationId) && (
         isAdmin() ||
         resource == null ||
-        resource.data.activatedByUid == request.auth.uid
+        existing().activatedByUid == request.auth.uid
       );
 
       allow list: if isVerified() && (
@@ -744,20 +796,18 @@ service cloud.firestore {
 
       allow create: if isVerified() &&
         isValidId(activationId) &&
-        isValidActivation(request.resource.data) &&
-        request.resource.data.activatedByUid == request.auth.uid &&
-        request.resource.data.activatedByEmail == request.auth.token.email &&
-        request.resource.data.createdAt == request.time &&
-        existsAfter(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)) &&
-        getAfter(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data.macAddress == request.resource.data.macAddress && (
+        isValidActivation(incoming()) &&
+        incoming().activatedByUid == request.auth.uid &&
+        incoming().activatedByEmail == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/devices/$(incoming().deviceId)) &&
+        getAfter(/databases/$(database)/documents/devices/$(incoming().deviceId)).data.macAddress == incoming().macAddress && (
           isAdmin() || (
-            request.resource.data.creditsUsed == (request.resource.data.plan == 'active_lifetime' ? 2 : 1) &&
-            exists(/databases/$(database)/documents/resellers/$(request.auth.uid)) &&
-            (!('isBlocked' in get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data) ||
-              get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.isBlocked == false) &&
+            incoming().creditsUsed == requiredCreditsForLicense(incoming().plan) &&
+            isResellerNotBlocked() &&
             get(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits -
               getAfter(/databases/$(database)/documents/resellers/$(request.auth.uid)).data.credits ==
-              request.resource.data.creditsUsed
+              incoming().creditsUsed
           )
         );
 

@@ -20,29 +20,6 @@ import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class CloudWatchProgress(
-    val id: String,
-    val type: String = "MOVIE",
-    val seriesId: String? = null,
-    val title: String = "",
-    val subtitle: String = "",
-    val posterUrl: String = "",
-    val streamUrl: String = "",
-    val posMs: Long = 0L,
-    val durMs: Long = 0L,
-    val completed: Boolean = false,
-    val updatedMs: Long = 0L
-)
-
-data class CloudUserState(
-    val favoriteChannelIds: List<String> = emptyList(),
-    val favoriteVodIds: List<String> = emptyList(),
-    val recentChannelIds: List<String> = emptyList(),
-    val recentVodIds: List<String> = emptyList(),
-    val watchProgress: List<CloudWatchProgress> = emptyList(),
-    val updatedAtMs: Long = 0L
-)
-
 data class CloudSyncResult(
     val synced: Boolean,
     val licenseStatus: LicenseStatus = LicenseStatus.TRIAL_7_DAYS,
@@ -51,7 +28,6 @@ data class CloudSyncResult(
     val streamFormat: String = "ts",
     val playerEngine: String = "exoplayer_hw",
     val playlists: List<SavedPlaylistConfig> = emptyList(),
-    val userState: CloudUserState? = null,
     val statusNote: String = "",
     val syncSignature: String = ""
 )
@@ -79,8 +55,7 @@ class DiamondCloudSyncService @Inject constructor(
      */
     private fun registerDeviceIfMissing(
         credentials: DeviceCredentials,
-        initialPlaylistsJson: String = "[]",
-        initialUserStateJson: String = ""
+        initialPlaylistsJson: String = "[]"
     ): Pair<Boolean, String> {
         val syncDocId = "${credentials.documentId}_${credentials.deviceKey}"
         val documentName =
@@ -110,9 +85,6 @@ class DiamondCloudSyncService @Inject constructor(
             add("playerEngine", strVal("exoplayer_hw"))
             add("language", strVal("en"))
             add("playlistsJson", strVal(initialPlaylistsJson))
-            if (initialUserStateJson.isNotBlank()) {
-                add("userStateJson", strVal(initialUserStateJson))
-            }
         }
 
         val updateObj = JsonObject().apply {
@@ -219,76 +191,6 @@ class DiamondCloudSyncService @Inject constructor(
         }.getOrDefault(false)
     }
 
-    /**
-     * Pushes favorites, recently watched channels/VOD, and watch progress (Continue Watching)
-     * to `/deviceSync/{MAC}_{KEY}.userStateJson` so updating or reinstalling the app preserves them.
-     */
-    suspend fun pushUserStateToCloud(
-        credentials: DeviceCredentials,
-        userState: CloudUserState
-    ): Boolean = withContext(Dispatchers.IO) {
-        val stateJson = serializeUserStateToJson(userState)
-        val syncDocId = "${credentials.documentId}_${credentials.deviceKey}"
-        val documentName =
-            "projects/$FIREBASE_PROJECT_ID/databases/$FIRESTORE_DATABASE_ID/documents/deviceSync/$syncDocId"
-        val commitUrl =
-            "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID" +
-                "/databases/$FIRESTORE_DATABASE_ID/documents:commit?key=$FIREBASE_API_KEY"
-
-        fun strVal(value: String): JsonObject = JsonObject().apply { addProperty("stringValue", value) }
-
-        val fieldsObj = JsonObject().apply {
-            add("userStateJson", strVal(stateJson))
-        }
-
-        val updateObj = JsonObject().apply {
-            addProperty("name", documentName)
-            add("fields", fieldsObj)
-        }
-
-        val updateMaskObj = JsonObject().apply {
-            add("fieldPaths", JsonArray().apply { add("userStateJson") })
-        }
-
-        val updatedAtTransform = JsonObject().apply {
-            addProperty("fieldPath", "updatedAt")
-            addProperty("setToServerValue", "REQUEST_TIME")
-        }
-
-        val writeObj = JsonObject().apply {
-            add("update", updateObj)
-            add("updateMask", updateMaskObj)
-            add("updateTransforms", JsonArray().apply { add(updatedAtTransform) })
-            add("currentDocument", JsonObject().apply { addProperty("exists", true) })
-        }
-
-        val rootBody = JsonObject().apply {
-            add("writes", JsonArray().apply { add(writeObj) })
-        }
-
-        val request = Request.Builder()
-            .url(commitUrl)
-            .post(rootBody.toString().toRequestBody(JSON_MEDIA_TYPE))
-            .header("Accept", "application/json")
-            .build()
-
-        runCatching {
-            okHttpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    true
-                } else if (response.code == 404 || response.code == 400) {
-                    val (created, _) = registerDeviceIfMissing(
-                        credentials = credentials,
-                        initialUserStateJson = stateJson
-                    )
-                    created
-                } else {
-                    false
-                }
-            }
-        }.getOrDefault(false)
-    }
-
     suspend fun fetchDeviceSync(credentials: DeviceCredentials): CloudSyncResult =
         withContext(Dispatchers.IO) {
             val syncDocId = "${credentials.documentId}_${credentials.deviceKey}"
@@ -315,7 +217,6 @@ class DiamondCloudSyncService @Inject constructor(
                                 streamFormat = "ts",
                                 playerEngine = "exoplayer_hw",
                                 playlists = emptyList(),
-                                userState = null,
                                 statusNote = "Appareil enregistré · Prêt pour ajout de playlist sur le portail web",
                                 syncSignature = "trial_7_days|$expiresIso|0000|ts|exoplayer_hw|[]"
                             )
@@ -353,7 +254,6 @@ class DiamondCloudSyncService @Inject constructor(
                     val streamFormat = fieldString("streamFormat", "ts").ifBlank { "ts" }
                     val playerEngine = fieldString("playerEngine", "exoplayer_hw").ifBlank { "exoplayer_hw" }
                     val playlistsJson = fieldString("playlistsJson", "[]")
-                    val userStateJson = fieldString("userStateJson", "")
                     val signature = "$licenseStr|$expiresAt|$parentalPin|$streamFormat|$playerEngine|$playlistsJson"
 
                     val licenseStatus = when (licenseStr) {
@@ -364,7 +264,6 @@ class DiamondCloudSyncService @Inject constructor(
                     }
 
                     val playlists = parsePlaylistsJson(playlistsJson)
-                    val userState = parseUserStateJson(userStateJson)
 
                     CloudSyncResult(
                         synced = true,
@@ -374,7 +273,6 @@ class DiamondCloudSyncService @Inject constructor(
                         streamFormat = streamFormat,
                         playerEngine = playerEngine,
                         playlists = playlists,
-                        userState = userState,
                         statusNote = "Cloud synchronisé (${playlists.size} playlist(s))",
                         syncSignature = signature
                     )
@@ -436,113 +334,5 @@ class DiamondCloudSyncService @Inject constructor(
                 )
             }
         }.getOrDefault(emptyList())
-    }
-
-    private fun serializeUserStateToJson(state: CloudUserState): String {
-        fun buildJson(
-            favCh: List<String>,
-            favVod: List<String>,
-            recCh: List<String>,
-            recVod: List<String>,
-            prog: List<CloudWatchProgress>
-        ): String {
-            val root = JsonObject()
-            root.add("fc", JsonArray().apply { favCh.forEach { add(it.take(80)) } })
-            root.add("fv", JsonArray().apply { favVod.forEach { add(it.take(80)) } })
-            root.add("rc", JsonArray().apply { recCh.forEach { add(it.take(80)) } })
-            root.add("rv", JsonArray().apply { recVod.forEach { add(it.take(80)) } })
-            root.addProperty("ts", state.updatedAtMs)
-            val wpArr = JsonArray()
-            prog.forEach { wp ->
-                val o = JsonObject().apply {
-                    addProperty("id", wp.id.take(80))
-                    addProperty("tp", wp.type.take(16))
-                    if (!wp.seriesId.isNullOrBlank()) addProperty("sid", wp.seriesId.take(80))
-                    addProperty("t", wp.title.take(120))
-                    if (wp.subtitle.isNotBlank()) addProperty("st", wp.subtitle.take(80))
-                    if (wp.posterUrl.isNotBlank()) addProperty("p", wp.posterUrl.take(350))
-                    if (wp.streamUrl.isNotBlank()) addProperty("u", wp.streamUrl.take(500))
-                    addProperty("pos", wp.posMs)
-                    addProperty("dur", wp.durMs)
-                    if (wp.completed) addProperty("done", true)
-                    addProperty("at", wp.updatedMs)
-                }
-                wpArr.add(o)
-            }
-            root.add("wp", wpArr)
-            return root.toString()
-        }
-
-        val sortedProg = state.watchProgress.sortedByDescending { it.updatedMs }
-        val attemptLimits = listOf(
-            Triple(500, 30, 80),
-            Triple(300, 30, 45),
-            Triple(180, 25, 25),
-            Triple(80, 15, 10)
-        )
-        for ((favMax, recMax, wpMax) in attemptLimits) {
-            val json = buildJson(
-                favCh = state.favoriteChannelIds.take(favMax),
-                favVod = state.favoriteVodIds.take(favMax),
-                recCh = state.recentChannelIds.take(recMax),
-                recVod = state.recentVodIds.take(recMax),
-                prog = sortedProg.take(wpMax)
-            )
-            if (json.toByteArray(Charsets.UTF_8).size <= 46_000) {
-                return json
-            }
-        }
-        return buildJson(
-            favCh = state.favoriteChannelIds.take(40),
-            favVod = state.favoriteVodIds.take(40),
-            recCh = state.recentChannelIds.take(10),
-            recVod = state.recentVodIds.take(10),
-            prog = sortedProg.take(4)
-        )
-    }
-
-    private fun parseUserStateJson(raw: String): CloudUserState? {
-        if (raw.isBlank()) return null
-        return runCatching {
-            val el = JsonParser.parseString(raw)
-            if (!el.isJsonObject) return@runCatching null
-            val obj = el.asJsonObject
-
-            fun strList(key: String): List<String> {
-                val arr = obj.getAsJsonArray(key) ?: return emptyList()
-                return arr.mapNotNull { item ->
-                    item?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
-                }
-            }
-
-            val wpList = obj.getAsJsonArray("wp")?.mapNotNull { item ->
-                if (item == null || !item.isJsonObject) return@mapNotNull null
-                val w = item.asJsonObject
-                val id = w.get("id")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
-                    ?: return@mapNotNull null
-                CloudWatchProgress(
-                    id = id,
-                    type = w.get("tp")?.takeIf { !it.isJsonNull }?.asString ?: "MOVIE",
-                    seriesId = w.get("sid")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() },
-                    title = w.get("t")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
-                    subtitle = w.get("st")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
-                    posterUrl = w.get("p")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
-                    streamUrl = w.get("u")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
-                    posMs = runCatching { w.get("pos")?.takeIf { !it.isJsonNull }?.asLong ?: 0L }.getOrDefault(0L),
-                    durMs = runCatching { w.get("dur")?.takeIf { !it.isJsonNull }?.asLong ?: 0L }.getOrDefault(0L),
-                    completed = runCatching { w.get("done")?.takeIf { !it.isJsonNull }?.asBoolean ?: false }.getOrDefault(false),
-                    updatedMs = runCatching { w.get("at")?.takeIf { !it.isJsonNull }?.asLong ?: 0L }.getOrDefault(0L)
-                )
-            } ?: emptyList()
-
-            CloudUserState(
-                favoriteChannelIds = strList("fc"),
-                favoriteVodIds = strList("fv"),
-                recentChannelIds = strList("rc"),
-                recentVodIds = strList("rv"),
-                watchProgress = wpList,
-                updatedAtMs = runCatching { obj.get("ts")?.takeIf { !it.isJsonNull }?.asLong ?: 0L }.getOrDefault(0L)
-            )
-        }.getOrNull()
     }
 }

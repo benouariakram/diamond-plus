@@ -615,11 +615,6 @@
           "type": "string",
           "maxLength": 50000
         },
-        "userStateJson": {
-          "type": "string",
-          "maxLength": 50000,
-          "description": "Optional serialized favorites, recent channels/VOD, and watch progress synced across updates and reinstalls."
-        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"

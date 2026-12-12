@@ -27,11 +27,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.data.local.*
-import com.diamondplus.player.data.remote.CloudUserState
-import com.diamondplus.player.data.remote.CloudWatchProgress
 import com.diamondplus.player.data.remote.EpgManager
 import com.diamondplus.player.data.remote.EpgNowNext
-import com.diamondplus.player.data.remote.EpgProgramSlot
 import com.diamondplus.player.data.remote.M3uParser
 import com.diamondplus.player.data.remote.SeriesRichDetail
 import com.diamondplus.player.data.remote.VodRichDetail
@@ -51,9 +48,7 @@ import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvOverscanSafePadding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -220,141 +215,6 @@ private fun mergeCloudAndLocalPlaylists(
 private fun playlistListSignature(list: List<SavedPlaylistConfig>): String =
     list.joinToString(";") { "${it.id}:${it.name}:${it.type}:${it.m3uUrl}:${it.serverUrl}:${it.username}:${it.password}:${it.isActive}" }
 
-private data class MergedUserStateResult(
-    val settings: PlayerLocalSettings,
-    val roomProgressToUpsert: List<WatchProgressEntity>,
-    val shouldPushMergedToCloud: Boolean
-)
-
-private fun buildCloudUserState(
-    settings: PlayerLocalSettings,
-    roomProgress: List<WatchProgressEntity>
-): CloudUserState {
-    val combinedById = LinkedHashMap<String, CloudWatchProgress>()
-    roomProgress.forEach { entity ->
-        if (entity.contentId.isNotBlank()) {
-            combinedById[entity.contentId] = CloudWatchProgress(
-                id = entity.contentId,
-                type = entity.contentType,
-                seriesId = entity.seriesId,
-                title = entity.title,
-                subtitle = entity.subtitle,
-                posterUrl = entity.posterUrl,
-                streamUrl = entity.streamUrl,
-                posMs = entity.positionMs,
-                durMs = entity.durationMs,
-                completed = entity.isCompleted,
-                updatedMs = entity.lastUpdated
-            )
-        }
-    }
-    settings.watchProgressMs.forEach { (id, posMs) ->
-        if (id.isNotBlank() && posMs > 0L && id !in combinedById) {
-            combinedById[id] = CloudWatchProgress(
-                id = id,
-                type = if (id.startsWith("ep_")) "EPISODE" else "MOVIE",
-                posMs = posMs,
-                updatedMs = System.currentTimeMillis()
-            )
-        }
-    }
-    val progressList = combinedById.values.sortedByDescending { it.updatedMs }.take(80)
-    return CloudUserState(
-        favoriteChannelIds = settings.favoriteChannelIds.toList(),
-        favoriteVodIds = settings.favoriteVodIds.toList(),
-        recentChannelIds = settings.recentChannelIds.distinct().take(30),
-        recentVodIds = settings.recentVodIds.distinct().take(30),
-        watchProgress = progressList,
-        updatedAtMs = System.currentTimeMillis()
-    )
-}
-
-private fun mergeCloudAndLocalUserState(
-    local: PlayerLocalSettings,
-    localRoomProgress: List<WatchProgressEntity>,
-    cloudState: CloudUserState?
-): MergedUserStateResult {
-    if (cloudState == null) {
-        val hasLocalData = local.favoriteChannelIds.isNotEmpty() ||
-            local.favoriteVodIds.isNotEmpty() ||
-            local.recentChannelIds.isNotEmpty() ||
-            local.recentVodIds.isNotEmpty() ||
-            local.watchProgressMs.isNotEmpty() ||
-            localRoomProgress.isNotEmpty()
-        return MergedUserStateResult(
-            settings = local,
-            roomProgressToUpsert = emptyList(),
-            shouldPushMergedToCloud = hasLocalData
-        )
-    }
-
-    val mergedFavChannels = local.favoriteChannelIds + cloudState.favoriteChannelIds
-    val mergedFavVod = local.favoriteVodIds + cloudState.favoriteVodIds
-    val mergedRecentChannels = (local.recentChannelIds + cloudState.recentChannelIds).distinct().take(30)
-    val mergedRecentVod = (local.recentVodIds + cloudState.recentVodIds).distinct().take(30)
-
-    val localById = localRoomProgress.associateBy { it.contentId }
-    val mergedById = LinkedHashMap<String, WatchProgressEntity>()
-    localRoomProgress.forEach { mergedById[it.contentId] = it }
-
-    val toUpsert = ArrayList<WatchProgressEntity>()
-    cloudState.watchProgress.forEach { cp ->
-        if (cp.id.isBlank()) return@forEach
-        val cloudEntity = WatchProgressEntity(
-            contentId = cp.id,
-            contentType = cp.type.ifBlank { "MOVIE" },
-            seriesId = cp.seriesId,
-            title = cp.title,
-            subtitle = cp.subtitle,
-            posterUrl = cp.posterUrl,
-            streamUrl = cp.streamUrl,
-            positionMs = cp.posMs,
-            durationMs = cp.durMs,
-            isCompleted = cp.completed,
-            lastUpdated = cp.updatedMs
-        )
-        val existing = localById[cp.id]
-        if (existing == null || cloudEntity.lastUpdated > existing.lastUpdated) {
-            mergedById[cp.id] = cloudEntity
-            toUpsert.add(cloudEntity)
-        }
-    }
-
-    val mergedWatchMap = LinkedHashMap<String, Long>(local.watchProgressMs)
-    mergedById.values.forEach { wp ->
-        if (wp.isCompleted) {
-            mergedWatchMap.remove(wp.contentId)
-        } else if (wp.positionMs > 0L) {
-            mergedWatchMap[wp.contentId] = wp.positionMs
-        }
-    }
-
-    val cloudIds = cloudState.watchProgress.associateBy { it.id }
-    val localHasProgressDiff = localRoomProgress.any { lp ->
-        val cp = cloudIds[lp.contentId]
-        cp == null || lp.lastUpdated > cp.updatedMs
-    } || local.watchProgressMs.keys.any { it !in cloudIds }
-
-    val shouldPush = mergedFavChannels != cloudState.favoriteChannelIds.toSet() ||
-        mergedFavVod != cloudState.favoriteVodIds.toSet() ||
-        mergedRecentChannels != cloudState.recentChannelIds ||
-        mergedRecentVod != cloudState.recentVodIds ||
-        localHasProgressDiff
-
-    val mergedSettings = local.copy(
-        favoriteChannelIds = mergedFavChannels,
-        favoriteVodIds = mergedFavVod,
-        recentChannelIds = mergedRecentChannels,
-        recentVodIds = mergedRecentVod,
-        watchProgressMs = mergedWatchMap
-    )
-    return MergedUserStateResult(
-        settings = mergedSettings,
-        roomProgressToUpsert = toUpsert,
-        shouldPushMergedToCloud = shouldPush
-    )
-}
-
 @Composable
 private fun DiamondProRootHost(
     okHttpClient: OkHttpClient,
@@ -388,9 +248,6 @@ private fun DiamondProRootHost(
     var syncedStreamFormat by remember { mutableStateOf("ts") }
     var syncedUseSwDecoder by remember { mutableStateOf(false) }
     var lastCloudSyncSignature by remember { mutableStateOf("") }
-    var lastCloudUserStatePushMs by remember { mutableLongStateOf(0L) }
-    var userStatePushJob by remember { mutableStateOf<Job?>(null) }
-    var suppressCloudUserStateMergeOnce by remember { mutableStateOf(false) }
 
     // Filter state (Live TV, Movies, Series) pushed directly to Room SQL queries so Mi Box TV never loads 150,000+ rows into heap
     var selectedLiveCategoryId by remember { mutableStateOf("ALL") }
@@ -412,14 +269,9 @@ private fun DiamondProRootHost(
         mediaDao.observeChannels(effectiveLiveSqlCategory, liveSearchQuery.trim(), limit = 2500)
     }.collectAsState(initial = emptyList())
     var recentChannelsList by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
-    LaunchedEffect(localSettings.recentChannelIds, allLiveChannels.size, reloadNonce) {
-        val recentIds = localSettings.recentChannelIds.filter { it.isNotBlank() }.distinct().take(30)
-        recentChannelsList = if (recentIds.isNotEmpty()) {
-            runCatching {
-                val orderMap = recentIds.withIndex().associate { it.value to it.index }
-                mediaDao.getChannelsByIds(recentIds)
-                    .sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
-            }.getOrDefault(emptyList())
+    LaunchedEffect(localSettings.recentChannelIds) {
+        recentChannelsList = if (localSettings.recentChannelIds.isNotEmpty()) {
+            runCatching { mediaDao.getChannelsByIds(localSettings.recentChannelIds) }.getOrDefault(emptyList())
         } else {
             emptyList()
         }
@@ -452,8 +304,7 @@ private fun DiamondProRootHost(
     val continueWatchingMovies by produceState<List<VodEntity>>(
         initialValue = emptyList(),
         key1 = allWatchProgress,
-        key2 = localSettings.watchProgressMs,
-        key3 = totalMoviesCount
+        key2 = localSettings.watchProgressMs
     ) {
         value = withContext(Dispatchers.IO) {
             val roomEntries = allWatchProgress
@@ -473,7 +324,7 @@ private fun DiamondProRootHost(
                 }
             }
             if (orderedIds.isEmpty()) return@withContext emptyList()
-            val dbById = mediaDao.getVodItemsByIds(orderedIds.toList().take(200))
+            val dbById = mediaDao.getVodItemsByIds(orderedIds.toList())
                 .filter { it.mediaType.equals("movie", true) }
                 .associateBy { it.id }
             val progressById = roomEntries.associateBy { it.contentId }
@@ -494,8 +345,7 @@ private fun DiamondProRootHost(
 
     val continueWatchingSeries by produceState<List<VodEntity>>(
         initialValue = emptyList(),
-        key1 = allWatchProgress,
-        key2 = totalSeriesCount
+        key1 = allWatchProgress
     ) {
         value = withContext(Dispatchers.IO) {
             val seriesGroups = allWatchProgress
@@ -508,7 +358,7 @@ private fun DiamondProRootHost(
             val orderedSeriesIds = seriesGroups.entries
                 .sortedByDescending { (_, entries) -> entries.maxOfOrNull { it.lastUpdated } ?: 0L }
                 .map { it.key }
-            val dbById = mediaDao.getVodItemsByIds(orderedSeriesIds.take(200))
+            val dbById = mediaDao.getVodItemsByIds(orderedSeriesIds)
                 .filter { it.mediaType.equals("series", true) }
                 .associateBy { it.id }
             orderedSeriesIds.mapNotNull { sid -> dbById[sid] }
@@ -625,40 +475,9 @@ private fun DiamondProRootHost(
         persistSettingsOnly(localSettings.copy(hiddenCategories = next))
     }
 
-    suspend fun applyFavoriteSetsToRoom(favChannelIds: Set<String>, favVodIds: Set<String>) {
-        withContext(Dispatchers.IO) {
-            mediaDao.clearAllChannelFavorites()
-            favChannelIds.toList().chunked(500).forEach { chunk ->
-                if (chunk.isNotEmpty()) mediaDao.setChannelsFavoriteByIds(chunk)
-            }
-            mediaDao.clearAllVodFavorites()
-            favVodIds.toList().chunked(500).forEach { chunk ->
-                if (chunk.isNotEmpty()) mediaDao.setVodsFavoriteByIds(chunk)
-            }
-        }
-    }
-
-    fun syncUserStateToCloudNow(settingsSnapshot: PlayerLocalSettings, debounceMs: Long = 0L) {
-        userStatePushJob?.cancel()
-        userStatePushJob = scope.launch(Dispatchers.IO) {
-            if (debounceMs > 0L) delay(debounceMs)
-            val progressList = runCatching { mediaDao.observeAllWatchProgress().first() }.getOrDefault(emptyList())
-            val payload = buildCloudUserState(settingsSnapshot, progressList)
-            val ok = runCatching { viewModel.pushUserStateToCloud(payload) }.getOrDefault(false)
-            if (ok) {
-                lastCloudUserStatePushMs = System.currentTimeMillis()
-            }
-        }
-    }
-
     fun recordRecentChannel(channelId: String) {
-        if (channelId.isBlank()) return
-        val nextRecents = (listOf(channelId) + localSettings.recentChannelIds.filterNot { it == channelId || it.isBlank() })
-            .distinct()
-            .take(30)
-        val nextSettings = localSettings.copy(recentChannelIds = nextRecents)
-        persistSettingsOnly(nextSettings)
-        syncUserStateToCloudNow(nextSettings, debounceMs = 1_500L)
+        val nextRecents = (listOf(channelId) + localSettings.recentChannelIds.filterNot { it == channelId }).take(30)
+        persistSettingsOnly(localSettings.copy(recentChannelIds = nextRecents))
     }
 
     fun launchVodOrOfflinePlayback(
@@ -673,15 +492,6 @@ private fun DiamondProRootHost(
         seriesId: String? = null
     ) {
         scope.launch {
-            if (contentType.equals("MOVIE", true) || contentType.equals("EPISODE", true)) {
-                val vodKey = seriesId?.takeIf { it.isNotBlank() } ?: mediaId
-                if (vodKey.isNotBlank()) {
-                    val nextRecentVods = (listOf(vodKey) + localSettings.recentVodIds.filterNot { it == vodKey }).take(30)
-                    val nextSettings = localSettings.copy(recentVodIds = nextRecentVods)
-                    persistSettingsOnly(nextSettings)
-                    syncUserStateToCloudNow(nextSettings, debounceMs = 1_500L)
-                }
-            }
             val savedProgress = mediaDao.getWatchProgress(mediaId)
             val resumeMs = explicitStartMs
                 ?: savedProgress?.takeIf { !it.isCompleted }?.positionMs
@@ -722,27 +532,10 @@ private fun DiamondProRootHost(
         syncedStreamFormat = cloudResult.streamFormat
         syncedUseSwDecoder = cloudResult.playerEngine.equals("exoplayer_sw", ignoreCase = true)
 
-        var updatedSettings = localSettings.copy(
+        val updatedSettings = localSettings.copy(
             playlists = mergedPlaylists,
             parentalPin = if (cloudResult.parentalPin.length == 4) cloudResult.parentalPin else localSettings.parentalPin
         )
-
-        val localWasEmpty = updatedSettings.favoriteChannelIds.isEmpty() &&
-            updatedSettings.favoriteVodIds.isEmpty() &&
-            updatedSettings.recentChannelIds.isEmpty() &&
-            updatedSettings.recentVodIds.isEmpty() &&
-            updatedSettings.watchProgressMs.isEmpty()
-        val cloudUserState = cloudResult.userState
-        if (!suppressCloudUserStateMergeOnce && localWasEmpty && cloudUserState != null) {
-            val localProg = withContext(Dispatchers.IO) { mediaDao.observeAllWatchProgress().first() }
-            val merged = mergeCloudAndLocalUserState(updatedSettings, localProg, cloudUserState)
-            updatedSettings = merged.settings
-            if (merged.roomProgressToUpsert.isNotEmpty()) {
-                withContext(Dispatchers.IO) { mediaDao.upsertWatchProgressList(merged.roomProgressToUpsert) }
-            }
-            applyFavoriteSetsToRoom(updatedSettings.favoriteChannelIds, updatedSettings.favoriteVodIds)
-        }
-
         if (updatedSettings != localSettings) {
             localSettings = updatedSettings
             localPlaylistStore.saveSettings(updatedSettings)
@@ -761,13 +554,11 @@ private fun DiamondProRootHost(
         }
     }
 
-    // Lifecycle ON_RESUME & ON_STOP sync (immediate web <-> app sync when returning to or leaving the app)
+    // Lifecycle ON_RESUME sync (immediate web -> app sync when returning to the app)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && route != ProRoute.SPLASH_SETUP) {
                 scope.launch { runCatching { applyCloudSyncCheck(showToastOnPlaylistChange = true) } }
-            } else if (event == Lifecycle.Event.ON_STOP && route != ProRoute.SPLASH_SETUP) {
-                syncUserStateToCloudNow(localSettings, debounceMs = 0L)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -810,35 +601,12 @@ private fun DiamondProRootHost(
             }
         }
 
-        val baseUserSettings = if (suppressCloudUserStateMergeOnce) {
-            suppressCloudUserStateMergeOnce = false
-            localLoaded
-        } else {
-            val localRoomProgress = withContext(Dispatchers.IO) { mediaDao.observeAllWatchProgress().first() }
-            val mergedUser = mergeCloudAndLocalUserState(
-                local = localLoaded,
-                localRoomProgress = localRoomProgress,
-                cloudState = if (cloudResult.synced) cloudResult.userState else null
-            )
-            if (mergedUser.roomProgressToUpsert.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    mediaDao.upsertWatchProgressList(mergedUser.roomProgressToUpsert)
-                }
-            }
-            if (cloudResult.synced && mergedUser.shouldPushMergedToCloud) {
-                val combinedProgress = (localRoomProgress + mergedUser.roomProgressToUpsert).distinctBy { it.contentId }
-                val payload = buildCloudUserState(mergedUser.settings, combinedProgress)
-                scope.launch(Dispatchers.IO) { runCatching { viewModel.pushUserStateToCloud(payload) } }
-            }
-            mergedUser.settings
-        }
-
-        val effectiveSettings = baseUserSettings.copy(
+        val effectiveSettings = localLoaded.copy(
             playlists = mergedPlaylists,
             parentalPin = if (cloudResult.synced && cloudResult.parentalPin.length == 4) {
                 cloudResult.parentalPin
             } else {
-                baseUserSettings.parentalPin
+                localLoaded.parentalPin
             }
         )
         localSettings = effectiveSettings
@@ -859,7 +627,7 @@ private fun DiamondProRootHost(
             .ifBlank { "ts" }
 
         if (activePl != null) {
-            val activeSig = "${activePl.id}|${activePl.type}|${activePl.m3uUrl}|${activePl.serverUrl}|${activePl.username}|${activePl.password}|$streamFmt|v26"
+            val activeSig = "${activePl.id}|${activePl.type}|${activePl.m3uUrl}|${activePl.serverUrl}|${activePl.username}|${activePl.password}|$streamFmt"
             val canReuseRoomCache = !shouldForceNetwork &&
                 effectiveSettings.cachedPlaylistSignature == activeSig &&
                 (System.currentTimeMillis() - effectiveSettings.lastCatalogSyncEpochMs) < 24L * 3600L * 1000L
@@ -879,10 +647,6 @@ private fun DiamondProRootHost(
             }
 
             importAttempt.onSuccess { bundle ->
-                applyFavoriteSetsToRoom(
-                    favChannelIds = effectiveSettings.favoriteChannelIds,
-                    favVodIds = effectiveSettings.favoriteVodIds
-                )
                 accountInfo = bundle.accountInfo
                 selectedLiveCategoryId = "ALL"
                 selectedMovieCategoryId = "ALL"
@@ -1210,56 +974,46 @@ private fun DiamondProRootHost(
                             persistSettingsOnly(localSettings.copy(parentalEnabled = enabled, parentalPin = pin))
                         },
                         onClearRecentlyWatched = {
-                            val cleared = localSettings.copy(
-                                recentChannelIds = emptyList(),
-                                recentVodIds = emptyList()
-                            )
-                            persistSettingsOnly(cleared)
-                            syncUserStateToCloudNow(cleared, debounceMs = 0L)
+                            persistSettingsOnly(localSettings.copy(recentChannelIds = emptyList()))
                             Toast.makeText(context, "Historique effacé", Toast.LENGTH_SHORT).show()
                         },
                         onClearFavorites = {
-                            val cleared = localSettings.copy(
-                                favoriteChannelIds = emptySet(),
-                                favoriteVodIds = emptySet()
+                            persistSettingsOnly(
+                                localSettings.copy(
+                                    favoriteChannelIds = emptySet(),
+                                    favoriteVodIds = emptySet()
+                                )
                             )
-                            persistSettingsOnly(cleared)
                             scope.launch(Dispatchers.IO) {
                                 mediaDao.clearAllChannelFavorites()
                                 mediaDao.clearAllVodFavorites()
                             }
-                            syncUserStateToCloudNow(cleared, debounceMs = 0L)
                             Toast.makeText(context, "Favoris effacés", Toast.LENGTH_SHORT).show()
                         },
                         onClearWatchProgress = {
-                            val cleared = localSettings.copy(watchProgressMs = emptyMap())
-                            persistSettingsOnly(cleared)
+                            persistSettingsOnly(localSettings.copy(watchProgressMs = emptyMap()))
                             scope.launch(Dispatchers.IO) { mediaDao.clearWatchProgress() }
-                            syncUserStateToCloudNow(cleared, debounceMs = 0L)
                             Toast.makeText(context, "Progression réinitialisée", Toast.LENGTH_SHORT).show()
                         },
                         onClearAllPlaylistsData = {
                             accountInfo = null
-                            suppressCloudUserStateMergeOnce = true
-                            val wiped = localSettings.copy(
-                                playlists = emptyList(),
-                                favoriteChannelIds = emptySet(),
-                                favoriteVodIds = emptySet(),
-                                recentChannelIds = emptyList(),
-                                recentVodIds = emptyList(),
-                                watchProgressMs = emptyMap(),
-                                hiddenCategories = emptySet(),
-                                cachedPlaylistSignature = "",
-                                lastCatalogSyncEpochMs = 0L
-                            )
                             scope.launch(Dispatchers.IO) {
                                 mediaDao.clearCatalogTables()
                                 mediaDao.clearEpg()
                                 mediaDao.clearWatchProgress()
-                                runCatching { viewModel.pushPlaylistsToCloud(emptyList()) }
-                                runCatching { viewModel.pushUserStateToCloud(CloudUserState(updatedAtMs = System.currentTimeMillis())) }
                             }
-                            persistSettingsAndReload(wiped)
+                            persistSettingsAndReload(
+                                localSettings.copy(
+                                    playlists = emptyList(),
+                                    favoriteChannelIds = emptySet(),
+                                    favoriteVodIds = emptySet(),
+                                    recentChannelIds = emptyList(),
+                                    watchProgressMs = emptyMap(),
+                                    hiddenCategories = emptySet(),
+                                    cachedPlaylistSignature = "",
+                                    lastCatalogSyncEpochMs = 0L
+                                )
+                            )
                             Toast.makeText(context, "Toutes les données ont été réinitialisées", Toast.LENGTH_SHORT).show()
                         },
                         onClose = {
@@ -1301,18 +1055,8 @@ private fun DiamondProRootHost(
 
             ProRoute.LIVE_TV, ProRoute.REPLAY -> {
                 val isReplay = route == ProRoute.REPLAY
-                val displayCategories = (if (isReplay && activePlaylist == null) emptyList() else liveCategories)
-                    .distinctBy { it.id }
-                val displayChannels = (if (isReplay && activePlaylist == null) emptyList() else allLiveChannels)
-                    .distinctBy { it.id }
-                val safeSelectedCategoryId = if (
-                    selectedLiveCategoryId == "RECENT" &&
-                    (!localSettings.showRecentlyWatching || localSettings.recentChannelIds.isEmpty())
-                ) {
-                    "ALL"
-                } else {
-                    selectedLiveCategoryId
-                }
+                val displayCategories = if (isReplay && activePlaylist == null) emptyList() else liveCategories
+                val displayChannels = if (isReplay && activePlaylist == null) emptyList() else allLiveChannels
                 val currentPreview = activeChannel?.takeIf { displayChannels.isNotEmpty() }
                     ?: displayChannels.firstOrNull()
 
@@ -1324,11 +1068,11 @@ private fun DiamondProRootHost(
                     recentChannelsList = recentChannelsList,
                     hiddenCategories = localSettings.hiddenCategories,
                     favoriteChannelIds = localSettings.favoriteChannelIds,
-                    recentChannelIds = localSettings.recentChannelIds.distinct(),
+                    recentChannelIds = localSettings.recentChannelIds,
                     showRecentlyWatching = localSettings.showRecentlyWatching,
                     showFavoritesPinned = localSettings.showFavoritesPinned,
                     epgTimeOffsetHours = localSettings.epgTimeOffsetHours,
-                    selectedCategoryId = safeSelectedCategoryId,
+                    selectedCategoryId = selectedLiveCategoryId,
                     previewChannel = currentPreview,
                     searchQuery = liveSearchQuery,
                     okHttpClient = okHttpClient,
@@ -1338,60 +1082,12 @@ private fun DiamondProRootHost(
                     unlockedCategoryIds = unlockedCategoryIds,
                     onUnlockCategory = { catId -> unlockedCategoryIds = unlockedCategoryIds + catId },
                     onLoadChannelEpg = { ch ->
-                        runCatching {
-                            m3uParser.fetchChannelEpg(
-                                channel = ch,
-                                accountInfo = accountInfo,
-                                epgOffsetHours = localSettings.epgTimeOffsetHours,
-                                activePlaylist = activePlaylist
-                            )
-                        }.getOrDefault(EpgNowNext())
-                    },
-                    onLoadChannelCatchup = { ch ->
-                        runCatching {
-                            m3uParser.fetchChannelCatchup(
-                                channel = ch,
-                                accountInfo = accountInfo,
-                                epgOffsetHours = localSettings.epgTimeOffsetHours,
-                                activePlaylist = activePlaylist
-                            )
-                        }.getOrDefault(emptyList())
-                    },
-                    onPlayReplayProgram = { ch, slot ->
-                        val catchupUrl = m3uParser.buildCatchupPlaybackUrl(
+                        m3uParser.fetchChannelEpg(
                             channel = ch,
-                            slot = slot,
                             accountInfo = accountInfo,
-                            preferredFormat = effectiveStreamFormat,
+                            epgOffsetHours = localSettings.epgTimeOffsetHours,
                             activePlaylist = activePlaylist
                         )
-                        if (catchupUrl.isNullOrBlank()) {
-                            Toast.makeText(
-                                context,
-                                trLang(
-                                    localSettings.language,
-                                    "Catch-up archive is unavailable on the server for this channel.",
-                                    "Archive Replay indisponible sur le serveur pour cette chaîne."
-                                ),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else {
-                            activeChannel = ch
-                            recordRecentChannel(ch.id)
-                            playingMediaId = "${ch.id}_replay_${slot.rawStartUtcMillis}"
-                            playingContentType = "REPLAY"
-                            playingSeriesId = null
-                            playingTitle = "${ch.name} · Replay"
-                            playingSubtitle = "${slot.startTimeLabel} - ${slot.endTimeLabel} · ${slot.title}"
-                            playingPosterUrl = ch.logoUrl
-                            playingUrl = catchupUrl
-                            playingIsLive = false
-                            playingStartPositionMs = 0L
-                            playingEpisodeQueue = emptyList()
-                            playingEpisodeIndex = -1
-                            returnRoute = route
-                            route = ProRoute.FULLSCREEN
-                        }
                     },
                     onBack = { route = ProRoute.HOME },
                     onSwitchToMovies = { route = ProRoute.MOVIES },
@@ -1407,9 +1103,7 @@ private fun DiamondProRootHost(
                         } else {
                             localSettings.favoriteChannelIds - chId
                         }
-                        val nextSettings = localSettings.copy(favoriteChannelIds = updatedFavs)
-                        persistSettingsOnly(nextSettings)
-                        syncUserStateToCloudNow(nextSettings, debounceMs = 800L)
+                        persistSettingsOnly(localSettings.copy(favoriteChannelIds = updatedFavs))
                         scope.launch(Dispatchers.IO) { mediaDao.setChannelFavorite(chId, nextFav) }
                         if (activeChannel?.id == chId) {
                             activeChannel = activeChannel?.copy(isFavorite = nextFav)
@@ -1442,7 +1136,6 @@ private fun DiamondProRootHost(
                         activeChannel = ch
                         recordRecentChannel(ch.id)
                         playingMediaId = ch.id
-                        playingContentType = "LIVE"
                         playingTitle = ch.name
                         playingSubtitle = activeChannelEpg?.currentTitle?.ifBlank { ch.currentProgramTitle }
                             ?: ch.currentProgramTitle
@@ -1580,9 +1273,7 @@ private fun DiamondProRootHost(
                         } else {
                             localSettings.favoriteVodIds - vodId
                         }
-                        val nextSettings = localSettings.copy(favoriteVodIds = updatedFavs)
-                        persistSettingsOnly(nextSettings)
-                        syncUserStateToCloudNow(nextSettings, debounceMs = 800L)
+                        persistSettingsOnly(localSettings.copy(favoriteVodIds = updatedFavs))
                         scope.launch(Dispatchers.IO) { mediaDao.setVodFavorite(vodId, nextFav) }
                     },
                     onToggleHideCategory = { toggleHideCategory(it) },
@@ -1664,9 +1355,7 @@ private fun DiamondProRootHost(
                         } else {
                             localSettings.favoriteVodIds - vodId
                         }
-                        val nextSettings = localSettings.copy(favoriteVodIds = updatedFavs)
-                        persistSettingsOnly(nextSettings)
-                        syncUserStateToCloudNow(nextSettings, debounceMs = 800L)
+                        persistSettingsOnly(localSettings.copy(favoriteVodIds = updatedFavs))
                         scope.launch(Dispatchers.IO) { mediaDao.setVodFavorite(vodId, nextFav) }
                     },
                     onToggleHideCategory = { toggleHideCategory(it) },
@@ -1762,11 +1451,7 @@ private fun DiamondProRootHost(
                     },
                     onProgressUpdate = { posMs, durMs ->
                         val completed = computeIsWatchCompleted(posMs, durMs)
-                        if (!playingIsLive &&
-                            playingContentType != "REPLAY" &&
-                            playingMediaId.isNotBlank() &&
-                            (posMs > 5_000L || completed)
-                        ) {
+                        if (!playingIsLive && playingMediaId.isNotBlank() && (posMs > 5_000L || completed)) {
                             val updatedMap = if (completed) {
                                 localSettings.watchProgressMs - playingMediaId
                             } else {
@@ -1781,8 +1466,6 @@ private fun DiamondProRootHost(
                             val subtitleSnapshot = playingSubtitle
                             val posterSnapshot = playingPosterUrl
                             val urlSnapshot = playingUrl
-                            val shouldPushCloud = completed ||
-                                (System.currentTimeMillis() - lastCloudUserStatePushMs >= 20_000L)
                             scope.launch(Dispatchers.IO) {
                                 localPlaylistStore.saveSettings(savedSettingsSnapshot)
                                 mediaDao.upsertWatchProgress(
@@ -1800,9 +1483,6 @@ private fun DiamondProRootHost(
                                         lastUpdated = System.currentTimeMillis()
                                     )
                                 )
-                            }
-                            if (shouldPushCloud) {
-                                syncUserStateToCloudNow(savedSettingsSnapshot, debounceMs = 0L)
                             }
                         }
                     },
@@ -1891,12 +1571,7 @@ private fun DiamondProRootHost(
                             playingUrl = prev.streamUrl
                         }
                     },
-                    onExit = {
-                        if (!playingIsLive && playingContentType != "REPLAY") {
-                            syncUserStateToCloudNow(localSettings, debounceMs = 0L)
-                        }
-                        route = returnRoute
-                    }
+                    onExit = { route = returnRoute }
                 )
             }
         }

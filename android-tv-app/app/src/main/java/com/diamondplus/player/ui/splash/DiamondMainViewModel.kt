@@ -6,7 +6,6 @@ import com.diamondplus.player.core.identity.DeviceCredentials
 import com.diamondplus.player.core.identity.DeviceIdentityManager
 import com.diamondplus.player.data.local.SavedPlaylistConfig
 import com.diamondplus.player.data.remote.CloudSyncResult
-import com.diamondplus.player.data.remote.CloudUserState
 import com.diamondplus.player.data.remote.DiamondCloudSyncService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,10 +88,5 @@ class DiamondMainViewModel @Inject constructor(
     suspend fun pushPlaylistsToCloud(playlists: List<SavedPlaylistConfig>): Boolean {
         val credentials = identityManager.getOrCreateCredentials()
         return cloudSyncService.pushPlaylistsToCloud(credentials, playlists)
-    }
-
-    suspend fun pushUserStateToCloud(userState: CloudUserState): Boolean {
-        val credentials = identityManager.getOrCreateCredentials()
-        return cloudSyncService.pushUserStateToCloud(credentials, userState)
     }
 }

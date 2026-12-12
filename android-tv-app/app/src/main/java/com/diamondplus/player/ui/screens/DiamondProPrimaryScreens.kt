@@ -37,8 +37,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1674,7 +1672,7 @@ private fun AddPlaylistDialog(
 }
 
 // ============================================================================
-// SCREEN 4: ACTIVATE / UPGRADE PLAN SCREEN ("Activate Diamond+" & Expired Lock)
+// SCREEN 4: ACTIVATE / UPGRADE PLAN SCREEN ("Activate Diamond+")
 // ============================================================================
 @Composable
 fun UpgradeActivateScreen(
@@ -1692,253 +1690,245 @@ fun UpgradeActivateScreen(
     val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
     var selectedPlan by remember { mutableStateOf("lifetime") }
-    val activateUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}?mac=${credentials.macAddress}&key=${credentials.deviceKey}&plan=$selectedPlan"
-    val amberAccent = Color(0xFFF59E0B)
+    val activateUrl = "${DiamondCloudSyncService.WEB_PORTAL_URL}?mac=${credentials.macAddress}&key=${credentials.deviceKey}"
 
-    val leftInfoPane: @Composable (Modifier) -> Unit = { modifier ->
+    val leftHeroPane: @Composable (Modifier) -> Unit = { modifier ->
         Column(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = if (isExpiredLocked) {
-                        tr("Your access has expired", "Votre accès a expiré")
-                    } else {
-                        tr("Activate Diamond+", "Activer Diamond+")
-                    },
-                    color = Color.White,
-                    fontSize = if (isCompact) 24.sp else 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 32.sp
-                )
-                Text(
-                    text = tr("Per-device access. Not a subscription.", "Accès par appareil. Sans abonnement."),
-                    color = DiamondProColors.TextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal
-                )
-            }
-
-            Spacer(Modifier.height(4.dp))
-
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = tr("Linked to this device", "Lié à cet appareil"),
-                    color = DiamondProColors.TextMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.75f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = "MAC Address",
-                            color = DiamondProColors.TextSecondary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.width(88.dp)
-                        )
-                        Text(
-                            text = credentials.macAddress,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                    IconButton(
-                        onClick = { copyToClipboard(context, "MAC Address", credentials.macAddress) },
-                        modifier = Modifier
-                            .size(30.dp)
-                            .diamondFocusable(
-                                shape = RoundedCornerShape(8.dp),
-                                focusedOverlayColor = Color.Transparent,
-                                showFocusGlow = false
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy MAC",
-                            tint = DiamondProColors.TextSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.75f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = "Device Key",
-                            color = DiamondProColors.TextSecondary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.width(88.dp)
-                        )
-                        Text(
-                            text = credentials.deviceKey,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                    IconButton(
-                        onClick = { copyToClipboard(context, "Device Key", credentials.deviceKey) },
-                        modifier = Modifier
-                            .size(30.dp)
-                            .diamondFocusable(
-                                shape = RoundedCornerShape(8.dp),
-                                focusedOverlayColor = Color.Transparent,
-                                showFocusGlow = false
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy Key",
-                            tint = DiamondProColors.TextSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.75f))
-            }
-
-            Spacer(Modifier.height(2.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Transparent)
-                    .tvFocusableClickable(
-                        shape = RoundedCornerShape(8.dp),
-                        focusedOverlayColor = Color.Transparent,
-                        showFocusGlow = false,
-                        onClick = { openWebPortal(context, activateUrl) }
-                    )
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = tr("Check our website ", "Visitez notre site "),
-                    color = DiamondProColors.TextSecondary,
-                    fontSize = 12.sp
-                )
-                Text(
-                    text = "diamondplus.ai.studio/playlist",
-                    color = amberAccent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(99.dp))
                     .background(Color.Transparent)
+                    .border(
+                        1.dp,
+                        if (isExpiredLocked) DiamondProColors.CrimsonBorder else DiamondProColors.GoldBorder,
+                        RoundedCornerShape(99.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = if (isExpiredLocked) {
+                        tr("• 15-DAY TRIAL EXPIRED — ACTIVATION REQUIRED", "• ESSAI 15 JOURS EXPIRÉ — ACTIVATION REQUISE")
+                    } else {
+                        tr("• 15-DAY FREE TRIAL · ACTIVATE YOUR DEVICE", "• ESSAI GRATUIT 15 JOURS · ACTIVER VOTRE APPAREIL")
+                    },
+                    color = if (isExpiredLocked) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+            }
+
+            Column {
+                Text(
+                    text = if (isExpiredLocked) {
+                        tr("Your 15-day free trial has ended.", "Votre période d'essai de 15 jours est terminée.")
+                    } else {
+                        tr("Your entertainment.", "Votre divertissement.")
+                    },
+                    color = Color.White,
+                    fontSize = if (isExpiredLocked) 22.sp else 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 28.sp
+                )
+                Text(
+                    text = if (isExpiredLocked) {
+                        tr("Activate on https://diamondplus.ai.studio/playlist to continue.", "Activez sur https://diamondplus.ai.studio/playlist pour continuer.")
+                    } else {
+                        tr("Without limits.", "Sans limites.")
+                    },
+                    color = DiamondProColors.GoldPrimary,
+                    fontSize = if (isExpiredLocked) 18.sp else 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 24.sp
+                )
+            }
+
+            Text(
+                text = tr(
+                    "Log in on https://diamondplus.ai.studio/playlist with your MAC Address and Device Key below to pay and activate your device instantly.",
+                    "Connectez-vous sur https://diamondplus.ai.studio/playlist avec votre Adresse MAC et Device Key ci-dessous pour payer et activer votre appareil instantanément."
+                ),
+                color = DiamondProColors.TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+
+            // MAC + Device Key + QR Code Card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Transparent)
+                    .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QrCodeBitmapCard(content = activateUrl, sizeDp = 76.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("MAC Address", color = DiamondProColors.TextMuted, fontSize = 10.sp)
+                            Text(credentials.macAddress, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
+                        }
+                        IconButton(
+                            onClick = { copyToClipboard(context, "MAC Address", credentials.macAddress) },
+                            modifier = Modifier.size(28.dp).diamondFocusable(
+                                shape = RoundedCornerShape(8.dp),
+                                focusedOverlayColor = Color.Transparent,
+                                showFocusGlow = false
+                            )
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy MAC", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(15.dp))
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(tr("Device Key (Access Key)", "Device Key (Clé d'accès)"), color = DiamondProColors.TextMuted, fontSize = 10.sp)
+                            Text(credentials.deviceKey, color = DiamondProColors.GoldPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
+                        }
+                        IconButton(
+                            onClick = { copyToClipboard(context, "Device Key", credentials.deviceKey) },
+                            modifier = Modifier.size(28.dp).diamondFocusable(
+                                shape = RoundedCornerShape(8.dp),
+                                focusedOverlayColor = Color.Transparent,
+                                showFocusGlow = false
+                            )
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Key", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Transparent)
+                    .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
                     .tvFocusableClickable(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                         focusedOverlayColor = Color.Transparent,
                         showFocusGlow = false,
                         onClick = onCheckAgain
                     )
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .padding(vertical = 10.dp, horizontal = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = tr("Already activated? Check again", "Déjà activé ? Vérifier à nouveau"),
-                    color = Color.White,
+                    tr("Already paid on the website? Check activation now", "Déjà payé sur le site ? Vérifier l'activation maintenant"),
+                    color = DiamondProColors.GoldPrimary,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    textDecoration = TextDecoration.Underline
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
         }
     }
 
-    val rightPlansPane: @Composable (Modifier) -> Unit = { modifier ->
+    val rightActivateCard: @Composable (Modifier) -> Unit = { modifier ->
         Column(
-            modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.Transparent)
+                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(20.dp))
+                .padding(if (isCompact) 16.dp else 22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            PlanChoiceCard(
-                title = tr("1 Year", "1 An"),
-                subtitle = tr("12 months of full access", "12 mois d'accès complet"),
-                price = "4,00 $",
-                selected = selectedPlan == "yearly",
-                accentColor = amberAccent,
-                onClick = { selectedPlan = "yearly" },
-                modifier = Modifier.fillMaxWidth()
-            )
-            PlanChoiceCard(
-                title = tr("Lifetime", "À vie"),
-                subtitle = tr("One-time, permanent access", "Accès permanent à vie"),
-                price = "10,00 $",
-                selected = selectedPlan == "lifetime",
-                accentColor = amberAccent,
-                onClick = { selectedPlan = "lifetime" },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Activate Diamond+", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    tr("Official web portal: https://diamondplus.ai.studio/playlist", "Portail officiel : https://diamondplus.ai.studio/playlist"),
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
 
-            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PlanChoiceCard(
+                    title = "1 Year",
+                    price = "4,00 $",
+                    selected = selectedPlan == "yearly",
+                    onClick = { selectedPlan = "yearly" },
+                    modifier = Modifier.weight(1f)
+                )
+                PlanChoiceCard(
+                    title = "Lifetime",
+                    price = "10,00 $",
+                    selected = selectedPlan == "lifetime",
+                    onClick = { selectedPlan = "lifetime" },
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-            Button(
+            OutlinedButton(
                 onClick = { openWebPortal(context, activateUrl) },
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = amberAccent,
-                    contentColor = Color(0xFF14110B)
-                ),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                border = BorderStroke(1.25.dp, DiamondProColors.GoldPrimary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(46.dp)
                     .diamondFocusable(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         focusedOverlayColor = Color.Transparent,
                         showFocusGlow = false
                     )
             ) {
+                Icon(Icons.Rounded.Language, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (selectedPlan == "lifetime") {
-                        tr("Continue with Lifetime", "Continuer avec À vie")
-                    } else {
-                        tr("Continue with 1 Year", "Continuer avec 1 An")
-                    },
-                    color = Color(0xFF14110B),
-                    fontSize = 13.sp,
+                    tr("Open https://diamondplus.ai.studio/playlist ↗", "Ouvrir https://diamondplus.ai.studio/playlist ↗"),
+                    color = DiamondProColors.GoldPrimary,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
 
-            Text(
-                text = tr("One payment. No automatic renewal.", "Paiement unique. Sans renouvellement automatique."),
-                color = DiamondProColors.TextMuted,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+            OutlinedButton(
+                onClick = { onCheckAgain() },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                border = BorderStroke(1.dp, DiamondProColors.BorderLight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .diamondFocusable(
+                        shape = RoundedCornerShape(12.dp),
+                        focusedOverlayColor = Color.Transparent,
+                        showFocusGlow = false
+                    )
+            ) {
+                Icon(Icons.Rounded.Verified, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = tr("Refresh license status", "Rafraîchir le statut de ma licence"),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 
@@ -1946,70 +1936,58 @@ fun UpgradeActivateScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DiamondProColors.BgMidnight)
-            .padding(
-                horizontal = if (isCompact) 20.dp else 44.dp,
-                vertical = if (isShortHeight) 14.dp else 24.dp
-            )
+            .padding(horizontal = if (isCompact) 16.dp else 24.dp, vertical = if (isShortHeight) 10.dp else 16.dp)
             .then(if (isCompact || isShortHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-        verticalArrangement = if (isCompact || isShortHeight) Arrangement.spacedBy(20.dp) else Arrangement.SpaceBetween
+        verticalArrangement = if (isCompact || isShortHeight) Arrangement.spacedBy(14.dp) else Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DiamondProLogo(compact = true, showProBadge = false)
+            DiamondProLogo(compact = true, showProBadge = true)
             if (!isExpiredLocked) {
                 CloseCircleButton(onClick = onClose)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(DiamondProColors.CrimsonTint)
+                        .border(1.dp, DiamondProColors.CrimsonBorder, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text("APPAREIL VERROUILLÉ (ESSAI EXPIRÉ)", color = Color(0xFFFCA5A5), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                }
             }
         }
 
         if (isCompact) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                leftInfoPane(Modifier.fillMaxWidth())
-                HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                rightPlansPane(Modifier.fillMaxWidth())
+                leftHeroPane(Modifier.fillMaxWidth())
+                rightActivateCard(Modifier.fillMaxWidth())
             }
         } else {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (isShortHeight) Modifier else Modifier.weight(1f)),
-                contentAlignment = Alignment.Center
+                    .then(if (isShortHeight) Modifier else Modifier.weight(1f))
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 920.dp),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    leftInfoPane(Modifier.weight(0.50f))
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(210.dp)
-                            .background(DiamondProColors.BorderSubtle.copy(alpha = 0.75f))
-                    )
-                    rightPlansPane(Modifier.weight(0.50f))
-                }
+                leftHeroPane(Modifier.weight(0.48f))
+                rightActivateCard(Modifier.weight(0.52f))
             }
         }
 
         Text(
-            text = tr(
-                "Diamond+ does not sell playlists. Activation only unlocks the player app on this device.",
-                "Diamond+ ne vend pas de playlists. L'activation débloque uniquement le lecteur sur cet appareil."
-            ),
+            text = "Diamond+ does not sell playlists. Activation only unlocks the player app on this device.",
             color = DiamondProColors.TextMuted,
             fontSize = 11.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
+            modifier = Modifier.align(Alignment.CenterHorizontally)
         )
     }
 }
@@ -2017,76 +1995,41 @@ fun UpgradeActivateScreen(
 @Composable
 private fun PlanChoiceCard(
     title: String,
-    subtitle: String,
     price: String,
     selected: Boolean,
-    accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(12.dp)
-    Row(
+    Column(
         modifier = modifier
-            .clip(cardShape)
-            .background(DiamondProColors.SurfaceCard)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Transparent)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) accentColor else DiamondProColors.BorderSubtle,
-                shape = cardShape
+                color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
+                shape = RoundedCornerShape(14.dp)
             )
             .tvFocusableClickable(
-                shape = cardShape,
+                shape = RoundedCornerShape(14.dp),
                 focusedOverlayColor = Color.Transparent,
                 showFocusGlow = false,
                 onClick = onClick
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(18.dp)
-                .border(
-                    width = 1.5.dp,
-                    color = if (selected) accentColor else DiamondProColors.TextMuted,
-                    shape = CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(accentColor)
-                )
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
+            } else {
+                Box(modifier = Modifier.size(16.dp).border(1.5.dp, DiamondProColors.TextMuted, CircleShape))
             }
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = subtitle,
-                color = DiamondProColors.TextSecondary,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
         Text(
             text = price,
-            color = Color.White,
-            fontSize = 16.sp,
+            color = if (selected) DiamondProColors.GoldPrimary else Color.White,
+            fontSize = 20.sp,
             fontWeight = FontWeight.ExtraBold
         )
     }

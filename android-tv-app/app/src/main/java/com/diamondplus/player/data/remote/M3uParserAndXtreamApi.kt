@@ -132,8 +132,6 @@ class M3uParser @Inject constructor(
     private val tvgNameRegex = Regex("""tvg-name=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val groupTitleRegex = Regex("""group-title=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val urlTvgRegex = Regex("""(?:url-tvg|x-tvg-url)=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
-    private val catchupDaysRegex = Regex("""(?:catchup-days|tvg-rec)=["']?(\d+)["']?""", RegexOption.IGNORE_CASE)
-    private val catchupSourceRegex = Regex("""catchup-source=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val seriesEpisodeRegex = Regex("""(?i)(S\d{1,2}\s*E\d{1,2}|Season\s*\d+|Saison\s*\d+|Episode\s*\d+)""")
     private val yearRegex = Regex("""\b(19\d{2}|20\d{2})\b""")
 
@@ -331,41 +329,6 @@ class M3uParser @Inject constructor(
             )
         }
         return epgManager.resolveNowNext(channel, fallbackConfig, epgOffsetHours)
-    }
-
-    suspend fun fetchChannelCatchup(
-        channel: ChannelEntity,
-        accountInfo: XtreamServerAccountInfo?,
-        epgOffsetHours: Int,
-        activePlaylist: SavedPlaylistConfig? = lastLoadedPlaylist
-    ): List<EpgProgramSlot> {
-        val fallbackConfig = activePlaylist ?: accountInfo?.let { info ->
-            SavedPlaylistConfig(
-                id = "epg_tmp",
-                name = "Live",
-                type = "xtream",
-                serverUrl = info.serverBaseUrl
-            )
-        }
-        return epgManager.resolveCatchupSchedule(channel, fallbackConfig, epgOffsetHours, daysBack = 7)
-    }
-
-    fun buildCatchupPlaybackUrl(
-        channel: ChannelEntity,
-        slot: EpgProgramSlot,
-        accountInfo: XtreamServerAccountInfo?,
-        preferredFormat: String = "ts",
-        activePlaylist: SavedPlaylistConfig? = lastLoadedPlaylist
-    ): String? {
-        val fallbackConfig = activePlaylist ?: accountInfo?.let { info ->
-            SavedPlaylistConfig(
-                id = "epg_tmp",
-                name = "Live",
-                type = "xtream",
-                serverUrl = info.serverBaseUrl
-            )
-        }
-        return epgManager.buildCatchupUrl(channel, slot, fallbackConfig, preferredFormat)
     }
 
     suspend fun fetchXtreamVodDetail(
@@ -568,8 +531,6 @@ class M3uParser @Inject constructor(
                 var pendingLogo = ""
                 var pendingGroup = "Général"
                 var pendingName = ""
-                var pendingCatchupDays = 0
-                var pendingCatchupSource = ""
                 var hasExtInf = false
 
                 var line: String? = reader.readLine()
@@ -584,8 +545,6 @@ class M3uParser @Inject constructor(
                         trimmed.startsWith("#EXTINF", ignoreCase = true) -> {
                             pendingTvgId = tvgIdRegex.find(trimmed)?.groupValues?.get(1).orEmpty().trim()
                             pendingLogo = tvgLogoRegex.find(trimmed)?.groupValues?.get(1).orEmpty().trim()
-                            pendingCatchupDays = catchupDaysRegex.find(trimmed)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                            pendingCatchupSource = catchupSourceRegex.find(trimmed)?.groupValues?.get(1).orEmpty().trim()
                             pendingGroup = groupTitleRegex.find(trimmed)?.groupValues?.get(1)
                                 ?.trim()
                                 ?.takeIf { it.isNotBlank() } ?: "Général"
@@ -680,7 +639,6 @@ class M3uParser @Inject constructor(
                                     else -> {
                                         val chId = "m3u_live_$totalIndex"
                                         liveGroups.add(pendingGroup)
-                                        val hasArchive = pendingCatchupDays > 0 || pendingCatchupSource.isNotBlank()
                                         liveBatch.add(
                                             ChannelEntity(
                                                 id = chId,
@@ -691,10 +649,7 @@ class M3uParser @Inject constructor(
                                                 epgChannelId = pendingTvgId,
                                                 currentProgramTitle = pendingGroup,
                                                 nextProgramTitle = playlistName,
-                                                isFavorite = chId in favoriteChannelIds,
-                                                hasCatchup = hasArchive,
-                                                catchupDays = if (pendingCatchupDays > 0) pendingCatchupDays else if (hasArchive) 7 else 0,
-                                                catchupSource = pendingCatchupSource
+                                                isFavorite = chId in favoriteChannelIds
                                             )
                                         )
                                         liveCount++
@@ -840,10 +795,6 @@ class M3uParser @Inject constructor(
                 val catId = obj["category_id"].orEmpty().trim().ifBlank { "GENERAL" }
                 val catName = liveCatMap[catId] ?: "Live TV"
                 val chId = "xt_live_${streamId}_$liveCount"
-                val tvArchive = obj["tv_archive"].orEmpty().trim()
-                val archiveDuration = obj["tv_archive_duration"].orEmpty().trim().toIntOrNull() ?: 0
-                val hasCatchup = tvArchive == "1" || tvArchive.equals("true", ignoreCase = true) || archiveDuration > 0
-                val catchupDays = if (archiveDuration > 0) archiveDuration else if (hasCatchup) 7 else 0
                 liveBatch.add(
                     ChannelEntity(
                         id = chId,
@@ -854,9 +805,7 @@ class M3uParser @Inject constructor(
                         epgChannelId = obj["epg_channel_id"].orEmpty().ifBlank { streamId },
                         currentProgramTitle = catName,
                         nextProgramTitle = playlistName,
-                        isFavorite = chId in favoriteChannelIds,
-                        hasCatchup = hasCatchup,
-                        catchupDays = catchupDays
+                        isFavorite = chId in favoriteChannelIds
                     )
                 )
                 liveCount++

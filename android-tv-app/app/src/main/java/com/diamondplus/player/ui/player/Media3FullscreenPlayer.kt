@@ -174,62 +174,38 @@ fun Media3InlineMiniPlayer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl.trim()) }
+    var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl) }
     var autoSwapped by remember(streamUrl) { mutableStateOf(false) }
     var buffering by remember(streamUrl) { mutableStateOf(true) }
     var errorMsg by remember(streamUrl) { mutableStateOf<String?>(null) }
 
-    val trackSelector = remember {
-        runCatching { DefaultTrackSelector(context) }.getOrNull()
-    }
-    val miniPlayer: ExoPlayer? = remember(useSoftwareDecoder, trackSelector) {
-        if (trackSelector == null) return@remember null
-        runCatching {
-            buildFastDiamondExoPlayer(
-                context = context,
-                okHttpClient = okHttpClient,
-                trackSelector = trackSelector,
-                useSoftwareDecoder = useSoftwareDecoder,
-                minBufferMs = 1200,
-                maxBufferMs = 10000,
-                bufferForPlaybackMs = 450,
-                bufferForPlaybackAfterRebufferMs = 900
-            )
-        }.getOrNull()
+    val trackSelector = remember { DefaultTrackSelector(context) }
+    val miniPlayer = remember(useSoftwareDecoder) {
+        buildFastDiamondExoPlayer(
+            context = context,
+            okHttpClient = okHttpClient,
+            trackSelector = trackSelector,
+            useSoftwareDecoder = useSoftwareDecoder,
+            minBufferMs = 1200,
+            maxBufferMs = 10000,
+            bufferForPlaybackMs = 450,
+            bufferForPlaybackAfterRebufferMs = 900
+        )
     }
 
     LaunchedEffect(activeUrl, miniPlayer) {
-        val player = miniPlayer
-        val cleanUrl = activeUrl.trim()
-        if (player == null) {
-            buffering = false
-            errorMsg = "Lecteur vidéo indisponible"
-            return@LaunchedEffect
-        }
-        if (cleanUrl.isBlank()) {
-            buffering = false
-            errorMsg = "Flux vidéo vide"
-            runCatching { player.stop() }
-            return@LaunchedEffect
-        }
         errorMsg = null
         buffering = true
-        runCatching {
-            val builder = MediaItem.Builder().setUri(cleanUrl)
-            if (cleanUrl.contains(".m3u8", ignoreCase = true)) {
-                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-            }
-            player.setMediaItem(builder.build())
-            player.prepare()
-            player.playWhenReady = true
-        }.onFailure { err ->
-            buffering = false
-            errorMsg = err.message?.takeIf { it.isNotBlank() } ?: "Erreur de chargement du flux"
+        val builder = MediaItem.Builder().setUri(activeUrl)
+        if (activeUrl.contains(".m3u8", ignoreCase = true)) {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
+        miniPlayer.setMediaItem(builder.build())
+        miniPlayer.prepare()
+        miniPlayer.playWhenReady = true
     }
 
     DisposableEffect(miniPlayer) {
-        val player = miniPlayer ?: return@DisposableEffect onDispose {}
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
@@ -247,10 +223,10 @@ fun Media3InlineMiniPlayer(
                 }
             }
         }
-        runCatching { player.addListener(listener) }
+        miniPlayer.addListener(listener)
         onDispose {
-            runCatching { player.removeListener(listener) }
-            runCatching { player.release() }
+            miniPlayer.removeListener(listener)
+            miniPlayer.release()
         }
     }
 
@@ -264,17 +240,7 @@ fun Media3InlineMiniPlayer(
     ) {
         AndroidView(
             factory = { ctx ->
-                val inflated = runCatching {
-                    LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView
-                }.getOrElse {
-                    PlayerView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                    }
-                }
-                inflated.apply {
+                (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                     player = miniPlayer
                     useController = false
                     isFocusable = false
@@ -455,22 +421,17 @@ fun Media3FullscreenPlayer(
         }
     }
 
-    val exoPlayer: ExoPlayer? = remember(softwareMode) {
-        runCatching {
-            buildFastDiamondExoPlayer(context, okHttpClient, trackSelector, softwareMode)
-        }.getOrNull()
+    val exoPlayer = remember(softwareMode) {
+        buildFastDiamondExoPlayer(context, okHttpClient, trackSelector, softwareMode)
     }
 
     fun saveProgressNow(forceCompleted: Boolean = false) {
         if (latestIsLiveTv) return
-        val player = exoPlayer ?: return
-        runCatching {
-            val dur = player.duration.takeIf { it > 0L } ?: totalDurMs
-            val rawPos = player.currentPosition.coerceAtLeast(0L)
-            val pos = if (forceCompleted && dur > 0L) dur else rawPos
-            if (pos > 0L || dur > 0L) {
-                latestProgressCallback(pos, dur)
-            }
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: totalDurMs
+        val rawPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val pos = if (forceCompleted && dur > 0L) dur else rawPos
+        if (pos > 0L || dur > 0L) {
+            latestProgressCallback(pos, dur)
         }
     }
 
@@ -486,33 +447,27 @@ fun Media3FullscreenPlayer(
     }
 
     fun seekBy(deltaMs: Long) {
-        val player = exoPlayer ?: return
-        runCatching {
-            val dur = player.duration.takeIf { it > 0L } ?: totalDurMs
-            val current = player.currentPosition.coerceAtLeast(0L)
-            val target = if (dur > 0L) {
-                (current + deltaMs).coerceIn(0L, dur)
-            } else {
-                (current + deltaMs).coerceAtLeast(0L)
-            }
-            player.seekTo(target)
-            currentPosMs = target
-            lastInteractionTick += 1
-            showSeekBadge(if (deltaMs < 0L) "-10s · ${formatDurationMs(target)}" else "+10s · ${formatDurationMs(target)}")
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: totalDurMs
+        val current = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val target = if (dur > 0L) {
+            (current + deltaMs).coerceIn(0L, dur)
+        } else {
+            (current + deltaMs).coerceAtLeast(0L)
         }
+        exoPlayer.seekTo(target)
+        currentPosMs = target
+        lastInteractionTick += 1
+        showSeekBadge(if (deltaMs < 0L) "-10s · ${formatDurationMs(target)}" else "+10s · ${formatDurationMs(target)}")
     }
 
     fun togglePlayPause() {
-        val player = exoPlayer ?: return
-        runCatching {
-            if (player.isPlaying) {
-                player.pause()
-                saveProgressNow()
-            } else {
-                player.play()
-            }
-            lastInteractionTick += 1
+        if (exoPlayer.isPlaying) {
+            exoPlayer.pause()
+            saveProgressNow()
+        } else {
+            exoPlayer.play()
         }
+        lastInteractionTick += 1
     }
 
     // Focus requesters for clean TV & Fire TV D-pad routing
@@ -570,64 +525,42 @@ fun Media3FullscreenPlayer(
 
     // Load media item & seek to initialPositionMs (Resume or Start Over)
     LaunchedEffect(activeUrl, externalSubtitleUri, exoPlayer, retryCounter, initialPositionMs) {
-        val player = exoPlayer
-        val cleanUrl = activeUrl.trim()
-        if (player == null) {
-            isBuffering = false
-            playbackError = "Lecteur vidéo indisponible sur cet appareil"
-            controlsVisible = true
-            return@LaunchedEffect
-        }
-        if (cleanUrl.isBlank()) {
-            isBuffering = false
-            playbackError = "URL du flux vidéo vide ou invalide"
-            controlsVisible = true
-            return@LaunchedEffect
-        }
         playbackError = null
         isBuffering = true
-        runCatching {
-            val mediaItemBuilder = MediaItem.Builder().setUri(cleanUrl)
-            if (cleanUrl.contains(".m3u8", ignoreCase = true)) {
-                mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-            }
-            externalSubtitleUri?.let { subUri ->
-                val subConfig = MediaItem.SubtitleConfiguration.Builder(subUri)
-                    .setMimeType(MimeTypes.APPLICATION_SUBRIP)
-                    .setLanguage("fr")
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                    .build()
-                mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
-            }
-            player.setMediaItem(mediaItemBuilder.build())
-            if (!isLiveTv && initialPositionMs > 1_000L) {
-                player.seekTo(initialPositionMs)
-                currentPosMs = initialPositionMs
-            } else {
-                currentPosMs = 0L
-            }
-            player.prepare()
-            player.playWhenReady = true
-        }.onFailure { err ->
-            isBuffering = false
-            playbackError = err.message?.takeIf { it.isNotBlank() } ?: "Erreur de lecture du flux"
-            controlsVisible = true
+        val mediaItemBuilder = MediaItem.Builder().setUri(activeUrl)
+        if (activeUrl.contains(".m3u8", ignoreCase = true)) {
+            mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
+        externalSubtitleUri?.let { subUri ->
+            val subConfig = MediaItem.SubtitleConfiguration.Builder(subUri)
+                .setMimeType(MimeTypes.APPLICATION_SUBRIP)
+                .setLanguage("fr")
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build()
+            mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
+        }
+        exoPlayer.setMediaItem(mediaItemBuilder.build())
+        if (!isLiveTv && initialPositionMs > 1_000L) {
+            exoPlayer.seekTo(initialPositionMs)
+            currentPosMs = initialPositionMs
+        } else {
+            currentPosMs = 0L
+        }
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
     }
 
     // Smooth UI progress ticker (500ms) + Room save every 10 seconds while playing
     LaunchedEffect(exoPlayer, streamUrl, isLiveTv) {
-        val player = exoPlayer ?: return@LaunchedEffect
         var elapsedSinceSaveMs = 0L
         while (true) {
             delay(500L)
-            val pos = runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(currentPosMs)
-            val dur = runCatching { player.duration.coerceAtLeast(0L) }.getOrDefault(0L)
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val dur = exoPlayer.duration.coerceAtLeast(0L)
             currentPosMs = pos
             if (dur > 0L) totalDurMs = dur
 
-            val currentlyPlaying = runCatching { player.isPlaying }.getOrDefault(false)
-            if (!isLiveTv && currentlyPlaying) {
+            if (!isLiveTv && exoPlayer.isPlaying) {
                 elapsedSinceSaveMs += 500L
                 if (elapsedSinceSaveMs >= 10_000L) {
                     elapsedSinceSaveMs = 0L
@@ -654,7 +587,6 @@ fun Media3FullscreenPlayer(
 
     // ExoPlayer state listener + save progress on Pause, STATE_ENDED, and onDispose
     DisposableEffect(exoPlayer) {
-        val player = exoPlayer ?: return@DisposableEffect onDispose {}
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -670,7 +602,7 @@ fun Media3FullscreenPlayer(
                 isBuffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_READY) {
                     playbackError = null
-                    val d = runCatching { player.duration }.getOrDefault(0L)
+                    val d = exoPlayer.duration
                     if (d > 0L) totalDurMs = d
                 } else if (state == Player.STATE_ENDED) {
                     saveProgressNow(forceCompleted = true)
@@ -699,11 +631,11 @@ fun Media3FullscreenPlayer(
                 controlsVisible = true
             }
         }
-        runCatching { player.addListener(listener) }
+        exoPlayer.addListener(listener)
         onDispose {
             saveProgressNow()
-            runCatching { player.removeListener(listener) }
-            runCatching { player.release() }
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
         }
     }
 
@@ -939,17 +871,7 @@ fun Media3FullscreenPlayer(
         // Video Surface: Completely non-focusable so ExoPlayer / PlayerView NEVER steals D-pad focus
         AndroidView(
             factory = { ctx ->
-                val inflated = runCatching {
-                    LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView
-                }.getOrElse {
-                    PlayerView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                    }
-                }
-                inflated.apply {
+                (LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView).apply {
                     player = exoPlayer
                     useController = false
                     isFocusable = false
@@ -1474,7 +1396,7 @@ fun Media3FullscreenPlayer(
                             upFocusRequester = lockFocusRequester,
                             downFocusRequester = pauseFocusRequester,
                             onSeekTo = { targetMs ->
-                                runCatching { exoPlayer?.seekTo(targetMs) }
+                                exoPlayer.seekTo(targetMs)
                                 currentPosMs = targetMs
                                 lastInteractionTick += 1
                             },
@@ -1681,7 +1603,7 @@ fun Media3FullscreenPlayer(
         }
 
         // AUDIO TRACKS + SUBTITLES + EXTERNAL .SRT SELECTOR DIALOG
-        if (showTrackDialog && exoPlayer != null) {
+        if (showTrackDialog) {
             AudioSubtitleTrackDialog(
                 exoPlayer = exoPlayer,
                 trackSelector = trackSelector,
@@ -1957,18 +1879,16 @@ private fun AudioSubtitleTrackDialog(
     onPickExternalSrt: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val tracks = runCatching { exoPlayer.currentTracks }.getOrDefault(Tracks.EMPTY)
+    val tracks = exoPlayer.currentTracks
     val audioTracks = remember(tracks) {
         val list = ArrayList<TrackOption>()
-        runCatching {
-            tracks.groups.forEachIndexed { gIdx, group ->
-                if (group.type == C.TRACK_TYPE_AUDIO) {
-                    for (tIdx in 0 until group.length) {
-                        val fmt = group.getTrackFormat(tIdx)
-                        val lang = fmt.language?.uppercase() ?: "UND"
-                        val label = fmt.label?.takeIf { it.isNotBlank() } ?: "Audio $lang (${fmt.channelCount}ch)"
-                        list.add(TrackOption(label, gIdx, tIdx, group.isTrackSelected(tIdx), group))
-                    }
+        tracks.groups.forEachIndexed { gIdx, group ->
+            if (group.type == C.TRACK_TYPE_AUDIO) {
+                for (tIdx in 0 until group.length) {
+                    val fmt = group.getTrackFormat(tIdx)
+                    val lang = fmt.language?.uppercase() ?: "UND"
+                    val label = fmt.label?.takeIf { it.isNotBlank() } ?: "Audio $lang (${fmt.channelCount}ch)"
+                    list.add(TrackOption(label, gIdx, tIdx, group.isTrackSelected(tIdx), group))
                 }
             }
         }
@@ -1977,15 +1897,13 @@ private fun AudioSubtitleTrackDialog(
 
     val subtitleTracks = remember(tracks) {
         val list = ArrayList<TrackOption>()
-        runCatching {
-            tracks.groups.forEachIndexed { gIdx, group ->
-                if (group.type == C.TRACK_TYPE_TEXT) {
-                    for (tIdx in 0 until group.length) {
-                        val fmt = group.getTrackFormat(tIdx)
-                        val lang = fmt.language?.uppercase() ?: "UND"
-                        val label = fmt.label?.takeIf { it.isNotBlank() } ?: "Sous-titres $lang"
-                        list.add(TrackOption(label, gIdx, tIdx, group.isTrackSelected(tIdx), group))
-                    }
+        tracks.groups.forEachIndexed { gIdx, group ->
+            if (group.type == C.TRACK_TYPE_TEXT) {
+                for (tIdx in 0 until group.length) {
+                    val fmt = group.getTrackFormat(tIdx)
+                    val lang = fmt.language?.uppercase() ?: "UND"
+                    val label = fmt.label?.takeIf { it.isNotBlank() } ?: "Sous-titres $lang"
+                    list.add(TrackOption(label, gIdx, tIdx, group.isTrackSelected(tIdx), group))
                 }
             }
         }
