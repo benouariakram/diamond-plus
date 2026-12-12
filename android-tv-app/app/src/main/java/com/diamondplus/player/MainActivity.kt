@@ -1516,6 +1516,24 @@ private fun DiamondProRootHost(
                     allChannels = sportsCatalogChannels.ifEmpty { allLiveChannels },
                     categories = liveCategories,
                     epgPrograms = sportsEpgPrograms,
+                    favoriteTeams = localSettings.favoriteSportsTeams,
+                    favoriteLeagues = localSettings.favoriteSportsLeagues,
+                    onToggleFavoriteTeam = { team ->
+                        val next = if (team in localSettings.favoriteSportsTeams) {
+                            localSettings.favoriteSportsTeams - team
+                        } else {
+                            localSettings.favoriteSportsTeams + team
+                        }
+                        persistSettingsOnly(localSettings.copy(favoriteSportsTeams = next))
+                    },
+                    onToggleFavoriteLeague = { league ->
+                        val next = if (league in localSettings.favoriteSportsLeagues) {
+                            localSettings.favoriteSportsLeagues - league
+                        } else {
+                            localSettings.favoriteSportsLeagues + league
+                        }
+                        persistSettingsOnly(localSettings.copy(favoriteSportsLeagues = next))
+                    },
                     onWatchChannel = { ch ->
                         activeChannel = ch
                         recordRecentChannel(ch.id)

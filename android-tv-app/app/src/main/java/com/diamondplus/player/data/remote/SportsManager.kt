@@ -10,10 +10,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -24,8 +24,24 @@ enum class SportCategory(val labelEn: String, val labelFr: String) {
     FOOTBALL("Football", "Football"),
     NBA("NBA", "NBA"),
     TENNIS("Tennis", "Tennis"),
-    COMBAT("Boxing & UFC", "Boxe & UFC")
+    COMBAT("Boxing & UFC", "Boxe & UFC"),
+    US_PRO("NFL & NHL", "NFL & NHL")
 }
+
+data class SportsDayOption(
+    val offsetDays: Int,
+    val espnDateParam: String, // YYYYMMDD
+    val dayShort: String,      // Mon, Tue, Today
+    val dateShort: String      // Dec 12
+)
+
+data class SportsLeagueSummary(
+    val leagueKey: String,
+    val leagueName: String,
+    val sportCategory: SportCategory,
+    val matchCount: Int,
+    val liveCount: Int
+)
 
 data class SportsMatchItem(
     val id: String,
@@ -82,14 +98,16 @@ private data class EspnFeedTarget(
     val sportCategory: SportCategory,
     val espnPath: String,
     val fallbackLeagueName: String,
-    val leagueSlug: String
+    val leagueSlug: String,
+    val limit: Int = 100,
+    val expandAllCompetitions: Boolean = false
 )
 
 @Singleton
 class SportsManager @Inject constructor(
     private val okHttpClient: OkHttpClient
 ) {
-    private val feedTargets = listOf(
+    private val priorityTargets = listOf(
         EspnFeedTarget(SportCategory.FOOTBALL, "soccer/uefa.champions", "UEFA Champions League", "uefa.champions"),
         EspnFeedTarget(SportCategory.FOOTBALL, "soccer/eng.1", "Premier League", "eng.1"),
         EspnFeedTarget(SportCategory.FOOTBALL, "soccer/esp.1", "La Liga", "esp.1"),
@@ -97,25 +115,71 @@ class SportsManager @Inject constructor(
         EspnFeedTarget(SportCategory.FOOTBALL, "soccer/ger.1", "Bundesliga", "ger.1"),
         EspnFeedTarget(SportCategory.FOOTBALL, "soccer/fra.1", "Ligue 1", "fra.1"),
         EspnFeedTarget(SportCategory.FOOTBALL, "soccer/uefa.europa", "UEFA Europa League", "uefa.europa"),
+        EspnFeedTarget(SportCategory.FOOTBALL, "soccer/uefa.europa.conf", "UEFA Conference League", "uefa.europa.conf"),
+        EspnFeedTarget(SportCategory.FOOTBALL, "soccer/ksa.1", "Saudi Pro League", "ksa.1"),
+        EspnFeedTarget(SportCategory.FOOTBALL, "soccer/por.1", "Liga Portugal", "por.1"),
+        EspnFeedTarget(SportCategory.FOOTBALL, "soccer/ned.1", "Eredivisie", "ned.1"),
+        EspnFeedTarget(SportCategory.FOOTBALL, "soccer/tur.1", "Turkish Super Lig", "tur.1"),
+        EspnFeedTarget(SportCategory.FOOTBALL, "soccer/eng.2", "EFL Championship", "eng.2"),
+        EspnFeedTarget(SportCategory.FOOTBALL, "soccer/usa.1", "MLS", "usa.1"),
+        EspnFeedTarget(SportCategory.FOOTBALL, "soccer/all", "World Football", "all", limit = 300),
         EspnFeedTarget(SportCategory.NBA, "basketball/nba", "NBA", "nba"),
         EspnFeedTarget(SportCategory.TENNIS, "tennis/atp", "ATP Tour", "atp"),
         EspnFeedTarget(SportCategory.TENNIS, "tennis/wta", "WTA Tour", "wta"),
-        EspnFeedTarget(SportCategory.COMBAT, "mma/ufc", "UFC / MMA", "ufc")
+        EspnFeedTarget(SportCategory.COMBAT, "mma/ufc", "UFC / MMA", "ufc", expandAllCompetitions = true),
+        EspnFeedTarget(SportCategory.US_PRO, "football/nfl", "NFL", "nfl"),
+        EspnFeedTarget(SportCategory.US_PRO, "hockey/nhl", "NHL", "nhl")
     )
 
-    suspend fun fetchLiveAndTodayMatches(): List<SportsMatchItem> = withContext(Dispatchers.IO) {
+    fun buildCalendarDays(daysBefore: Int = 3, daysAfter: Int = 5): List<SportsDayOption> {
+        val out = ArrayList<SportsDayOption>()
+        val paramFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
+        val dateFmt = SimpleDateFormat("dd MMM", Locale.getDefault())
+
+        for (offset in -daysBefore..daysAfter) {
+            val cal = Calendar.getInstance()
+            cal.add(Calendar.DAY_OF_YEAR, offset)
+            val dateObj = cal.time
+            val dayLabel = when (offset) {
+                -1 -> "Yesterday"
+                0 -> "Today"
+                1 -> "Tomorrow"
+                else -> dayFmt.format(dateObj)
+            }
+            out.add(
+                SportsDayOption(
+                    offsetDays = offset,
+                    espnDateParam = paramFmt.format(dateObj),
+                    dayShort = dayLabel,
+                    dateShort = dateFmt.format(dateObj)
+                )
+            )
+        }
+        return out
+    }
+
+    suspend fun fetchMatchesForDate(
+        espnDateParam: String,
+        isToday: Boolean = false
+    ): List<SportsMatchItem> = withContext(Dispatchers.IO) {
         val espnLists = coroutineScope {
-            feedTargets.map { target ->
+            priorityTargets.map { target ->
                 async {
-                    runCatching { fetchEspnScoreboard(target) }.getOrDefault(emptyList())
+                    runCatching {
+                        fetchEspnScoreboard(
+                            target = target,
+                            espnDateParam = espnDateParam,
+                            allowDefaultIfEmpty = isToday && (target.sportCategory == SportCategory.TENNIS || target.sportCategory == SportCategory.COMBAT)
+                        )
+                    }.getOrDefault(emptyList())
                 }
             }.awaitAll()
         }
 
-        val boxingList = runCatching { fetchTheSportsDbBoxingToday() }.getOrDefault(emptyList())
-
-        val combined = (espnLists.flatten() + boxingList)
-            .distinctBy { it.id }
+        // Priority feeds are placed before soccer/all so distinctBy(eventId) preserves clean official league names first
+        val combined = espnLists.flatten()
+            .distinctBy { it.eventId }
             .sortedWith(
                 compareBy<SportsMatchItem>(
                     { when (it.statusState) { "in" -> 0; "pre" -> 1; else -> 2 } },
@@ -125,8 +189,24 @@ class SportsManager @Inject constructor(
         combined
     }
 
-    private fun fetchEspnScoreboard(target: EspnFeedTarget): List<SportsMatchItem> {
-        val url = "https://site.api.espn.com/apis/site/v2/sports/${target.espnPath}/scoreboard"
+    private fun fetchEspnScoreboard(
+        target: EspnFeedTarget,
+        espnDateParam: String,
+        allowDefaultIfEmpty: Boolean
+    ): List<SportsMatchItem> {
+        val firstUrl = buildString {
+            append("https://site.api.espn.com/apis/site/v2/sports/${target.espnPath}/scoreboard")
+            append("?dates=$espnDateParam&limit=${target.limit}")
+        }
+        var parsed = requestAndParseScoreboard(firstUrl, target)
+        if (parsed.isEmpty() && allowDefaultIfEmpty) {
+            val fallbackUrl = "https://site.api.espn.com/apis/site/v2/sports/${target.espnPath}/scoreboard?limit=${target.limit}"
+            parsed = requestAndParseScoreboard(fallbackUrl, target)
+        }
+        return parsed
+    }
+
+    private fun requestAndParseScoreboard(url: String, target: EspnFeedTarget): List<SportsMatchItem> {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", "Mozilla/5.0 DiamondPlus/2.6")
@@ -141,8 +221,12 @@ class SportsManager @Inject constructor(
 
         val root = JSONObject(bodyStr)
         val leaguesArr = root.optJSONArray("leagues")
-        val leagueTitle = leaguesArr?.optJSONObject(0)?.optString("name")
-            ?.takeIf { it.isNotBlank() } ?: target.fallbackLeagueName
+        val headerLeagueName = if (target.leagueSlug != "all") {
+            leaguesArr?.optJSONObject(0)?.optString("name")?.takeIf { it.isNotBlank() }
+                ?: target.fallbackLeagueName
+        } else {
+            ""
+        }
 
         val events = root.optJSONArray("events") ?: return emptyList()
         val out = ArrayList<SportsMatchItem>(events.length())
@@ -153,20 +237,32 @@ class SportsManager @Inject constructor(
             val dateStr = ev.optString("date")
             val startMs = parseIsoDateUtcMs(dateStr)
 
-            // Tennis events sometimes nest matches inside groupings[].competitions
+            val resolvedLeagueName: String
+            val resolvedLeagueSlug: String
+            if (target.leagueSlug == "all") {
+                val inferred = inferLeagueFromAllEvent(ev)
+                resolvedLeagueName = inferred.first
+                resolvedLeagueSlug = inferred.second
+            } else {
+                resolvedLeagueName = headerLeagueName
+                resolvedLeagueSlug = target.leagueSlug
+            }
+
+            // Tennis groupings
             val groupings = ev.optJSONArray("groupings")
             if (groupings != null && groupings.length() > 0 && target.sportCategory == SportCategory.TENNIS) {
                 for (g in 0 until groupings.length()) {
                     val grp = groupings.optJSONObject(g) ?: continue
                     val grpName = grp.optJSONObject("grouping")?.optString("displayName").orEmpty()
                     val comps = grp.optJSONArray("competitions") ?: continue
-                    for (c in 0 until comps.length().coerceAtMost(12)) {
+                    for (c in 0 until comps.length().coerceAtMost(24)) {
                         val comp = comps.optJSONObject(c) ?: continue
                         parseCompetitionToMatch(
                             comp = comp,
                             eventId = comp.optString("id").ifBlank { "${eventId}_$c" },
                             target = target,
-                            leagueName = if (grpName.isNotBlank()) "$leagueTitle · $grpName" else leagueTitle,
+                            leagueName = if (grpName.isNotBlank()) "$resolvedLeagueName · $grpName" else resolvedLeagueName,
+                            leagueSlug = resolvedLeagueSlug,
                             fallbackDateMs = startMs
                         )?.let { out.add(it) }
                     }
@@ -175,16 +271,84 @@ class SportsManager @Inject constructor(
             }
 
             val competitions = ev.optJSONArray("competitions") ?: continue
-            val comp = competitions.optJSONObject(0) ?: continue
-            parseCompetitionToMatch(
-                comp = comp,
-                eventId = eventId,
-                target = target,
-                leagueName = leagueTitle,
-                fallbackDateMs = startMs
-            )?.let { out.add(it) }
+            val count = if (target.expandAllCompetitions) competitions.length() else 1
+            for (cIdx in 0 until count.coerceAtMost(competitions.length())) {
+                val comp = competitions.optJSONObject(cIdx) ?: continue
+                val compId = if (count > 1) {
+                    comp.optString("id").ifBlank { "${eventId}_$cIdx" }
+                } else {
+                    eventId
+                }
+                val subLeagueName = if (count > 1) {
+                    val evShort = ev.optString("shortName").ifBlank { resolvedLeagueName }
+                    val wc = comp.optJSONObject("type")?.optString("abbreviation").orEmpty()
+                    if (wc.isNotBlank()) "$evShort · $wc" else evShort
+                } else {
+                    resolvedLeagueName
+                }
+                parseCompetitionToMatch(
+                    comp = comp,
+                    eventId = compId,
+                    target = target,
+                    leagueName = subLeagueName,
+                    leagueSlug = resolvedLeagueSlug,
+                    fallbackDateMs = startMs
+                )?.let { out.add(it) }
+            }
         }
         return out
+    }
+
+    private fun inferLeagueFromAllEvent(ev: JSONObject): Pair<String, String> {
+        val seasonSlug = ev.optJSONObject("season")?.optString("slug").orEmpty()
+        val uid = ev.optString("uid")
+        val leagueNumId = Regex("""~l:(\d+)""").find(uid)?.groupValues?.getOrNull(1).orEmpty()
+
+        val cleanedSlug = seasonSlug
+            .replace(Regex("""^\d{4}(-\d{2,4})?-"""), "")
+            .trim()
+        val genericSlugs = setOf(
+            "", "regular-season", "final", "final-stage", "third-round",
+            "round-of-16", "round-2", "first-phase", "apertura---semifinals",
+            "apertura-playoffs---semifinals", "eastern-conference-playoffs---final",
+            "western-conference-playoffs---final"
+        )
+
+        val readable = if (cleanedSlug !in genericSlugs && cleanedSlug.length >= 4) {
+            cleanedSlug
+                .replace("---", " ")
+                .replace("-", " ")
+                .split(' ')
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { w ->
+                    when (w.lowercase()) {
+                        "uefa" -> "UEFA"
+                        "mls" -> "MLS"
+                        "efl" -> "EFL"
+                        "fa" -> "FA"
+                        "f" -> "F"
+                        "laliga" -> "La Liga"
+                        else -> w.replaceFirstChar { it.uppercaseChar() }
+                    }
+                }
+        } else {
+            when (leagueNumId) {
+                "700" -> "Premier League"
+                "740" -> "La Liga"
+                "720" -> "Bundesliga"
+                "730" -> "Serie A"
+                "710" -> "Ligue 1"
+                "23" -> "UEFA Champions League"
+                "2310" -> "UEFA Europa League"
+                "21849" -> "Saudi Pro League"
+                "620" -> "MLS Playoffs"
+                "600" -> "EFL Championship"
+                else -> ev.optString("name").split(" at ", " vs ", " v ").getOrNull(0)?.takeIf { it.isNotBlank() && it.length < 28 }
+                    ?: "World Football"
+            }
+        }
+        val slugKey = leagueNumId.ifBlank { cleanedSlug.ifBlank { "world" } }
+        return readable to slugKey
     }
 
     private fun parseCompetitionToMatch(
@@ -192,6 +356,7 @@ class SportsManager @Inject constructor(
         eventId: String,
         target: EspnFeedTarget,
         leagueName: String,
+        leagueSlug: String,
         fallbackDateMs: Long
     ): SportsMatchItem? {
         val competitors = comp.optJSONArray("competitors") ?: return null
@@ -235,7 +400,7 @@ class SportsManager @Inject constructor(
         }.orEmpty()
 
         val broadcasters = extractBroadcasters(comp)
-        val highlights = extractInlineHighlights(comp, homeShort, awayShort)
+        val highlights = extractInlineHighlights(comp)
 
         return SportsMatchItem(
             id = "${target.espnPath}:$eventId",
@@ -243,7 +408,7 @@ class SportsManager @Inject constructor(
             sportCategory = target.sportCategory,
             espnSportPath = target.espnPath,
             leagueName = leagueName,
-            leagueSlug = target.leagueSlug,
+            leagueSlug = leagueSlug,
             homeTeam = homeName,
             homeShort = homeShort,
             homeLogoUrl = homeLogo,
@@ -263,80 +428,23 @@ class SportsManager @Inject constructor(
         )
     }
 
-    private fun fetchTheSportsDbBoxingToday(): List<SportsMatchItem> {
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        val today = fmt.format(Date())
-        val urls = listOf(
-            "https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=$today&s=Fighting",
-            "https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=$today&s=Boxing"
-        )
-        val out = ArrayList<SportsMatchItem>()
-        for (url in urls) {
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", "Mozilla/5.0 DiamondPlus/2.6")
-                .build()
-            val body = runCatching {
-                okHttpClient.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
-                }
-            }.getOrDefault("")
-            if (body.isBlank()) continue
-            val root = runCatching { JSONObject(body) }.getOrNull() ?: continue
-            val arr = root.optJSONArray("events") ?: continue
-            for (i in 0 until arr.length()) {
-                val ev = arr.optJSONObject(i) ?: continue
-                val strEvent = ev.optString("strEvent")
-                val idEvent = ev.optString("idEvent").ifBlank { "tsdb_$i" }
-                val home = ev.optString("strHomeTeam").takeIf { it.isNotBlank() }
-                    ?: strEvent.split(" vs ", " v ", ignoreCase = true).getOrNull(0)?.trim().orEmpty()
-                val away = ev.optString("strAwayTeam").takeIf { it.isNotBlank() }
-                    ?: strEvent.split(" vs ", " v ", ignoreCase = true).getOrNull(1)?.trim().orEmpty()
-                if (home.isBlank() || away.isBlank()) continue
-
-                val hScore = ev.optString("intHomeScore").takeIf { it != "null" && it.isNotBlank() } ?: "-"
-                val aScore = ev.optString("intAwayScore").takeIf { it != "null" && it.isNotBlank() } ?: "-"
-                val statusRaw = ev.optString("strStatus").lowercase()
-                val state = when {
-                    statusRaw.contains("live") || statusRaw.contains("in progress") -> "in"
-                    statusRaw.contains("ft") || statusRaw.contains("finished") || (hScore != "-" && aScore != "-") -> "post"
-                    else -> "pre"
-                }
-                val timeStr = ev.optString("strTime").take(5).ifBlank { "Main Card" }
-                val league = ev.optString("strLeague").ifBlank { "Boxing / Combat" }
-                val venue = ev.optString("strVenue").orEmpty()
-                val tvStation = ev.optString("strTVStation").takeIf { it != "null" && it.isNotBlank() }
-
-                out.add(
-                    SportsMatchItem(
-                        id = "tsdb:$idEvent",
-                        eventId = idEvent,
-                        sportCategory = SportCategory.COMBAT,
-                        espnSportPath = "",
-                        leagueName = league,
-                        leagueSlug = "boxing",
-                        homeTeam = home,
-                        homeShort = home.take(10),
-                        homeLogoUrl = ev.optString("strHomeTeamBadge").takeIf { it.startsWith("http") }.orEmpty(),
-                        homeScore = hScore,
-                        homeRecord = "",
-                        awayTeam = away,
-                        awayShort = away.take(10),
-                        awayLogoUrl = ev.optString("strAwayTeamBadge").takeIf { it.startsWith("http") }.orEmpty(),
-                        awayScore = aScore,
-                        awayRecord = "",
-                        statusState = state,
-                        statusDetail = ev.optString("strStatus").takeIf { it.isNotBlank() && it != "null" } ?: timeStr,
-                        startTimeUtcMs = System.currentTimeMillis(),
-                        venueName = venue,
-                        listedBroadcasters = listOfNotNull(tvStation)
-                    )
+    fun extractLeaguesSummary(matches: List<SportsMatchItem>): List<SportsLeagueSummary> {
+        return matches
+            .groupBy { it.leagueName }
+            .map { (name, items) ->
+                SportsLeagueSummary(
+                    leagueKey = name,
+                    leagueName = name,
+                    sportCategory = items.first().sportCategory,
+                    matchCount = items.size,
+                    liveCount = items.count { it.isLive }
                 )
             }
-        }
-        return out
+            .sortedWith(
+                compareByDescending<SportsLeagueSummary> { it.liveCount }
+                    .thenByDescending { it.matchCount }
+                    .thenBy { it.leagueName }
+            )
     }
 
     suspend fun fetchMatchDetail(match: SportsMatchItem): SportsMatchDetail = withContext(Dispatchers.IO) {
@@ -452,24 +560,12 @@ class SportsManager @Inject constructor(
                 }
             }
 
-            // Standings / records / notes
-            val extraNotes = ArrayList<String>()
-            val h2h = root.optJSONArray("headToHeadGames")
-            if (h2h != null) {
-                for (i in 0 until h2h.length().coerceAtMost(4)) {
-                    val g = h2h.optJSONObject(i) ?: continue
-                    val summary = g.optString("summary").ifBlank { g.optString("name") }
-                    if (summary.isNotBlank()) extraNotes.add(summary)
-                }
-            }
-
             SportsMatchDetail(
                 matchId = match.id,
                 venueFull = venue,
                 broadcasters = broadcasters.distinct(),
                 eventsSummary = eventsSummary.distinct(),
-                stats = stats,
-                extraNotes = extraNotes
+                stats = stats
             )
         }.getOrElse {
             SportsMatchDetail(
@@ -481,10 +577,6 @@ class SportsManager @Inject constructor(
         }
     }
 
-    /**
-     * Scans all Live TV channels in the user's loaded IPTV playlist and their EPG programs
-     * to surface every channel broadcasting (or likely broadcasting) the selected match.
-     */
     suspend fun findMatchingChannelsForMatch(
         match: SportsMatchItem,
         detail: SportsMatchDetail?,
@@ -503,14 +595,13 @@ class SportsManager @Inject constructor(
             .filter { it.length >= 3 })
             .distinct()
 
-        val leagueBroadcasters = leagueDefaultBroadcasters(match.sportCategory, match.leagueSlug)
+        val leagueBroadcasters = leagueDefaultBroadcasters(match.sportCategory, match.leagueSlug, match.leagueName)
         val sportKeywords = categoryKeywords(match.sportCategory)
 
-        // Group Room EPG titles by channelId (or epgChannelId) for fast lookup
         val nowMs = System.currentTimeMillis()
         val epgByChannel = HashMap<String, String>()
         for (epg in epgPrograms) {
-            val isRelevantTime = epg.endUtcMillis >= nowMs - 3600_000L && epg.startUtcMillis <= nowMs + 6 * 3600_000L
+            val isRelevantTime = epg.endUtcMillis >= nowMs - 3600_000L && epg.startUtcMillis <= nowMs + 12 * 3600_000L
             if (!isRelevantTime) continue
             val existing = epgByChannel[epg.channelId]
             val combined = if (existing == null) epg.title else "$existing | ${epg.title}"
@@ -533,7 +624,6 @@ class SportsManager @Inject constructor(
             var score = 0
             var reason = ""
 
-            // 1. Direct EPG program title match (highest accuracy)
             val epgMatchesA = normEpg.isNotBlank() && teamTokensA.any { it in normEpg }
             val epgMatchesB = normEpg.isNotBlank() && teamTokensB.any { it in normEpg }
             if (epgMatchesA && epgMatchesB) {
@@ -544,7 +634,6 @@ class SportsManager @Inject constructor(
                 reason = "EPG Live"
             }
 
-            // 2. Channel name directly mentions team/event (common on PPV/Club TV/Special Event streams)
             val chMatchesA = teamTokensA.any { it.length >= 4 && it in normChannel }
             val chMatchesB = teamTokensB.any { it.length >= 4 && it in normChannel }
             if (chMatchesA || chMatchesB) {
@@ -552,7 +641,6 @@ class SportsManager @Inject constructor(
                 if (reason.isEmpty()) reason = "Event Channel"
             }
 
-            // 3. Official broadcaster listed for this match
             val matchedOfficial = officialBroadcasters.firstOrNull { b ->
                 val cleanB = cleanBroadcasterToken(b)
                 cleanB.length >= 3 && (cleanB in normChannel || matchesBroadcasterAlias(cleanB, normChannel))
@@ -562,7 +650,6 @@ class SportsManager @Inject constructor(
                 if (reason.isEmpty()) reason = "Listed Broadcaster"
             }
 
-            // 4. Known League / Sport broadcasters in playlist
             val isSportCategoryGroup = sportKeywords.any { it in normCategory } ||
                 "sport" in normCategory || "ppv" in normCategory || "foot" in normCategory || "bein" in normCategory
             val matchedLeagueBroadcaster = leagueBroadcasters.firstOrNull { it in normChannel }
@@ -571,11 +658,11 @@ class SportsManager @Inject constructor(
                 if (reason.isEmpty()) reason = "Sports Broadcaster"
             }
 
-            // 5. Fallback: strong sport-specific channels (e.g. "NBA", "UFC", "BOXING", "TENNIS")
             val sportSpecificInName = when (match.sportCategory) {
                 SportCategory.NBA -> "nba" in normChannel || "basket" in normChannel
                 SportCategory.TENNIS -> "tennis" in normChannel || "eurosport" in normChannel || "bein" in normChannel
                 SportCategory.COMBAT -> "ufc" in normChannel || "box" in normChannel || "fight" in normChannel || "dazn" in normChannel || "ppv" in normChannel || "rmc" in normChannel
+                SportCategory.US_PRO -> "nfl" in normChannel || "nhl" in normChannel || "fox" in normChannel || "cbs" in normChannel || "espn" in normChannel
                 SportCategory.FOOTBALL -> false
             }
             if (sportSpecificInName) {
@@ -584,7 +671,6 @@ class SportsManager @Inject constructor(
             }
 
             if (score >= 45) {
-                // Quality bonus so 4K / FHD / HD float near top within same confidence tier
                 val rawUpper = ch.name.uppercase()
                 val qualityBonus = when {
                     "4K" in rawUpper || "UHD" in rawUpper -> 6
@@ -668,7 +754,7 @@ class SportsManager @Inject constructor(
         return set.toList()
     }
 
-    private fun extractInlineHighlights(comp: JSONObject, homeShort: String, awayShort: String): List<String> {
+    private fun extractInlineHighlights(comp: JSONObject): List<String> {
         val details = comp.optJSONArray("details") ?: return emptyList()
         val list = ArrayList<String>()
         for (i in 0 until details.length().coerceAtMost(6)) {
@@ -743,7 +829,6 @@ class SportsManager @Inject constructor(
             .filter { it.length >= 4 && it !in noiseWords }
             .forEach { set.add(it) }
 
-        // Common team aliases in international EPGs
         if ("manchester city" in nFull) set.addAll(listOf("man city", "mancity"))
         if ("manchester united" in nFull) set.addAll(listOf("man united", "man utd"))
         if ("paris saint" in nFull || "psg" in nShort) set.addAll(listOf("psg", "paris"))
@@ -778,19 +863,33 @@ class SportsManager @Inject constructor(
         }
     }
 
-    private fun leagueDefaultBroadcasters(cat: SportCategory, slug: String): List<String> = when (cat) {
-        SportCategory.FOOTBALL -> when (slug) {
-            "eng.1" -> listOf("sky sport", "premier league", "tnt sport", "canal+", "canal+ foot", "bein sport", "usa network", "supersport", "optus", "dazn", "setanta", "ssc")
-            "esp.1" -> listOf("bein sport", "dazn", "laliga", "movistar", "espn", "premier sports", "canal+")
-            "ita.1" -> listOf("dazn", "sky sport", "bein sport", "tnt sport", "paramount", "arena sport")
-            "ger.1" -> listOf("sky sport", "dazn", "bein sport", "espn", "sat 1")
-            "fra.1" -> listOf("dazn", "bein sport", "ligue 1", "canal+")
-            "uefa.champions", "uefa.europa" -> listOf("bein sport", "canal+", "tnt sport", "rmc sport", "movistar", "dazn", "sky sport", "rte", "virgin")
-            else -> listOf("bein sport", "sky sport", "canal+", "dazn", "tnt sport", "espn", "eurosport", "ssc")
+    private fun leagueDefaultBroadcasters(cat: SportCategory, slug: String, leagueName: String): List<String> {
+        val normLeague = leagueName.lowercase()
+        return when (cat) {
+            SportCategory.FOOTBALL -> when {
+                slug == "eng.1" || "premier league" in normLeague ->
+                    listOf("sky sport", "premier league", "tnt sport", "canal+", "canal+ foot", "bein sport", "usa network", "supersport", "optus", "dazn", "setanta", "ssc")
+                slug == "esp.1" || "laliga" in normLeague || "la liga" in normLeague ->
+                    listOf("bein sport", "dazn", "laliga", "movistar", "espn", "premier sports", "canal+")
+                slug == "ita.1" || "serie a" in normLeague ->
+                    listOf("dazn", "sky sport", "bein sport", "tnt sport", "paramount", "arena sport")
+                slug == "ger.1" || "bundesliga" in normLeague ->
+                    listOf("sky sport", "dazn", "bein sport", "espn", "sat 1")
+                slug == "fra.1" || "ligue 1" in normLeague ->
+                    listOf("dazn", "bein sport", "ligue 1", "canal+")
+                slug == "ksa.1" || "saudi" in normLeague ->
+                    listOf("ssc", "canal+", "dazn", "fox", "cosmote")
+                slug == "por.1" || "portugal" in normLeague ->
+                    listOf("sport tv", "benfica", "bein sport", "goltv")
+                "champions" in normLeague || "europa" in normLeague ->
+                    listOf("bein sport", "canal+", "tnt sport", "rmc sport", "movistar", "dazn", "sky sport", "rte", "virgin")
+                else -> listOf("bein sport", "sky sport", "canal+", "dazn", "tnt sport", "espn", "eurosport", "ssc", "sport tv")
+            }
+            SportCategory.NBA -> listOf("nba tv", "espn", "tnt", "bein sport", "sky sports nba", "movistar", "dazn", "abc")
+            SportCategory.TENNIS -> listOf("eurosport", "tennis", "sky sports tennis", "bein sport", "espn", "movistar")
+            SportCategory.COMBAT -> listOf("dazn", "ufc", "ppv", "rmc sport", "tnt sport", "espn", "sky sports", "bein sport", "box")
+            SportCategory.US_PRO -> listOf("nfl", "nhl", "espn", "fox", "cbs", "nbc", "sky sports", "tnt")
         }
-        SportCategory.NBA -> listOf("nba tv", "espn", "tnt", "bein sport", "sky sports nba", "movistar", "dazn", "abc")
-        SportCategory.TENNIS -> listOf("eurosport", "tennis", "sky sports tennis", "bein sport", "espn", "movistar")
-        SportCategory.COMBAT -> listOf("dazn", "ufc", "ppv", "rmc sport", "tnt sport", "espn", "sky sports", "bein sport", "box")
     }
 
     private fun categoryKeywords(cat: SportCategory): List<String> = when (cat) {
@@ -798,5 +897,6 @@ class SportsManager @Inject constructor(
         SportCategory.NBA -> listOf("sport", "nba", "basket", "bein", "espn")
         SportCategory.TENNIS -> listOf("sport", "tennis", "eurosport", "bein")
         SportCategory.COMBAT -> listOf("sport", "ufc", "mma", "box", "fight", "ppv", "dazn")
+        SportCategory.US_PRO -> listOf("sport", "nfl", "nhl", "hockey", "espn", "fox")
     }
 }

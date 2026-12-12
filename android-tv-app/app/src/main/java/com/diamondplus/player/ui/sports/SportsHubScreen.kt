@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,12 +28,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.EpgProgramEntity
 import com.diamondplus.player.data.remote.MatchedSportsChannel
 import com.diamondplus.player.data.remote.SportCategory
+import com.diamondplus.player.data.remote.SportsDayOption
+import com.diamondplus.player.data.remote.SportsLeagueSummary
 import com.diamondplus.player.data.remote.SportsManager
 import com.diamondplus.player.data.remote.SportsMatchDetail
 import com.diamondplus.player.data.remote.SportsMatchItem
@@ -41,6 +45,7 @@ import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
 import com.diamondplus.player.ui.theme.DiamondSearchBar
+import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
 import com.diamondplus.player.ui.theme.tr
@@ -49,12 +54,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 private enum class SportsTabFilter(val labelEn: String, val labelFr: String) {
+    ALL("All Matches", "Tous"),
     LIVE("Live Now", "En Direct"),
-    ALL("Matchday", "Tous les Matchs"),
+    FAVORITES("My Favorites", "Mes Favoris"),
     FOOTBALL("Football", "Football"),
     NBA("NBA", "NBA"),
     TENNIS("Tennis", "Tennis"),
-    COMBAT("Boxing & UFC", "Boxe & UFC")
+    COMBAT("Boxing & UFC", "Boxe & UFC"),
+    US_PRO("NFL & NHL", "NFL & NHL")
 }
 
 private enum class MatchDetailSubTab(val labelEn: String, val labelFr: String) {
@@ -68,6 +75,10 @@ fun SportsHubScreen(
     allChannels: List<ChannelEntity>,
     categories: List<CategoryEntity>,
     epgPrograms: List<EpgProgramEntity>,
+    favoriteTeams: Set<String> = emptySet(),
+    favoriteLeagues: Set<String> = emptySet(),
+    onToggleFavoriteTeam: (String) -> Unit = {},
+    onToggleFavoriteLeague: (String) -> Unit = {},
     onWatchChannel: (ChannelEntity) -> Unit,
     onOpenMultiScreenWithChannels: (List<ChannelEntity>) -> Unit,
     onBack: () -> Unit
@@ -76,10 +87,18 @@ fun SportsHubScreen(
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
 
+    val calendarDays = remember { sportsManager.buildCalendarDays(daysBefore = 3, daysAfter = 5) }
+    var selectedDay by remember {
+        mutableStateOf(calendarDays.firstOrNull { it.offsetDays == 0 } ?: calendarDays.first())
+    }
+
     var activeFilter by remember { mutableStateOf(SportsTabFilter.ALL) }
+    var selectedLeagueFilter by remember { mutableStateOf<String?>(null) } // null = All Leagues
     var searchQuery by remember { mutableStateOf("") }
+    var leagueSearchQuery by remember { mutableStateOf("") }
     var channelFilterQuery by remember { mutableStateOf("") }
     var refreshNonce by remember { mutableIntStateOf(0) }
+    var showMobileLeaguesModal by remember { mutableStateOf(false) }
 
     var isLoadingMatches by remember { mutableStateOf(true) }
     var matches by remember { mutableStateOf<List<SportsMatchItem>>(emptyList()) }
@@ -93,23 +112,36 @@ fun SportsHubScreen(
     var matchedChannels by remember { mutableStateOf<List<MatchedSportsChannel>>(emptyList()) }
 
     BackHandler {
-        if (isCompact && mobileShowDetail) {
-            mobileShowDetail = false
-        } else {
-            onBack()
+        when {
+            showMobileLeaguesModal -> showMobileLeaguesModal = false
+            isCompact && mobileShowDetail -> mobileShowDetail = false
+            else -> onBack()
         }
     }
 
-    // Load live & today's matches across Football, NBA, Tennis, Boxing/UFC
-    LaunchedEffect(refreshNonce) {
+    // Fetch ALL matches for the chosen calendar day
+    LaunchedEffect(selectedDay.espnDateParam, refreshNonce) {
         isLoadingMatches = true
-        val loaded = runCatching { sportsManager.fetchLiveAndTodayMatches() }.getOrDefault(emptyList())
+        val loaded = runCatching {
+            sportsManager.fetchMatchesForDate(
+                espnDateParam = selectedDay.espnDateParam,
+                isToday = selectedDay.offsetDays == 0
+            )
+        }.getOrDefault(emptyList())
         matches = loaded
 
-        // Pre-compute top matched channel for quick badges on cards (cap to first 35 matches for speed)
+        // Reset league selection if that league has zero matches on the newly picked day
+        if (selectedLeagueFilter != null && loaded.none { it.leagueName == selectedLeagueFilter }) {
+            selectedLeagueFilter = null
+        }
+
+        // Pre-compute top matched channel for visible cards
         val previewMap = HashMap<String, MatchedSportsChannel>()
         if (allChannels.isNotEmpty()) {
-            for (m in loaded.take(35)) {
+            val priorityCards = loaded.filter {
+                it.isLive || it.homeTeam in favoriteTeams || it.awayTeam in favoriteTeams || it.leagueName in favoriteLeagues
+            } + loaded.filterNot { it.isLive }
+            for (m in priorityCards.distinctBy { it.id }.take(55)) {
                 val top = runCatching {
                     sportsManager.findMatchingChannelsForMatch(
                         match = m,
@@ -162,25 +194,62 @@ fun SportsHubScreen(
     }
 
     val liveCount = remember(matches) { matches.count { it.isLive } }
+    val favoritesMatchCount = remember(matches, favoriteTeams, favoriteLeagues) {
+        matches.count { m ->
+            m.homeTeam in favoriteTeams || m.awayTeam in favoriteTeams || m.leagueName in favoriteLeagues
+        }
+    }
 
-    val filteredMatches = remember(matches, activeFilter, searchQuery) {
+    // Build sorted Leagues List (Favorite Leagues pinned at top, then Live/Count)
+    val allLeaguesSummary = remember(matches, favoriteLeagues, activeFilter, leagueSearchQuery) {
+        val sportFiltered = when (activeFilter) {
+            SportsTabFilter.FOOTBALL -> matches.filter { it.sportCategory == SportCategory.FOOTBALL }
+            SportsTabFilter.NBA -> matches.filter { it.sportCategory == SportCategory.NBA }
+            SportsTabFilter.TENNIS -> matches.filter { it.sportCategory == SportCategory.TENNIS }
+            SportsTabFilter.COMBAT -> matches.filter { it.sportCategory == SportCategory.COMBAT }
+            SportsTabFilter.US_PRO -> matches.filter { it.sportCategory == SportCategory.US_PRO }
+            SportsTabFilter.LIVE -> matches.filter { it.isLive }
+            else -> matches
+        }
+        val q = leagueSearchQuery.trim().lowercase()
+        sportsManager.extractLeaguesSummary(sportFiltered)
+            .filter { q.isEmpty() || it.leagueName.lowercase().contains(q) }
+            .sortedWith(
+                compareByDescending<SportsLeagueSummary> { it.leagueName in favoriteLeagues }
+                    .thenByDescending { it.liveCount }
+                    .thenByDescending { it.matchCount }
+                    .thenBy { it.leagueName }
+            )
+    }
+
+    val filteredMatches = remember(matches, activeFilter, selectedLeagueFilter, searchQuery, favoriteTeams, favoriteLeagues) {
         val q = searchQuery.trim().lowercase()
         matches.filter { m ->
             val tabOk = when (activeFilter) {
-                SportsTabFilter.LIVE -> m.isLive
                 SportsTabFilter.ALL -> true
+                SportsTabFilter.LIVE -> m.isLive
+                SportsTabFilter.FAVORITES ->
+                    m.homeTeam in favoriteTeams || m.awayTeam in favoriteTeams || m.leagueName in favoriteLeagues
                 SportsTabFilter.FOOTBALL -> m.sportCategory == SportCategory.FOOTBALL
                 SportsTabFilter.NBA -> m.sportCategory == SportCategory.NBA
                 SportsTabFilter.TENNIS -> m.sportCategory == SportCategory.TENNIS
                 SportsTabFilter.COMBAT -> m.sportCategory == SportCategory.COMBAT
+                SportsTabFilter.US_PRO -> m.sportCategory == SportCategory.US_PRO
             }
+            val leagueOk = selectedLeagueFilter == null || m.leagueName == selectedLeagueFilter
             val searchOk = q.isEmpty() ||
                 m.homeTeam.lowercase().contains(q) ||
                 m.awayTeam.lowercase().contains(q) ||
                 m.leagueName.lowercase().contains(q) ||
                 m.listedBroadcasters.any { it.lowercase().contains(q) }
-            tabOk && searchOk
-        }
+            tabOk && leagueOk && searchOk
+        }.sortedWith(
+            compareByDescending<SportsMatchItem> {
+                it.homeTeam in favoriteTeams || it.awayTeam in favoriteTeams || it.leagueName in favoriteLeagues
+            }
+                .thenBy { when (it.statusState) { "in" -> 0; "pre" -> 1; else -> 2 } }
+                .thenBy { it.startTimeUtcMs }
+        )
     }
 
     val liveMultiscreenChannels = remember(matches, bestChannelByMatchId) {
@@ -221,14 +290,14 @@ fun SportsHubScreen(
             .fillMaxSize()
             .background(DiamondProColors.BgMidnight)
     ) {
-        // Top Header & Filter Strip
+        // Top Header + Sport Filters + Calendar Days Strip
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DiamondProColors.BgDeepPanel)
                 .border(BorderStroke(1.dp, DiamondProColors.BorderSubtle.copy(alpha = 0.6f)))
-                .padding(horizontal = if (isCompact) 12.dp else 18.dp, vertical = if (isShortHeight) 8.dp else 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = if (isCompact) 12.dp else 18.dp, vertical = if (isShortHeight) 8.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -266,12 +335,34 @@ fun SportsHubScreen(
                     onQueryChange = { searchQuery = it },
                     placeholder = tr("Search team, fighter, league...", "Rechercher équipe, combat, ligue..."),
                     modifier = Modifier.weight(1f),
-                    height = 40.dp
+                    height = 38.dp
                 )
+
+                if (isCompact) {
+                    Row(
+                        modifier = Modifier
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DiamondProColors.SurfaceCard)
+                            .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
+                            .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { showMobileLeaguesModal = true }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = "Leagues", tint = DiamondProColors.NeonCyan, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = selectedLeagueFilter?.take(10) ?: tr("Leagues", "Ligues"),
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
 
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(DiamondProColors.SurfaceCard)
                         .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
@@ -282,30 +373,32 @@ fun SportsHubScreen(
                 }
             }
 
-            // Sport Category Tabs
+            // Sport Category Tabs + My Favorites
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SportsTabFilter.entries.forEach { tab ->
                     val isSelected = activeFilter == tab
                     val labelBase = tr(tab.labelEn, tab.labelFr)
-                    val label = if (tab == SportsTabFilter.LIVE && liveCount > 0) {
-                        "$labelBase ($liveCount)"
-                    } else {
-                        labelBase
+                    val label = when (tab) {
+                        SportsTabFilter.ALL -> "$labelBase (${matches.size})"
+                        SportsTabFilter.LIVE -> if (liveCount > 0) "$labelBase ($liveCount)" else labelBase
+                        SportsTabFilter.FAVORITES -> if (favoritesMatchCount > 0) "$labelBase ($favoritesMatchCount)" else labelBase
+                        else -> labelBase
                     }
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(99.dp))
                             .background(
-                                if (isSelected) {
-                                    if (tab == SportsTabFilter.LIVE) DiamondProColors.CrimsonDark else DiamondProColors.NeonCyan
-                                } else {
-                                    DiamondProColors.SurfaceCard
+                                when {
+                                    isSelected && tab == SportsTabFilter.LIVE -> DiamondProColors.CrimsonDark
+                                    isSelected && tab == SportsTabFilter.FAVORITES -> Color(0xFFF59E0B)
+                                    isSelected -> DiamondProColors.NeonCyan
+                                    else -> DiamondProColors.SurfaceCard
                                 }
                             )
                             .border(
@@ -315,46 +408,97 @@ fun SportsHubScreen(
                             )
                             .tvFocusableClickable(shape = RoundedCornerShape(99.dp)) {
                                 activeFilter = tab
+                                if (tab == SportsTabFilter.FAVORITES) {
+                                    selectedLeagueFilter = null
+                                }
                                 if (isCompact) mobileShowDetail = false
                             }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = when (tab) {
-                                SportsTabFilter.LIVE -> Icons.Rounded.Sensors
                                 SportsTabFilter.ALL -> Icons.Rounded.Event
+                                SportsTabFilter.LIVE -> Icons.Rounded.Sensors
+                                SportsTabFilter.FAVORITES -> Icons.Rounded.Star
                                 SportsTabFilter.FOOTBALL -> Icons.Rounded.SportsSoccer
                                 SportsTabFilter.NBA -> Icons.Rounded.SportsBasketball
                                 SportsTabFilter.TENNIS -> Icons.Rounded.SportsTennis
                                 SportsTabFilter.COMBAT -> Icons.Rounded.SportsMma
+                                SportsTabFilter.US_PRO -> Icons.Rounded.SportsFootball
                             },
                             contentDescription = null,
-                            tint = if (isSelected) {
-                                if (tab == SportsTabFilter.LIVE) Color.White else Color(0xFF070B14)
-                            } else {
-                                DiamondProColors.TextSecondary
+                            tint = when {
+                                isSelected && tab == SportsTabFilter.LIVE -> Color.White
+                                isSelected -> Color(0xFF070B14)
+                                tab == SportsTabFilter.FAVORITES -> Color(0xFFFBBF24)
+                                else -> DiamondProColors.TextSecondary
                             },
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = label,
-                            color = if (isSelected) {
-                                if (tab == SportsTabFilter.LIVE) Color.White else Color(0xFF070B14)
-                            } else {
-                                Color.White
+                            color = when {
+                                isSelected && tab == SportsTabFilter.LIVE -> Color.White
+                                isSelected -> Color(0xFF070B14)
+                                else -> Color.White
                             },
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     }
                 }
             }
+
+            // Calendar Days Selector (-3 days .. Today .. +5 days)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(calendarDays, key = { it.espnDateParam }) { dayOpt ->
+                    val isDaySelected = dayOpt.espnDateParam == selectedDay.espnDateParam
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isDaySelected) Color(0xFF13203A) else DiamondProColors.BgMidnight)
+                            .border(
+                                width = if (isDaySelected) 1.5.dp else 1.dp,
+                                color = if (isDaySelected) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
+                                selectedDay = dayOpt
+                                if (isCompact) mobileShowDetail = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = when (dayOpt.offsetDays) {
+                                -1 -> tr("Yesterday", "Hier")
+                                0 -> tr("Today", "Aujourd'hui")
+                                1 -> tr("Tomorrow", "Demain")
+                                else -> dayOpt.dayShort
+                            },
+                            color = if (isDaySelected) DiamondProColors.NeonCyan else Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = dayOpt.dateShort,
+                            color = if (isDaySelected) Color.White else DiamondProColors.TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
         }
 
-        // Main Split Content (TV/Tablet 2-Column OR Compact Phone Toggle)
+        // Main Body: Mobile Compact OR 3-Column TV/Tablet (Leagues | Matches | Match Detail & Channels)
         if (isCompact) {
             if (mobileShowDetail && selectedMatch != null) {
                 SportsMatchDetailPane(
@@ -366,6 +510,10 @@ fun SportsHubScreen(
                     onChannelFilterChange = { channelFilterQuery = it },
                     activeTab = detailTab,
                     onSelectTab = { detailTab = it },
+                    favoriteTeams = favoriteTeams,
+                    favoriteLeagues = favoriteLeagues,
+                    onToggleFavoriteTeam = onToggleFavoriteTeam,
+                    onToggleFavoriteLeague = onToggleFavoriteLeague,
                     onWatchChannel = onWatchChannel,
                     modifier = Modifier.fillMaxSize().padding(12.dp)
                 )
@@ -376,6 +524,10 @@ fun SportsHubScreen(
                     selectedMatchId = selectedMatch?.id,
                     bestChannelByMatchId = bestChannelByMatchId,
                     liveMultiscreenChannels = liveMultiscreenChannels,
+                    favoriteTeams = favoriteTeams,
+                    favoriteLeagues = favoriteLeagues,
+                    onToggleFavoriteTeam = onToggleFavoriteTeam,
+                    onToggleFavoriteLeague = onToggleFavoriteLeague,
                     onSelectMatch = { m ->
                         selectedMatch = m
                         mobileShowDetail = true
@@ -390,22 +542,54 @@ fun SportsHubScreen(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // COLUMN 1: LEAGUES DIRECTORY + FAVORITE LEAGUES
+                SportsLeaguesColumnPane(
+                    leagues = allLeaguesSummary,
+                    totalMatchesCount = matches.size,
+                    selectedLeague = selectedLeagueFilter,
+                    isFavoritesTabActive = activeFilter == SportsTabFilter.FAVORITES,
+                    favoriteLeagues = favoriteLeagues,
+                    favoriteTeamsCount = favoriteTeams.size,
+                    leagueSearchQuery = leagueSearchQuery,
+                    onLeagueSearchChange = { leagueSearchQuery = it },
+                    onSelectAllLeagues = {
+                        selectedLeagueFilter = null
+                        if (activeFilter == SportsTabFilter.FAVORITES) activeFilter = SportsTabFilter.ALL
+                    },
+                    onSelectFavoritesFilter = {
+                        selectedLeagueFilter = null
+                        activeFilter = SportsTabFilter.FAVORITES
+                    },
+                    onSelectLeague = { lgName ->
+                        if (activeFilter == SportsTabFilter.FAVORITES) activeFilter = SportsTabFilter.ALL
+                        selectedLeagueFilter = lgName
+                    },
+                    onToggleFavoriteLeague = onToggleFavoriteLeague,
+                    modifier = Modifier.weight(0.24f).fillMaxHeight()
+                )
+
+                // COLUMN 2: ALL MATCHES FOR SELECTED DAY / LEAGUE
                 SportsMatchesListPane(
                     matches = filteredMatches,
                     isLoading = isLoadingMatches,
                     selectedMatchId = selectedMatch?.id,
                     bestChannelByMatchId = bestChannelByMatchId,
                     liveMultiscreenChannels = liveMultiscreenChannels,
+                    favoriteTeams = favoriteTeams,
+                    favoriteLeagues = favoriteLeagues,
+                    onToggleFavoriteTeam = onToggleFavoriteTeam,
+                    onToggleFavoriteLeague = onToggleFavoriteLeague,
                     onSelectMatch = { m -> selectedMatch = m },
                     onWatchChannel = onWatchChannel,
                     onOpenMultiScreen = { onOpenMultiScreenWithChannels(liveMultiscreenChannels) },
                     onRefresh = { refreshNonce++ },
-                    modifier = Modifier.weight(0.45f).fillMaxHeight()
+                    modifier = Modifier.weight(0.35f).fillMaxHeight()
                 )
 
+                // COLUMN 3: MATCH DETAIL + ALL CHANNELS BROADCASTING THIS MATCH
                 val current = selectedMatch
                 if (current != null) {
                     SportsMatchDetailPane(
@@ -417,13 +601,17 @@ fun SportsHubScreen(
                         onChannelFilterChange = { channelFilterQuery = it },
                         activeTab = detailTab,
                         onSelectTab = { detailTab = it },
+                        favoriteTeams = favoriteTeams,
+                        favoriteLeagues = favoriteLeagues,
+                        onToggleFavoriteTeam = onToggleFavoriteTeam,
+                        onToggleFavoriteLeague = onToggleFavoriteLeague,
                         onWatchChannel = onWatchChannel,
-                        modifier = Modifier.weight(0.55f).fillMaxHeight()
+                        modifier = Modifier.weight(0.41f).fillMaxHeight()
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .weight(0.55f)
+                            .weight(0.41f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(16.dp))
                             .background(DiamondProColors.SurfaceCard)
@@ -447,6 +635,223 @@ fun SportsHubScreen(
             }
         }
     }
+
+    // Mobile Leagues Drawer Modal
+    if (showMobileLeaguesModal) {
+        Dialog(onDismissRequest = { showMobileLeaguesModal = false }) {
+            ImmersiveDialogBars()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.82f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(DiamondProColors.BgDeepPanel)
+                    .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(16.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = tr("Leagues & Favorites", "Ligues & Favoris"),
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    IconButton(onClick = { showMobileLeaguesModal = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                }
+                SportsLeaguesColumnPane(
+                    leagues = allLeaguesSummary,
+                    totalMatchesCount = matches.size,
+                    selectedLeague = selectedLeagueFilter,
+                    isFavoritesTabActive = activeFilter == SportsTabFilter.FAVORITES,
+                    favoriteLeagues = favoriteLeagues,
+                    favoriteTeamsCount = favoriteTeams.size,
+                    leagueSearchQuery = leagueSearchQuery,
+                    onLeagueSearchChange = { leagueSearchQuery = it },
+                    onSelectAllLeagues = {
+                        selectedLeagueFilter = null
+                        if (activeFilter == SportsTabFilter.FAVORITES) activeFilter = SportsTabFilter.ALL
+                        showMobileLeaguesModal = false
+                    },
+                    onSelectFavoritesFilter = {
+                        selectedLeagueFilter = null
+                        activeFilter = SportsTabFilter.FAVORITES
+                        showMobileLeaguesModal = false
+                    },
+                    onSelectLeague = { lgName ->
+                        if (activeFilter == SportsTabFilter.FAVORITES) activeFilter = SportsTabFilter.ALL
+                        selectedLeagueFilter = lgName
+                        showMobileLeaguesModal = false
+                    },
+                    onToggleFavoriteLeague = onToggleFavoriteLeague,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SportsLeaguesColumnPane(
+    leagues: List<SportsLeagueSummary>,
+    totalMatchesCount: Int,
+    selectedLeague: String?,
+    isFavoritesTabActive: Boolean,
+    favoriteLeagues: Set<String>,
+    favoriteTeamsCount: Int,
+    leagueSearchQuery: String,
+    onLeagueSearchChange: (String) -> Unit,
+    onSelectAllLeagues: () -> Unit,
+    onSelectFavoritesFilter: () -> Unit,
+    onSelectLeague: (String) -> Unit,
+    onToggleFavoriteLeague: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(DiamondProColors.SurfaceCard)
+            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(16.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = tr("LEAGUES (${leagues.size})", "LIGUES (${leagues.size})"),
+            color = DiamondProColors.NeonCyan,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.sp
+        )
+
+        DiamondSearchBar(
+            query = leagueSearchQuery,
+            onQueryChange = onLeagueSearchChange,
+            placeholder = tr("Filter league...", "Filtrer ligue..."),
+            modifier = Modifier.fillMaxWidth(),
+            height = 36.dp
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+            contentPadding = PaddingValues(bottom = 8.dp)
+        ) {
+            item(key = "ALL_LEAGUES") {
+                val selected = selectedLeague == null && !isFavoritesTabActive
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) Color(0xFF13203A) else DiamondProColors.BgMidnight)
+                        .border(1.dp, if (selected) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onSelectAllLeagues)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = tr("All Leagues", "Toutes les Ligues"),
+                        color = if (selected) DiamondProColors.NeonCyan else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = totalMatchesCount.toString(),
+                        color = DiamondProColors.TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            item(key = "FAV_LEAGUES_TEAMS") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isFavoritesTabActive) Color(0xFF2B210B) else DiamondProColors.BgMidnight)
+                        .border(1.dp, if (isFavoritesTabActive) Color(0xFFFBBF24) else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onSelectFavoritesFilter)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(14.dp))
+                        Text(
+                            text = tr("My Favorites", "Mes Favoris"),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "${favoriteLeagues.size}L / ${favoriteTeamsCount}T",
+                        color = Color(0xFFFBBF24),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            items(leagues, key = { it.leagueKey }) { lg ->
+                val isSelected = selectedLeague == lg.leagueName && !isFavoritesTabActive
+                val isFavLeague = lg.leagueName in favoriteLeagues
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) Color(0xFF13203A) else DiamondProColors.BgMidnight.copy(alpha = 0.7f))
+                        .border(1.dp, if (isSelected) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { onSelectLeague(lg.leagueName) }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .tvFocusableClickable(shape = CircleShape) { onToggleFavoriteLeague(lg.leagueName) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isFavLeague) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = "Favorite League",
+                            tint = if (isFavLeague) Color(0xFFFBBF24) else DiamondProColors.TextMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+
+                    Text(
+                        text = lg.leagueName,
+                        color = if (isSelected) DiamondProColors.NeonCyan else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected || isFavLeague) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Text(
+                        text = if (lg.liveCount > 0) "${lg.liveCount}•${lg.matchCount}" else lg.matchCount.toString(),
+                        color = if (lg.liveCount > 0) Color(0xFFFDA4AF) else DiamondProColors.TextMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -456,6 +861,10 @@ private fun SportsMatchesListPane(
     selectedMatchId: String?,
     bestChannelByMatchId: Map<String, MatchedSportsChannel>,
     liveMultiscreenChannels: List<ChannelEntity>,
+    favoriteTeams: Set<String>,
+    favoriteLeagues: Set<String>,
+    onToggleFavoriteTeam: (String) -> Unit,
+    onToggleFavoriteLeague: (String) -> Unit,
     onSelectMatch: (SportsMatchItem) -> Unit,
     onWatchChannel: (ChannelEntity) -> Unit,
     onOpenMultiScreen: () -> Unit,
@@ -464,7 +873,7 @@ private fun SportsMatchesListPane(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (liveMultiscreenChannels.size >= 2) {
             Row(
@@ -474,31 +883,24 @@ private fun SportsMatchesListPane(
                     .background(DiamondProColors.SurfaceCard)
                     .border(1.dp, DiamondProColors.NeonPurple.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                     .tvFocusableClickable(shape = RoundedCornerShape(12.dp), onClick = onOpenMultiScreen)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.GridView, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(20.dp))
-                    Column {
-                        Text(
-                            text = tr(
-                                "Watch ${liveMultiscreenChannels.size} Live Matches in Multi-Screen",
-                                "Regarder ${liveMultiscreenChannels.size} matchs en Multi-Écran"
-                            ),
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = tr("Each on its matched playlist channel", "Chaque match sur sa chaîne"),
-                            color = DiamondProColors.TextSecondary,
-                            fontSize = 10.sp
-                        )
-                    }
+                    Icon(Icons.Rounded.GridView, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = tr(
+                            "Watch ${liveMultiscreenChannels.size} Live in Multi-Screen",
+                            "Voir ${liveMultiscreenChannels.size} matchs en Multi-Écran"
+                        ),
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(18.dp))
             }
@@ -519,9 +921,9 @@ private fun SportsMatchesListPane(
                 ) {
                     CircularProgressIndicator(color = DiamondProColors.NeonCyan, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
                     Text(
-                        text = tr("Loading live sports scores...", "Chargement des scores en direct..."),
+                        text = tr("Loading all matches & leagues...", "Chargement de tous les matchs et ligues..."),
                         color = DiamondProColors.TextSecondary,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -542,9 +944,9 @@ private fun SportsMatchesListPane(
                 ) {
                     Icon(Icons.Rounded.EventBusy, contentDescription = null, tint = DiamondProColors.TextMuted, modifier = Modifier.size(34.dp))
                     Text(
-                        text = tr("No matches found for this filter.", "Aucun match trouvé pour ce filtre."),
+                        text = tr("No matches found for this filter or date.", "Aucun match trouvé pour ce filtre ou cette date."),
                         color = DiamondProColors.TextSecondary,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
@@ -560,7 +962,7 @@ private fun SportsMatchesListPane(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
                 items(matches, key = { it.id }) { match ->
@@ -570,6 +972,12 @@ private fun SportsMatchesListPane(
                         match = match,
                         isSelected = isSelected,
                         bestChannel = bestCh,
+                        isLeagueFav = match.leagueName in favoriteLeagues,
+                        isHomeFav = match.homeTeam in favoriteTeams,
+                        isAwayFav = match.awayTeam in favoriteTeams,
+                        onToggleLeagueFav = { onToggleFavoriteLeague(match.leagueName) },
+                        onToggleHomeFav = { onToggleFavoriteTeam(match.homeTeam) },
+                        onToggleAwayFav = { onToggleFavoriteTeam(match.awayTeam) },
                         onSelect = { onSelectMatch(match) },
                         onWatchBest = { bestCh?.let { onWatchChannel(it.channel) } }
                     )
@@ -584,10 +992,17 @@ private fun SportsMatchListCard(
     match: SportsMatchItem,
     isSelected: Boolean,
     bestChannel: MatchedSportsChannel?,
+    isLeagueFav: Boolean,
+    isHomeFav: Boolean,
+    isAwayFav: Boolean,
+    onToggleLeagueFav: () -> Unit,
+    onToggleHomeFav: () -> Unit,
+    onToggleAwayFav: () -> Unit,
     onSelect: () -> Unit,
     onWatchBest: () -> Unit
 ) {
     val cardShape = RoundedCornerShape(14.dp)
+    val isAnyFav = isLeagueFav || isHomeFav || isAwayFav
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -595,38 +1010,61 @@ private fun SportsMatchListCard(
             .background(if (isSelected) Color(0xFF13203A) else DiamondProColors.SurfaceCard)
             .border(
                 width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                color = when {
+                    isSelected -> DiamondProColors.NeonCyan
+                    isAnyFav -> Color(0x88FBBF24)
+                    else -> DiamondProColors.BorderSubtle
+                },
                 shape = cardShape
             )
             .tvFocusableClickable(shape = cardShape, onClick = onSelect)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(11.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        // League & Status Row
+        // League & Star & Status Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = match.leagueName,
-                color = DiamondProColors.TextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp)
-            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.weight(1f).padding(end = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .tvFocusableClickable(shape = CircleShape, onClick = onToggleLeagueFav),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isLeagueFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = "Favorite League",
+                        tint = if (isLeagueFav) Color(0xFFFBBF24) else DiamondProColors.TextMuted,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Text(
+                    text = match.leagueName,
+                    color = if (isLeagueFav) Color(0xFFFDE68A) else DiamondProColors.TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (match.isLive) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .background(DiamondProColors.CrimsonDark)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
                         Text("LIVE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
                     }
@@ -634,24 +1072,28 @@ private fun SportsMatchListCard(
                 Text(
                     text = match.statusDetail,
                     color = if (match.isLive) Color(0xFFFDA4AF) else if (match.isFinished) DiamondProColors.Emerald else DiamondProColors.NeonCyan,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
         }
 
-        // Teams + Score Rows
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Teams + Score Rows with favorite star toggle
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             TeamScoreLine(
                 name = match.homeTeam,
                 logoUrl = match.homeLogoUrl,
                 score = match.homeScore,
+                isFavorite = isHomeFav,
+                onToggleFavorite = onToggleHomeFav,
                 isWinnerHighlight = match.isLive || match.isFinished
             )
             TeamScoreLine(
                 name = match.awayTeam,
                 logoUrl = match.awayLogoUrl,
                 score = match.awayScore,
+                isFavorite = isAwayFav,
+                onToggleFavorite = onToggleAwayFav,
                 isWinnerHighlight = match.isLive || match.isFinished
             )
         }
@@ -668,7 +1110,7 @@ private fun SportsMatchListCard(
                 Text(
                     text = "${tr("On", "Sur")} ${bestChannel.channel.name}",
                     color = DiamondProColors.NeonCyan,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -676,22 +1118,22 @@ private fun SportsMatchListCard(
                 )
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(7.dp))
                         .background(DiamondProColors.CrimsonDark)
-                        .tvFocusableClickable(shape = RoundedCornerShape(8.dp), onClick = onWatchBest)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .tvFocusableClickable(shape = RoundedCornerShape(7.dp), onClick = onWatchBest)
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text(tr("Watch", "Regarder"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    Text(tr("Watch", "Voir"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text(
                     text = match.listedBroadcasters.firstOrNull()?.let { "${tr("TV:", "TV :")} $it" }
-                        ?: tr("Tap to view channels & results", "Appuyez pour voir chaînes et résultats"),
+                        ?: tr("Tap for channels & results", "Voir chaînes et résultats"),
                     color = DiamondProColors.TextMuted,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -699,7 +1141,7 @@ private fun SportsMatchListCard(
                 Text(
                     text = tr("Channels →", "Chaînes →"),
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -712,6 +1154,8 @@ private fun TeamScoreLine(
     name: String,
     logoUrl: String,
     score: String,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     isWinnerHighlight: Boolean
 ) {
     Row(
@@ -721,23 +1165,38 @@ private fun TeamScoreLine(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f).padding(end = 8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f).padding(end = 6.dp)
         ) {
-            TeamCrestAvatar(name = name, logoUrl = logoUrl, size = 24.dp)
+            TeamCrestAvatar(name = name, logoUrl = logoUrl, size = 22.dp)
             Text(
                 text = name,
-                color = Color.White,
-                fontSize = 14.sp,
+                color = if (isFavorite) Color(0xFFFDE68A) else Color.White,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .tvFocusableClickable(shape = CircleShape, onClick = onToggleFavorite),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = "Favorite Team",
+                    tint = if (isFavorite) Color(0xFFFBBF24) else DiamondProColors.TextMuted.copy(alpha = 0.7f),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
         }
         Text(
             text = score.ifBlank { "-" },
             color = if (isWinnerHighlight && score.isNotBlank()) Color.White else DiamondProColors.TextMuted,
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold
         )
     }
@@ -793,40 +1252,79 @@ private fun SportsMatchDetailPane(
     onChannelFilterChange: (String) -> Unit,
     activeTab: MatchDetailSubTab,
     onSelectTab: (MatchDetailSubTab) -> Unit,
+    favoriteTeams: Set<String>,
+    favoriteLeagues: Set<String>,
+    onToggleFavoriteTeam: (String) -> Unit,
+    onToggleFavoriteLeague: (String) -> Unit,
     onWatchChannel: (ChannelEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    val isLeagueFav = match.leagueName in favoriteLeagues
+    val isHomeFav = match.homeTeam in favoriteTeams
+    val isAwayFav = match.awayTeam in favoriteTeams
+
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(DiamondProColors.SurfaceCard)
             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(16.dp))
             .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Scoreboard Banner Header
+        // 1. Scoreboard Banner Header with League & Team Favorite Buttons
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(DiamondProColors.BgMidnight.copy(alpha = 0.75f))
                 .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(14.dp))
-                .padding(16.dp),
+                .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val venueTxt = detail?.venueFull?.takeIf { it.isNotBlank() } ?: match.venueName
-            Text(
-                text = listOf(match.leagueName, venueTxt).filter { it.isNotBlank() }.joinToString(" · "),
-                color = DiamondProColors.TextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val venueTxt = detail?.venueFull?.takeIf { it.isNotBlank() } ?: match.venueName
+                Text(
+                    text = listOf(match.leagueName, venueTxt).filter { it.isNotBlank() }.joinToString(" · "),
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(6.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(if (isLeagueFav) Color(0x33FBBF24) else DiamondProColors.SurfaceCard)
+                        .border(1.dp, if (isLeagueFav) Color(0xFFFBBF24) else DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
+                        .tvFocusableClickable(shape = RoundedCornerShape(99.dp)) { onToggleFavoriteLeague(match.leagueName) }
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isLeagueFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = "Favorite League",
+                        tint = if (isLeagueFav) Color(0xFFFBBF24) else DiamondProColors.TextMuted,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = tr("League", "Ligue"),
+                        color = if (isLeagueFav) Color(0xFFFDE68A) else DiamondProColors.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -836,33 +1334,53 @@ private fun SportsMatchDetailPane(
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    TeamCrestAvatar(name = match.homeTeam, logoUrl = match.homeLogoUrl, size = 48.dp)
+                    TeamCrestAvatar(name = match.homeTeam, logoUrl = match.homeLogoUrl, size = 44.dp)
                     Text(
                         text = match.homeTeam,
                         color = Color.White,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (match.homeRecord.isNotBlank()) {
-                        Text(match.homeRecord, color = DiamondProColors.TextMuted, fontSize = 10.sp)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (isHomeFav) Color(0x33FBBF24) else DiamondProColors.SurfaceCard)
+                            .border(1.dp, if (isHomeFav) Color(0xFFFBBF24) else DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
+                            .tvFocusableClickable(shape = RoundedCornerShape(99.dp)) { onToggleFavoriteTeam(match.homeTeam) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isHomeFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = "Favorite Team",
+                            tint = if (isHomeFav) Color(0xFFFBBF24) else DiamondProColors.TextMuted,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (isHomeFav) tr("Following", "Suivi") else tr("Follow", "Suivre"),
+                            color = if (isHomeFav) Color(0xFFFDE68A) else DiamondProColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp)
                 ) {
                     val hasScores = match.homeScore.isNotBlank() || match.awayScore.isNotBlank()
                     Text(
-                        text = if (hasScores) "${match.homeScore.ifBlank { "0" }}  -  ${match.awayScore.ifBlank { "0" }}" else "VS",
+                        text = if (hasScores) "${match.homeScore.ifBlank { "0" }} - ${match.awayScore.ifBlank { "0" }}" else "VS",
                         color = Color.White,
-                        fontSize = 26.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Box(
@@ -894,25 +1412,44 @@ private fun SportsMatchDetailPane(
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    TeamCrestAvatar(name = match.awayTeam, logoUrl = match.awayLogoUrl, size = 48.dp)
+                    TeamCrestAvatar(name = match.awayTeam, logoUrl = match.awayLogoUrl, size = 44.dp)
                     Text(
                         text = match.awayTeam,
                         color = Color.White,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (match.awayRecord.isNotBlank()) {
-                        Text(match.awayRecord, color = DiamondProColors.TextMuted, fontSize = 10.sp)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (isAwayFav) Color(0x33FBBF24) else DiamondProColors.SurfaceCard)
+                            .border(1.dp, if (isAwayFav) Color(0xFFFBBF24) else DiamondProColors.BorderSubtle, RoundedCornerShape(99.dp))
+                            .tvFocusableClickable(shape = RoundedCornerShape(99.dp)) { onToggleFavoriteTeam(match.awayTeam) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isAwayFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = "Favorite Team",
+                            tint = if (isAwayFav) Color(0xFFFBBF24) else DiamondProColors.TextMuted,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (isAwayFav) tr("Following", "Suivi") else tr("Follow", "Suivre"),
+                            color = if (isAwayFav) Color(0xFFFDE68A) else DiamondProColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
 
-            // Key Scoring / Highlight Lines
             val highlights = (detail?.eventsSummary.orEmpty().ifEmpty { match.keyHighlights }).take(4)
             if (highlights.isNotEmpty()) {
                 HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.6f))
@@ -966,7 +1503,6 @@ private fun SportsMatchDetailPane(
         }
 
         if (activeTab == MatchDetailSubTab.CHANNELS) {
-            // Listed Broadcasters Metadata Line
             val broadcasters = (detail?.broadcasters.orEmpty() + match.listedBroadcasters).distinct()
             if (broadcasters.isNotEmpty()) {
                 Row(
@@ -983,7 +1519,7 @@ private fun SportsMatchDetailPane(
                     Text(
                         text = "${tr("Official TV:", "Diffuseurs TV :")} ${broadcasters.joinToString(" · ")}",
                         color = Color.White,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -991,22 +1527,15 @@ private fun SportsMatchDetailPane(
                 }
             }
 
-            // ALL PLAYLIST CHANNELS SHOWING THIS MATCH
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = tr(
-                        "Playlist Channels Having This Match (${displayedChannels.size})",
-                        "Chaînes de votre playlist pour ce match (${displayedChannels.size})"
-                    ),
-                    color = DiamondProColors.NeonCyan,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+            Text(
+                text = tr(
+                    "Playlist Channels Having This Match (${displayedChannels.size})",
+                    "Chaînes de votre playlist pour ce match (${displayedChannels.size})"
+                ),
+                color = DiamondProColors.NeonCyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
 
             DiamondSearchBar(
                 query = channelFilterQuery,
@@ -1037,7 +1566,7 @@ private fun SportsMatchDetailPane(
                     )
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     displayedChannels.forEach { matched ->
                         MatchedSportsChannelRow(
                             matched = matched,
@@ -1047,7 +1576,6 @@ private fun SportsMatchDetailPane(
                 }
             }
         } else {
-            // Match Stats Tab (Dual comparison bars like screenshot)
             val statsList = detail?.stats.orEmpty()
             if (statsList.isEmpty()) {
                 Box(
@@ -1093,13 +1621,13 @@ private fun MatchedSportsChannelRow(
             .background(DiamondProColors.BgMidnight.copy(alpha = 0.7f))
             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
             .tvFocusableClickable(shape = RoundedCornerShape(12.dp), onClick = onWatch)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(34.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(DiamondProColors.SurfaceCard)
                 .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(8.dp)),
@@ -1124,7 +1652,7 @@ private fun MatchedSportsChannelRow(
             Text(
                 text = ch.name,
                 color = Color.White,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1136,7 +1664,7 @@ private fun MatchedSportsChannelRow(
                     matched.matchReason
                 },
                 color = if (matched.matchReason.startsWith("EPG")) DiamondProColors.Emerald else DiamondProColors.TextSecondary,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1146,11 +1674,11 @@ private fun MatchedSportsChannelRow(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .background(DiamondProColors.CrimsonDark)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
             Text(tr("Watch", "Regarder"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }

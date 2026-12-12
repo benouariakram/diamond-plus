@@ -20,6 +20,7 @@ import {
   Settings,
   Shield,
   SlidersHorizontal,
+  Star,
   Trash2,
   Trophy,
   Tv,
@@ -113,7 +114,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
     setTimeout(() => setCopiedText(''), 1800);
   };
 
-  const [selectedSportCat, setSelectedSportCat] = useState<'all' | 'football' | 'nba' | 'tennis' | 'combat'>('all');
+  const [selectedSportCat, setSelectedSportCat] = useState<'all' | 'favorites' | 'football' | 'nba' | 'tennis' | 'combat'>('all');
+  const [selectedSportDay, setSelectedSportDay] = useState<'yesterday' | 'today' | 'tomorrow' | 'mon'>('today');
+  const [selectedSportLeague, setSelectedSportLeague] = useState<string | null>(null);
+  const [favSportTeams, setFavSportTeams] = useState<string[]>(['Manchester City', 'Los Angeles Lakers']);
+  const [favSportLeagues, setFavSportLeagues] = useState<string[]>(['English Premier League', 'NBA']);
   const [selectedMatchId, setSelectedMatchId] = useState('mci-che');
   const [sportChannelQuery, setSportChannelQuery] = useState('');
 
@@ -1256,14 +1261,16 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
         )}
 
         {/* =============================================================== */}
-        {/* 7. SPORTS HUB & LIVE CHANNEL MATCHER                            */}
+        {/* 7. SPORTS HUB (CALENDAR, LEAGUES, FAVORITES & CHANNELS)         */}
         {/* =============================================================== */}
         {screen === 'sports' && (() => {
           const previewMatches = [
             {
               id: 'mci-che',
+              day: 'today' as const,
               cat: 'football' as const,
-              league: 'English Premier League · Etihad Stadium',
+              leagueName: 'English Premier League',
+              venue: 'Etihad Stadium',
               status: 'LIVE HT',
               isLive: true,
               home: 'Manchester City',
@@ -1284,9 +1291,53 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               ],
             },
             {
+              id: 'rma-bar',
+              day: 'tomorrow' as const,
+              cat: 'football' as const,
+              leagueName: 'La Liga',
+              venue: 'Santiago Bernabéu',
+              status: '21:00',
+              isLive: false,
+              home: 'Real Madrid',
+              away: 'Barcelona',
+              homeScore: '-',
+              awayScore: '-',
+              highlight: 'El Clásico · Matchday',
+              stats: [],
+              channels: [
+                { name: 'FR | beIN SPORTS 1 4K', reason: 'Listed Broadcaster' },
+                { name: 'ES | LALIGA TV FHD', reason: 'Sports Broadcaster' },
+                { name: 'UK | PREMIER SPORTS 1 HD', reason: 'Sports Broadcaster' },
+              ],
+            },
+            {
+              id: 'psg-om',
+              day: 'yesterday' as const,
+              cat: 'football' as const,
+              leagueName: 'Ligue 1',
+              venue: 'Parc des Princes',
+              status: 'FT',
+              isLive: false,
+              home: 'Paris Saint-Germain',
+              away: 'Marseille',
+              homeScore: '3',
+              awayScore: '1',
+              highlight: 'Full Time',
+              stats: [
+                { label: 'Possession', h: '64%', a: '36%', widthClass: 'w-2/3' },
+                { label: 'Shots on Goal', h: '7', a: '3', widthClass: 'w-[70%]' },
+              ],
+              channels: [
+                { name: 'FR | DAZN 1 FHD', reason: 'Listed Broadcaster' },
+                { name: 'AR | beIN SPORTS 4 HD', reason: 'Sports Broadcaster' },
+              ],
+            },
+            {
               id: 'lal-nba',
+              day: 'today' as const,
               cat: 'nba' as const,
-              league: 'NBA Regular Season · Crypto.com Arena',
+              leagueName: 'NBA',
+              venue: 'Crypto.com Arena',
               status: 'LIVE Q3 04:18',
               isLive: true,
               home: 'Los Angeles Lakers',
@@ -1307,8 +1358,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             },
             {
               id: 'atp-alc',
+              day: 'today' as const,
               cat: 'tennis' as const,
-              league: 'ATP Tour · Center Court',
+              leagueName: 'ATP Tour',
+              venue: 'Center Court',
               status: 'Set 2',
               isLive: true,
               home: 'Carlos Alcaraz',
@@ -1327,8 +1380,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             },
             {
               id: 'box-main',
+              day: 'mon' as const,
               cat: 'combat' as const,
-              league: 'Heavyweight Championship · Main Event',
+              leagueName: 'UFC / Boxing Main Card',
+              venue: 'Kingdom Arena',
               status: '22:00',
               isLive: false,
               home: 'Oleksandr Usyk',
@@ -1345,9 +1400,39 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             },
           ];
 
-          const visibleMatches = previewMatches.filter(
-            (m) => selectedSportCat === 'all' || m.cat === selectedSportCat
+          const toggleFavTeam = (team: string) =>
+            setFavSportTeams((prev) =>
+              prev.includes(team) ? prev.filter((x) => x !== team) : [...prev, team]
+            );
+          const toggleFavLeague = (lg: string) =>
+            setFavSportLeagues((prev) =>
+              prev.includes(lg) ? prev.filter((x) => x !== lg) : [...prev, lg]
+            );
+
+          const dayMatches = previewMatches.filter(
+            (m) => selectedSportDay === 'today' ? m.day === 'today' : m.day === selectedSportDay
           );
+          const leaguesList = Array.from(new Set(previewMatches.map((m) => m.leagueName))).sort(
+            (a, b) =>
+              Number(favSportLeagues.includes(b)) - Number(favSportLeagues.includes(a))
+          );
+
+          const visibleMatches = previewMatches.filter((m) => {
+            const catOk =
+              selectedSportCat === 'all'
+                ? true
+                : selectedSportCat === 'favorites'
+                  ? favSportTeams.includes(m.home) ||
+                    favSportTeams.includes(m.away) ||
+                    favSportLeagues.includes(m.leagueName)
+                  : m.cat === selectedSportCat;
+            const leagueOk = !selectedSportLeague || m.leagueName === selectedSportLeague;
+            const dayOk =
+              selectedSportCat === 'favorites' || selectedSportLeague
+                ? true
+                : dayMatches.some((d) => d.id === m.id) || selectedSportDay === 'today';
+            return catOk && leagueOk && dayOk;
+          });
           const currentMatch =
             visibleMatches.find((m) => m.id === selectedMatchId) || visibleMatches[0];
           const filteredChannels = (currentMatch?.channels || []).filter(
@@ -1358,63 +1443,150 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
           return (
             <div className="flex flex-col flex-1 min-h-[540px]">
-              <div className="px-5 py-3 bg-[#0F172A]/90 border-b border-[#1E293B] flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setScreen('home')}
-                    className="inline-flex items-center gap-1 text-base font-extrabold text-white cursor-pointer whitespace-nowrap"
-                  >
-                    <ChevronLeft className="w-5 h-5 text-[#00E5FF]" />
-                    Sports
-                  </button>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        { id: 'all', label: 'Matchday' },
-                        { id: 'football', label: 'Football' },
-                        { id: 'nba', label: 'NBA' },
-                        { id: 'tennis', label: 'Tennis' },
-                        { id: 'combat', label: 'Boxing & UFC' },
-                      ] as const
-                    ).map((cat) => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setSelectedSportCat(cat.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                          selectedSportCat === cat.id
-                            ? 'bg-[#00E5FF] text-[#070B14]'
-                            : 'bg-[#070B14] text-[#94A3B8] hover:text-white border border-[#1E293B]'
-                        }`}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
+              <div className="px-5 py-3 bg-[#0F172A]/90 border-b border-[#1E293B] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setScreen('home')}
+                      className="inline-flex items-center gap-1 text-base font-extrabold text-white cursor-pointer whitespace-nowrap"
+                    >
+                      <ChevronLeft className="w-5 h-5 text-[#00E5FF]" />
+                      Sports
+                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'all', label: `All (${previewMatches.length})` },
+                          { id: 'favorites', label: 'My Favorites ★' },
+                          { id: 'football', label: 'Football' },
+                          { id: 'nba', label: 'NBA' },
+                          { id: 'tennis', label: 'Tennis' },
+                          { id: 'combat', label: 'Boxing & UFC' },
+                        ] as const
+                      ).map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setSelectedSportCat(cat.id)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                            selectedSportCat === cat.id
+                              ? cat.id === 'favorites'
+                                ? 'bg-amber-400 text-[#070B14]'
+                                : 'bg-[#00E5FF] text-[#070B14]'
+                              : 'bg-[#070B14] text-[#94A3B8] hover:text-white border border-[#1E293B]'
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+                  <span className="text-xs text-[#94A3B8]">
+                    Leagues · Calendar · Favorite Teams & Leagues
+                  </span>
                 </div>
-                <span className="text-xs text-[#94A3B8]">
-                  3 live · Automatic playlist channel matching
-                </span>
+
+                {/* Calendar Day Scroller */}
+                <div className="flex items-center gap-2 overflow-x-auto">
+                  {(
+                    [
+                      { id: 'yesterday', day: 'Yesterday', date: '11 Dec' },
+                      { id: 'today', day: 'Today', date: '12 Dec' },
+                      { id: 'tomorrow', day: 'Tomorrow', date: '13 Dec' },
+                      { id: 'mon', day: 'Mon', date: '14 Dec' },
+                    ] as const
+                  ).map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSportDay(d.id);
+                        setSelectedSportLeague(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-left border transition-colors whitespace-nowrap cursor-pointer ${
+                        selectedSportDay === d.id
+                          ? 'bg-[#13203A] border-[#00E5FF] text-white'
+                          : 'bg-[#070B14] border-[#1E293B] text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold leading-tight">{d.day}</div>
+                      <div className="text-[10px] opacity-75">{d.date}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 divide-y lg:divide-y-0 lg:divide-x divide-[#1E293B]">
-                <div className="lg:col-span-5 p-4 space-y-2.5 bg-[#070B14]">
+                {/* Column 1: Leagues List */}
+                <div className="lg:col-span-3 p-3.5 space-y-2 bg-[#070B14]">
+                  <div className="text-[11px] font-bold tracking-wider text-[#00E5FF]">
+                    LEAGUES ({leaguesList.length})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSportLeague(null)}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold border cursor-pointer ${
+                      selectedSportLeague === null
+                        ? 'bg-[#13203A] border-[#00E5FF] text-[#00E5FF]'
+                        : 'bg-[#0F172A]/70 border-[#1E293B] text-white'
+                    }`}
+                  >
+                    All Leagues
+                  </button>
+                  {leaguesList.map((lg) => {
+                    const isFav = favSportLeagues.includes(lg);
+                    const isActive = selectedSportLeague === lg;
+                    return (
+                      <div
+                        key={lg}
+                        className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border ${
+                          isActive
+                            ? 'bg-[#13203A] border-[#00E5FF]'
+                            : 'bg-[#0F172A]/70 border-[#1E293B]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleFavLeague(lg)}
+                          aria-label={`Favorite ${lg}`}
+                          className="cursor-pointer shrink-0"
+                        >
+                          <Star
+                            className={`w-3.5 h-3.5 ${
+                              isFav ? 'text-amber-400 fill-amber-400' : 'text-slate-500'
+                            }`}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSportLeague(lg)}
+                          className={`flex-1 text-left text-xs font-semibold truncate cursor-pointer ${
+                            isActive ? 'text-[#00E5FF]' : 'text-white'
+                          }`}
+                        >
+                          {lg}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Column 2: All Matches */}
+                <div className="lg:col-span-4 p-3.5 space-y-2.5 bg-[#070B14]">
                   {visibleMatches.map((m) => {
                     const active = m.id === currentMatch?.id;
                     return (
-                      <button
+                      <div
                         key={m.id}
-                        type="button"
-                        onClick={() => setSelectedMatchId(m.id)}
-                        className={`w-full text-left rounded-xl p-3.5 border transition-colors cursor-pointer space-y-2 ${
+                        className={`rounded-xl p-3 border transition-colors space-y-2 ${
                           active
                             ? 'bg-[#13203A] border-[#00E5FF]'
                             : 'bg-[#0F172A]/80 border-[#1E293B] hover:border-[#334155]'
                         }`}
                       >
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#94A3B8] truncate">{m.league}</span>
+                          <span className="text-[#94A3B8] truncate">{m.leagueName}</span>
                           <span
                             className={`font-bold shrink-0 ${
                               m.isLive ? 'text-[#EC4899]' : 'text-[#00E5FF]'
@@ -1423,7 +1595,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                             {m.status}
                           </span>
                         </div>
-                        <div className="space-y-1 text-sm font-bold text-white tabular-nums">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedMatchId(m.id)}
+                          className="w-full text-left space-y-1 text-xs font-bold text-white tabular-nums cursor-pointer"
+                        >
                           <div className="flex justify-between gap-2">
                             <span className="truncate">{m.home}</span>
                             <span>{m.homeScore}</span>
@@ -1432,30 +1608,81 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                             <span className="truncate">{m.away}</span>
                             <span>{m.awayScore}</span>
                           </div>
-                        </div>
-                        <div className="pt-2 border-t border-[#1E293B] flex items-center justify-between text-[11px]">
+                        </button>
+                        <div className="pt-1.5 border-t border-[#1E293B] flex items-center justify-between text-[11px]">
                           <span className="text-[#00E5FF] truncate">
                             On {m.channels[0]?.name}
                           </span>
                           <span className="text-white font-bold shrink-0">
-                            {m.channels.length} channels
+                            {m.channels.length} ch
                           </span>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
 
+                {/* Column 3: Match Detail, Team Favorites & Channels */}
                 {currentMatch && (
-                  <div className="lg:col-span-7 p-5 space-y-4 bg-[#0A1020]">
-                    <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 text-center space-y-2">
-                      <div className="text-xs text-[#94A3B8]">{currentMatch.league}</div>
+                  <div className="lg:col-span-5 p-4 space-y-4 bg-[#0A1020]">
+                    <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 text-center space-y-2.5">
+                      <div className="flex items-center justify-center gap-2 text-xs text-[#94A3B8]">
+                        <span>
+                          {currentMatch.leagueName} · {currentMatch.venue}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleFavLeague(currentMatch.leagueName)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#1E293B] text-[10px] font-bold text-white cursor-pointer"
+                        >
+                          <Star
+                            className={`w-3 h-3 ${
+                              favSportLeagues.includes(currentMatch.leagueName)
+                                ? 'text-amber-400 fill-amber-400'
+                                : 'text-slate-500'
+                            }`}
+                          />
+                          League
+                        </button>
+                      </div>
                       <div className="grid grid-cols-3 items-center gap-2">
-                        <div className="text-sm font-bold text-white">{currentMatch.home}</div>
+                        <div className="space-y-1">
+                          <div className="text-xs font-bold text-white">{currentMatch.home}</div>
+                          <button
+                            type="button"
+                            onClick={() => toggleFavTeam(currentMatch.home)}
+                            className="inline-flex items-center gap-1 text-[10px] text-amber-300 cursor-pointer"
+                          >
+                            <Star
+                              className={`w-3 h-3 ${
+                                favSportTeams.includes(currentMatch.home)
+                                  ? 'text-amber-400 fill-amber-400'
+                                  : 'text-slate-500'
+                              }`}
+                            />
+                            {favSportTeams.includes(currentMatch.home) ? 'Favorite' : 'Follow'}
+                          </button>
+                        </div>
                         <div className="text-2xl font-extrabold text-white tabular-nums">
                           {currentMatch.homeScore} - {currentMatch.awayScore}
                         </div>
-                        <div className="text-sm font-bold text-white">{currentMatch.away}</div>
+                        <div className="space-y-1">
+                          <div className="text-xs font-bold text-white">{currentMatch.away}</div>
+                          <button
+                            type="button"
+                            onClick={() => toggleFavTeam(currentMatch.away)}
+                            className="inline-flex items-center gap-1 text-[10px] text-amber-300 cursor-pointer"
+                          >
+                            <Star
+                              className={`w-3 h-3 ${
+                                favSportTeams.includes(currentMatch.away)
+                                  ? 'text-amber-400 fill-amber-400'
+                                  : 'text-slate-500'
+                              }`}
+                            />
+                            {favSportTeams.includes(currentMatch.away) ? 'Favorite' : 'Follow'}
+                          </button>
+                        </div>
                       </div>
                       <div className="text-xs font-semibold text-[#00E5FF]">
                         {currentMatch.status} · {currentMatch.highlight}
@@ -1465,7 +1692,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs font-bold text-white">
-                          Playlist Channels Having This Match ({filteredChannels.length})
+                          Playlist Channels ({filteredChannels.length})
                         </div>
                         <input
                           type="text"
