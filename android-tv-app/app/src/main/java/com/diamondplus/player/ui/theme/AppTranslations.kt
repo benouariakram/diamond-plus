@@ -295,7 +295,8 @@ object AppTranslations {
         return null
     }
 
-    private val arMap: Map<String, String> = mapOf(
+    private val arMap: Map<String, String> by lazy {
+        mapOf(
         "Live TV" to "البث المباشر",
         "Live Channels" to "القنوات المباشرة",
         "Live broadcast" to "بث مباشر",
@@ -628,9 +629,11 @@ object AppTranslations {
         "XMLTV EPG URL (optional)" to "رابط دليل EPG XMLTV (اختياري)",
         "program" to "برنامج",
         "programs" to "برامج"
-    )
+        )
+    }
 
-    private val esMap: Map<String, String> = mapOf(
+    private val esMap: Map<String, String> by lazy {
+        mapOf(
         "Live TV" to "TV en Vivo",
         "Live Channels" to "Canales en Vivo",
         "Live broadcast" to "Transmisión en vivo",
@@ -963,9 +966,11 @@ object AppTranslations {
         "XMLTV EPG URL (optional)" to "URL EPG XMLTV (opcional)",
         "program" to "programa",
         "programs" to "programas"
-    )
+        )
+    }
 
-    private val ptMap: Map<String, String> = mapOf(
+    private val ptMap: Map<String, String> by lazy {
+        mapOf(
         "Live TV" to "TV ao Vivo",
         "Live Channels" to "Canais ao Vivo",
         "Live broadcast" to "Transmissão ao vivo",
@@ -1298,9 +1303,11 @@ object AppTranslations {
         "XMLTV EPG URL (optional)" to "URL EPG XMLTV (opcional)",
         "program" to "programa",
         "programs" to "programas"
-    )
+        )
+    }
 
-    private val itMap: Map<String, String> = mapOf(
+    private val itMap: Map<String, String> by lazy {
+        mapOf(
         "Live TV" to "TV Live",
         "Live Channels" to "Canali Live",
         "Live broadcast" to "Diretta TV",
@@ -1633,9 +1640,11 @@ object AppTranslations {
         "XMLTV EPG URL (optional)" to "URL EPG XMLTV (opzionale)",
         "program" to "programma",
         "programs" to "programmi"
-    )
+        )
+    }
 
-    private val ruMap: Map<String, String> = mapOf(
+    private val ruMap: Map<String, String> by lazy {
+        mapOf(
         "Live TV" to "ТВ Онлайн",
         "Live Channels" to "Прямые каналы",
         "Live broadcast" to "Прямой эфир",
@@ -1968,9 +1977,11 @@ object AppTranslations {
         "Tap Record on any Live TV channel or inside the Live TV player to start recording." to "Нажмите Запись на любом телеканале или в плеере, чтобы начать запись.",
         "program" to "программа",
         "programs" to "программ"
-    )
+        )
+    }
 
-    private val elMap: Map<String, String> = mapOf(
+    private val elMap: Map<String, String> by lazy {
+        mapOf(
         "Live TV" to "Ζωντανή TV",
         "Live Channels" to "Ζωντανά Κανάλια",
         "Live broadcast" to "Ζωντανή μετάδοση",
@@ -2303,5 +2314,6 @@ object AppTranslations {
         "Tap Record on any Live TV channel or inside the Live TV player to start recording." to "Πατήστε Εγγραφή σε οποιοδήποτε ζωντανό κανάλι ή μέσα στον player για έναρξη εγγραφής.",
         "program" to "πρόγραμμα",
         "programs" to "προγράμματα"
-    )
+        )
+    }
 }

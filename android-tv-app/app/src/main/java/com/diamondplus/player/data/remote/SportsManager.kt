@@ -861,8 +861,7 @@ class SportsManager @Inject constructor(
                 .header("User-Agent", "Mozilla/5.0 DiamondPlus/2.6")
                 .build()
             fastProbeClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
             }
         }.getOrNull() ?: return null
 

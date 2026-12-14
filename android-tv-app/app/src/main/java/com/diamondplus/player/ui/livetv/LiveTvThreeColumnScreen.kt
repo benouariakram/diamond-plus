@@ -749,8 +749,9 @@ fun LiveTvThreeColumnScreen(
                                 emptyList()
                             }
                         }
+                        val liveStreamFallback = tr("Live stream", "Flux en direct")
                         val currentProgramName = previewEpg?.currentTitle?.takeIf { it.isNotBlank() }
-                            ?: previewChannel.currentProgramTitle.ifBlank { tr("Live stream", "Flux en direct") }
+                            ?: previewChannel.currentProgramTitle.ifBlank { liveStreamFallback }
 
                         Column(
                             modifier = Modifier

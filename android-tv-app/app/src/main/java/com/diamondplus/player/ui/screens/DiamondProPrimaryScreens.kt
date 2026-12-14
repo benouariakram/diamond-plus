@@ -412,8 +412,9 @@ fun HomeBrowseScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             val resumeMin = item.positionMs / 60000L
+                            val resumeFallback = tr("Resume at $resumeMin min", "Reprendre à $resumeMin min")
                             Text(
-                                text = item.subtitle.ifBlank { tr("Resume at $resumeMin min", "Reprendre à $resumeMin min") },
+                                text = item.subtitle.ifBlank { resumeFallback },
                                 color = DiamondProColors.TextSecondary,
                                 fontSize = 10.sp,
                                 maxLines = 1,

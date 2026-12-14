@@ -465,8 +465,9 @@ fun RecordingsProScreen(
                                 }
                             }
 
+                            val liveBroadcastFallback = tr("Live broadcast", "Émission en direct")
                             Text(
-                                text = item.programTitle.ifBlank { tr("Live broadcast", "Émission en direct") },
+                                text = item.programTitle.ifBlank { liveBroadcastFallback },
                                 color = DiamondProColors.TextSecondary,
                                 fontSize = 12.sp,
                                 maxLines = 1,

@@ -1422,9 +1422,8 @@ fun AccountInfoProScreen(
     val curLang = LocalAppLanguage.current
     var refreshing by remember { mutableStateOf(false) }
 
-    val iptvStatus = accountInfo?.status?.ifBlank {
-        if (activePlaylist != null) tr("Loaded", "Chargée") else tr("None", "Aucune")
-    } ?: if (activePlaylist != null) tr("Loaded", "Chargée") else tr("None", "Aucune")
+    val defaultIptvStatus = if (activePlaylist != null) tr("Loaded", "Chargée") else tr("None", "Aucune")
+    val iptvStatus = accountInfo?.status?.ifBlank { defaultIptvStatus } ?: defaultIptvStatus
     val isIptvExpired = accountInfo?.expiresDisplay.equals("Expired", ignoreCase = true) ||
         iptvStatus.equals("Expired", ignoreCase = true) ||
         iptvStatus.equals("Disabled", ignoreCase = true)

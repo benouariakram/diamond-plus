@@ -2006,7 +2006,8 @@ private fun AudioSubtitleTrackDialog(
         list
     }
 
-    val subtitleTracks = remember(tracks) {
+    val subtitlesPrefix = tr("Subtitles", "Sous-titres")
+    val subtitleTracks = remember(tracks, subtitlesPrefix) {
         val list = ArrayList<TrackOption>()
         runCatching {
             tracks.groups.forEachIndexed { gIdx, group ->
@@ -2014,7 +2015,7 @@ private fun AudioSubtitleTrackDialog(
                     for (tIdx in 0 until group.length) {
                         val fmt = group.getTrackFormat(tIdx)
                         val lang = fmt.language?.uppercase() ?: "UND"
-                        val label = fmt.label?.takeIf { it.isNotBlank() } ?: "${tr("Subtitles", "Sous-titres")} $lang"
+                        val label = fmt.label?.takeIf { it.isNotBlank() } ?: "$subtitlesPrefix $lang"
                         list.add(TrackOption(label, gIdx, tIdx, group.isTrackSelected(tIdx), group))
                     }
                 }

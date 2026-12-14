@@ -1145,9 +1145,11 @@ private fun SportsMatchListCard(
                     Text(tr("Watch", "Voir"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             } else {
+                val tvPrefix = tr("TV:", "TV :")
+                val tapForChannelsFallback = tr("Tap for channels & results", "Voir chaînes et résultats")
                 Text(
-                    text = match.listedBroadcasters.firstOrNull()?.let { "${tr("TV:", "TV :")} $it" }
-                        ?: tr("Tap for channels & results", "Voir chaînes et résultats"),
+                    text = match.listedBroadcasters.firstOrNull()?.let { "$tvPrefix $it" }
+                        ?: tapForChannelsFallback,
                     color = DiamondProColors.TextMuted,
                     fontSize = 10.sp,
                     maxLines = 1,
