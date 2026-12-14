@@ -1,8 +1,10 @@
 package com.diamondplus.player.data.remote
 
+import android.util.Base64
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.EpgProgramEntity
+import com.diamondplus.player.data.local.SavedPlaylistConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,12 +13,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +30,19 @@ enum class SportCategory(val labelEn: String, val labelFr: String) {
     TENNIS("Tennis", "Tennis"),
     COMBAT("Boxing & UFC", "Boxe & UFC"),
     US_PRO("NFL & NHL", "NFL & NHL")
+}
+
+enum class AudioLanguagePriority(
+    val rank: Int,
+    val code: String,
+    val labelEn: String,
+    val labelFr: String
+) {
+    ENGLISH(1, "EN", "English Audio", "Audio Anglais"),
+    ARABIC(2, "AR", "Arabic Audio", "Audio Arabe"),
+    FRENCH(3, "FR", "French Audio", "Audio Français"),
+    SPANISH(4, "ES", "Spanish Audio", "Audio Espagnol"),
+    OTHER(5, "INTL", "Other Audio", "Autre Audio")
 }
 
 data class SportsDayOption(
@@ -91,7 +108,9 @@ data class MatchedSportsChannel(
     val channel: ChannelEntity,
     val matchReason: String,
     val epgProgramTitle: String = "",
-    val confidenceScore: Int = 0
+    val confidenceScore: Int = 0,
+    val audioLanguage: AudioLanguagePriority = AudioLanguagePriority.OTHER,
+    val isPpv: Boolean = false
 )
 
 private data class EspnFeedTarget(
@@ -107,6 +126,14 @@ private data class EspnFeedTarget(
 class SportsManager @Inject constructor(
     private val okHttpClient: OkHttpClient
 ) {
+    private val fastProbeClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.SECONDS)
+            .build()
+    }
+
     private val priorityTargets = listOf(
         EspnFeedTarget(SportCategory.FOOTBALL, "soccer/uefa.champions", "UEFA Champions League", "uefa.champions"),
         EspnFeedTarget(SportCategory.FOOTBALL, "soccer/eng.1", "Premier League", "eng.1"),
@@ -177,8 +204,7 @@ class SportsManager @Inject constructor(
             }.awaitAll()
         }
 
-        // Priority feeds are placed before soccer/all so distinctBy(eventId) preserves clean official league names first
-        val combined = espnLists.flatten()
+        espnLists.flatten()
             .distinctBy { it.eventId }
             .sortedWith(
                 compareBy<SportsMatchItem>(
@@ -186,7 +212,6 @@ class SportsManager @Inject constructor(
                     { it.startTimeUtcMs }
                 )
             )
-        combined
     }
 
     private fun fetchEspnScoreboard(
@@ -248,7 +273,6 @@ class SportsManager @Inject constructor(
                 resolvedLeagueSlug = target.leagueSlug
             }
 
-            // Tennis groupings
             val groupings = ev.optJSONArray("groupings")
             if (groupings != null && groupings.length() > 0 && target.sportCategory == SportCategory.TENNIS) {
                 for (g in 0 until groupings.length()) {
@@ -304,19 +328,66 @@ class SportsManager @Inject constructor(
         val uid = ev.optString("uid")
         val leagueNumId = Regex("""~l:(\d+)""").find(uid)?.groupValues?.getOrNull(1).orEmpty()
 
+        val knownById = when (leagueNumId) {
+            "700" -> "Premier League"
+            "740" -> "La Liga"
+            "720" -> "Bundesliga"
+            "730" -> "Serie A"
+            "710" -> "Ligue 1"
+            "715" -> "Liga Portugal"
+            "725" -> "Eredivisie"
+            "735" -> "Scottish Premiership"
+            "750" -> "J1 League"
+            "760" -> "Liga MX"
+            "600" -> "EFL Championship"
+            "620" -> "Bolivian Liga Profesional"
+            "650" -> "Colombian Primera A"
+            "660" -> "Ecuadorian LigaPro"
+            "670" -> "Peruvian Liga 1"
+            "23" -> "UEFA Champions League"
+            "2310" -> "UEFA Europa League"
+            "21849" -> "Saudi Pro League"
+            "3901" -> "Belgian Pro League"
+            "3906" -> "A-League Men"
+            "3907" -> "Austrian Bundesliga"
+            "3914" -> "EFL League One"
+            "3921" -> "La Liga 2"
+            "3922" -> "International Friendly"
+            "3927" -> "2. Bundesliga"
+            "3931" -> "Serie B"
+            "3946" -> "Turkish Super Lig"
+            "3955" -> "Greek Super League"
+            "3960" -> "Eliteserien"
+            "5330" -> "Scottish League Cup"
+            "8097" -> "Women's Super League"
+            "8312" -> "Chilean Primera"
+            "8316" -> "Indian Super League"
+            "18992" -> "A-League Women"
+            "20115" -> "KNVB Cup"
+            "20226" -> "FA Cup"
+            "20956" -> "Spanish Liga F"
+            else -> null
+        }
+
         val cleanedSlug = seasonSlug
             .replace(Regex("""^\d{4}(-\d{2,4})?-"""), "")
             .trim()
         val genericSlugs = setOf(
-            "", "regular-season", "final", "final-stage", "third-round",
-            "round-of-16", "round-2", "first-phase", "apertura---semifinals",
-            "apertura-playoffs---semifinals", "eastern-conference-playoffs---final",
-            "western-conference-playoffs---final"
+            "", "regular-season", "final", "finals", "final-stage", "third-round",
+            "second-round", "first-round", "round-of-16", "quarterfinals", "semifinals",
+            "round-2", "first-phase", "second-phase", "group-stage", "bronze-final",
+            "apertura---finals", "apertura---semifinals", "apertura-playoffs---semifinals",
+            "clausura---finals", "playoffs---finals", "playoff-finals---2nd-stage",
+            "promotion-playoffs---finals", "torneo-reducido---finals",
+            "eastern-conference-playoffs---final", "western-conference-playoffs---final"
         )
 
-        val readable = if (cleanedSlug !in genericSlugs && cleanedSlug.length >= 4) {
+        val readable = knownById ?: if (
+            cleanedSlug !in genericSlugs &&
+            cleanedSlug.length >= 4 &&
+            !cleanedSlug.contains("---")
+        ) {
             cleanedSlug
-                .replace("---", " ")
                 .replace("-", " ")
                 .split(' ')
                 .filter { it.isNotBlank() }
@@ -327,25 +398,13 @@ class SportsManager @Inject constructor(
                         "efl" -> "EFL"
                         "fa" -> "FA"
                         "f" -> "F"
+                        "ncaa" -> "NCAA"
                         "laliga" -> "La Liga"
                         else -> w.replaceFirstChar { it.uppercaseChar() }
                     }
                 }
         } else {
-            when (leagueNumId) {
-                "700" -> "Premier League"
-                "740" -> "La Liga"
-                "720" -> "Bundesliga"
-                "730" -> "Serie A"
-                "710" -> "Ligue 1"
-                "23" -> "UEFA Champions League"
-                "2310" -> "UEFA Europa League"
-                "21849" -> "Saudi Pro League"
-                "620" -> "MLS Playoffs"
-                "600" -> "EFL Championship"
-                else -> ev.optString("name").split(" at ", " vs ", " v ").getOrNull(0)?.takeIf { it.isNotBlank() && it.length < 28 }
-                    ?: "World Football"
-            }
+            "World Football"
         }
         val slugKey = leagueNumId.ifBlank { cleanedSlug.ifBlank { "world" } }
         return readable to slugKey
@@ -518,7 +577,6 @@ class SportsManager @Inject constructor(
                 }
             }
 
-            // Boxscore team stats
             val stats = ArrayList<SportsStatRow>()
             val teamsArr = root.optJSONObject("boxscore")?.optJSONArray("teams")
             if (teamsArr != null && teamsArr.length() >= 2) {
@@ -577,122 +635,456 @@ class SportsManager @Inject constructor(
         }
     }
 
+    /**
+     * Strictly finds ONLY real channels broadcasting this exact match by searching:
+     * 1) Local EPG TV Guide (Room XMLTV EPG programs around the match window + current/next program titles)
+     * 2) PPV & Live Event channels whose channel title carries the match/teams
+     * 3) Live Xtream Server EPG Guide probe (`get_short_epg`) on sports & PPV channels when Room EPG is sparse
+     *
+     * Never selects random unrelated sports channels.
+     * Results are strictly ordered by Audio Language Priority:
+     *   1st: English Audio (EN)
+     *   2nd: Arabic Audio (AR)
+     *   3rd: French Audio (FR)
+     *   4th: Spanish Audio (ES)
+     *   5th: Other Languages
+     * Within each audio language, sorted by match verification confidence & resolution (4K > FHD > HD).
+     */
     suspend fun findMatchingChannelsForMatch(
         match: SportsMatchItem,
         detail: SportsMatchDetail?,
         allChannels: List<ChannelEntity>,
         categories: List<CategoryEntity>,
-        epgPrograms: List<EpgProgramEntity>
+        epgPrograms: List<EpgProgramEntity>,
+        activePlaylist: SavedPlaylistConfig? = null,
+        allowLiveEpgProbe: Boolean = false
     ): List<MatchedSportsChannel> = withContext(Dispatchers.Default) {
         if (allChannels.isEmpty()) return@withContext emptyList()
 
-        val catNameById = categories.associate { it.id to normalizeText(it.name) }
-        val teamTokensA = buildTeamTokens(match.homeTeam, match.homeShort)
-        val teamTokensB = buildTeamTokens(match.awayTeam, match.awayShort)
+        val catNameById = categories.associate { it.id to it.name }
+        val normCatById = categories.associate { it.id to normalizeText(it.name) }
+        val teamTokensA = buildTeamTokens(match.homeTeam, match.homeShort, match.sportCategory)
+        val teamTokensB = buildTeamTokens(match.awayTeam, match.awayShort, match.sportCategory)
+        val normLeague = normalizeText(match.leagueName)
 
-        val officialBroadcasters = ((detail?.broadcasters.orEmpty() + match.listedBroadcasters)
-            .map { normalizeText(it) }
-            .filter { it.length >= 3 })
-            .distinct()
-
-        val leagueBroadcasters = leagueDefaultBroadcasters(match.sportCategory, match.leagueSlug, match.leagueName)
-        val sportKeywords = categoryKeywords(match.sportCategory)
-
+        // Match time window for EPG guide entries
         val nowMs = System.currentTimeMillis()
-        val epgByChannel = HashMap<String, String>()
+        val windowStartMs = if (match.startTimeUtcMs > 0L) match.startTimeUtcMs - 4 * 3600_000L else nowMs - 4 * 3600_000L
+        val windowEndMs = if (match.startTimeUtcMs > 0L) match.startTimeUtcMs + 6 * 3600_000L else nowMs + 14 * 3600_000L
+
+        val epgByChannel = HashMap<String, MutableList<String>>()
         for (epg in epgPrograms) {
-            val isRelevantTime = epg.endUtcMillis >= nowMs - 3600_000L && epg.startUtcMillis <= nowMs + 12 * 3600_000L
-            if (!isRelevantTime) continue
-            val existing = epgByChannel[epg.channelId]
-            val combined = if (existing == null) epg.title else "$existing | ${epg.title}"
-            epgByChannel[epg.channelId] = combined
+            if (epg.endUtcMillis < windowStartMs || epg.startUtcMillis > windowEndMs) continue
+            val entryText = listOf(epg.title, epg.description)
+                .filter { it.isNotBlank() }
+                .joinToString(" — ")
+            if (entryText.isBlank()) continue
+            epgByChannel.getOrPut(epg.channelId) { ArrayList() }.add(entryText)
         }
 
-        val scored = ArrayList<MatchedSportsChannel>()
+        val matchedById = LinkedHashMap<String, MatchedSportsChannel>()
+        val probeCandidates = ArrayList<Pair<ChannelEntity, AudioLanguagePriority>>()
 
         for (ch in allChannels) {
+            val rawCategory = catNameById[ch.categoryId].orEmpty()
+            val normCategory = normCatById[ch.categoryId].orEmpty()
             val normChannel = normalizeChannelName(ch.name)
-            val normCategory = catNameById[ch.categoryId].orEmpty()
-            val liveEpgRaw = listOfNotNull(
-                ch.currentProgramTitle.takeIf { it.isNotBlank() },
-                ch.nextProgramTitle.takeIf { it.isNotBlank() },
-                epgByChannel[ch.id],
-                epgByChannel[ch.epgChannelId]
-            ).distinct().joinToString(" · ")
-            val normEpg = normalizeText(liveEpgRaw)
+            val audioLang = detectAudioLanguage(ch.name, rawCategory)
+            val isPpv = isPpvOrEventChannel(normChannel, normCategory)
+            val isSports = isPpv || isSportsChannelOrCategory(normChannel, normCategory)
 
-            var score = 0
-            var reason = ""
+            val epgEntries = buildList {
+                if (ch.currentProgramTitle.isNotBlank()) add(ch.currentProgramTitle)
+                if (ch.nextProgramTitle.isNotBlank()) add(ch.nextProgramTitle)
+                epgByChannel[ch.id]?.let { addAll(it) }
+                if (ch.epgChannelId.isNotBlank() && ch.epgChannelId != ch.id) {
+                    epgByChannel[ch.epgChannelId]?.let { addAll(it) }
+                }
+            }.distinct()
 
-            val epgMatchesA = normEpg.isNotBlank() && teamTokensA.any { it in normEpg }
-            val epgMatchesB = normEpg.isNotBlank() && teamTokensB.any { it in normEpg }
-            if (epgMatchesA && epgMatchesB) {
-                score += 140
-                reason = "EPG Direct"
-            } else if (epgMatchesA || epgMatchesB) {
-                score += 95
-                reason = "EPG Live"
-            }
-
-            val chMatchesA = teamTokensA.any { it.length >= 4 && it in normChannel }
-            val chMatchesB = teamTokensB.any { it.length >= 4 && it in normChannel }
-            if (chMatchesA || chMatchesB) {
-                score += 90
-                if (reason.isEmpty()) reason = "Event Channel"
-            }
-
-            val matchedOfficial = officialBroadcasters.firstOrNull { b ->
-                val cleanB = cleanBroadcasterToken(b)
-                cleanB.length >= 3 && (cleanB in normChannel || matchesBroadcasterAlias(cleanB, normChannel))
-            }
-            if (matchedOfficial != null) {
-                score += 75
-                if (reason.isEmpty()) reason = "Listed Broadcaster"
-            }
-
-            val isSportCategoryGroup = sportKeywords.any { it in normCategory } ||
-                "sport" in normCategory || "ppv" in normCategory || "foot" in normCategory || "bein" in normCategory
-            val matchedLeagueBroadcaster = leagueBroadcasters.firstOrNull { it in normChannel }
-            if (matchedLeagueBroadcaster != null) {
-                score += if (isSportCategoryGroup) 62 else 46
-                if (reason.isEmpty()) reason = "Sports Broadcaster"
-            }
-
-            val sportSpecificInName = when (match.sportCategory) {
-                SportCategory.NBA -> "nba" in normChannel || "basket" in normChannel
-                SportCategory.TENNIS -> "tennis" in normChannel || "eurosport" in normChannel || "bein" in normChannel
-                SportCategory.COMBAT -> "ufc" in normChannel || "box" in normChannel || "fight" in normChannel || "dazn" in normChannel || "ppv" in normChannel || "rmc" in normChannel
-                SportCategory.US_PRO -> "nfl" in normChannel || "nhl" in normChannel || "fox" in normChannel || "cbs" in normChannel || "espn" in normChannel
-                SportCategory.FOOTBALL -> false
-            }
-            if (sportSpecificInName) {
-                score += 48
-                if (reason.isEmpty()) reason = "Sports Channel"
-            }
-
-            if (score >= 45) {
-                val rawUpper = ch.name.uppercase()
-                val qualityBonus = when {
-                    "4K" in rawUpper || "UHD" in rawUpper -> 6
-                    "FHD" in rawUpper || "1080" in rawUpper -> 4
-                    "HD" in rawUpper -> 2
+            // 1. Check TV Guide (EPG) entries for actual match mention
+            var bestEpgScore = 0
+            var bestEpgTitle = ""
+            for (epgRaw in epgEntries) {
+                val normEpg = normalizeText(epgRaw)
+                if (normEpg.isBlank()) continue
+                val hasA = matchesAnyToken(normEpg, teamTokensA)
+                val hasB = matchesAnyToken(normEpg, teamTokensB)
+                val entryScore = when {
+                    hasA && hasB -> 240
+                    (hasA || hasB) && (hasMatchSeparator(epgRaw, normEpg) || (isSports && matchesStrongToken(normEpg, teamTokensA, teamTokensB))) -> 165
                     else -> 0
                 }
-                scored.add(
-                    MatchedSportsChannel(
-                        channel = ch,
-                        matchReason = reason,
-                        epgProgramTitle = liveEpgRaw.take(90),
-                        confidenceScore = score + qualityBonus
-                    )
+                if (entryScore > bestEpgScore) {
+                    bestEpgScore = entryScore
+                    bestEpgTitle = epgRaw.substringBefore(" — ").take(95)
+                }
+            }
+
+            // 2. Check PPV / Event channel names directly (many IPTV servers put "PPV 1: Team A vs Team B" right in the channel name)
+            val chHasA = matchesStrongChannelToken(normChannel, teamTokensA)
+            val chHasB = matchesStrongChannelToken(normChannel, teamTokensB)
+            val ppvScore = when {
+                chHasA && chHasB -> if (isPpv) 235 else 220
+                (chHasA || chHasB) && isPpv -> 170
+                (chHasA || chHasB) && hasMatchSeparator(ch.name, normChannel) -> 160
+                else -> 0
+            }
+
+            val topScore = maxOf(bestEpgScore, ppvScore)
+            if (topScore > 0) {
+                val reason = when {
+                    bestEpgScore >= 240 -> if (isPpv) "PPV · EPG Guide Verified" else "EPG Guide · Verified Match"
+                    ppvScore >= 220 -> "PPV / Event Channel · Verified"
+                    bestEpgScore >= 165 -> if (isPpv) "PPV · EPG Guide" else "EPG Guide"
+                    else -> "PPV / Event Channel"
+                }
+                val bonus = resolutionQualityBonus(ch.name) + if (isPpv) 4 else 0
+                matchedById[ch.id] = MatchedSportsChannel(
+                    channel = ch,
+                    matchReason = reason,
+                    epgProgramTitle = bestEpgTitle,
+                    confidenceScore = topScore + bonus,
+                    audioLanguage = audioLang,
+                    isPpv = isPpv
                 )
+            } else if (allowLiveEpgProbe && isSports && epgEntries.isEmpty()) {
+                // Candidate for live Xtream EPG guide probe
+                val isHighPriorityChannel = isPpv ||
+                    isKnownSportsBroadcasterForMatch(normChannel, match, detail, normLeague)
+                if (isHighPriorityChannel && audioLang.rank <= 4) {
+                    probeCandidates.add(ch to audioLang)
+                }
             }
         }
 
-        scored
-            .distinctBy { it.channel.id }
-            .sortedByDescending { it.confidenceScore }
-            .take(40)
+        // 3. Live Xtream EPG Guide Probe if local XMLTV cache didn't already yield broad coverage across audio languages
+        if (allowLiveEpgProbe &&
+            activePlaylist != null &&
+            activePlaylist.type.equals("xtream", ignoreCase = true) &&
+            activePlaylist.serverUrl.isNotBlank() &&
+            activePlaylist.username.isNotBlank() &&
+            probeCandidates.isNotEmpty()
+        ) {
+            val languagesCovered = matchedById.values.map { it.audioLanguage }.toSet()
+            val needsMoreCoverage = matchedById.size < 10 ||
+                (AudioLanguagePriority.ENGLISH !in languagesCovered) ||
+                (AudioLanguagePriority.ARABIC !in languagesCovered) ||
+                (AudioLanguagePriority.FRENCH !in languagesCovered)
+
+            if (needsMoreCoverage) {
+                // Pick a balanced set across EN (12), AR (10), FR (8), ES (6) prioritizing PPV & official broadcasters
+                val selectedToProbe = ArrayList<Pair<ChannelEntity, AudioLanguagePriority>>()
+                val quotas = listOf(
+                    AudioLanguagePriority.ENGLISH to 12,
+                    AudioLanguagePriority.ARABIC to 10,
+                    AudioLanguagePriority.FRENCH to 8,
+                    AudioLanguagePriority.SPANISH to 6
+                )
+                for ((lang, limit) in quotas) {
+                    val bucket = probeCandidates
+                        .filter { it.second == lang }
+                        .sortedByDescending { (ch, _) ->
+                            val nc = normalizeChannelName(ch.name)
+                            val cat = normCatById[ch.categoryId].orEmpty()
+                            (if (isPpvOrEventChannel(nc, cat)) 20 else 0) + resolutionQualityBonus(ch.name)
+                        }
+                        .take(limit)
+                    selectedToProbe.addAll(bucket)
+                }
+
+                val liveMatches = withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        selectedToProbe.map { (ch, audioLang) ->
+                            async {
+                                probeXtreamChannelGuideForMatch(
+                                    channel = ch,
+                                    audioLang = audioLang,
+                                    isPpv = isPpvOrEventChannel(
+                                        normalizeChannelName(ch.name),
+                                        normCatById[ch.categoryId].orEmpty()
+                                    ),
+                                    activePlaylist = activePlaylist,
+                                    teamTokensA = teamTokensA,
+                                    teamTokensB = teamTokensB,
+                                    windowStartMs = windowStartMs,
+                                    windowEndMs = windowEndMs
+                                )
+                            }
+                        }.awaitAll().filterNotNull()
+                    }
+                }
+                for (lm in liveMatches) {
+                    val existing = matchedById[lm.channel.id]
+                    if (existing == null || lm.confidenceScore > existing.confidenceScore) {
+                        matchedById[lm.channel.id] = lm
+                    }
+                }
+            }
+        }
+
+        // Strict ordering:
+        // 1st: English Audio (rank 1)
+        // 2nd: Arabic Audio (rank 2)
+        // 3rd: French Audio (rank 3)
+        // 4th: Spanish Audio (rank 4)
+        // 5th: Other Audio (rank 5)
+        // Within each language: highest verification confidence & stream quality first
+        matchedById.values
+            .sortedWith(
+                compareBy<MatchedSportsChannel>({ it.audioLanguage.rank })
+                    .thenByDescending { it.confidenceScore }
+                    .thenBy { it.channel.name }
+            )
+            .take(50)
+    }
+
+    private fun probeXtreamChannelGuideForMatch(
+        channel: ChannelEntity,
+        audioLang: AudioLanguagePriority,
+        isPpv: Boolean,
+        activePlaylist: SavedPlaylistConfig,
+        teamTokensA: List<String>,
+        teamTokensB: List<String>,
+        windowStartMs: Long,
+        windowEndMs: Long
+    ): MatchedSportsChannel? {
+        val streamId = extractXtreamStreamId(channel) ?: return null
+        val base = activePlaylist.serverUrl.trim().trimEnd('/')
+        val user = URLEncoder.encode(activePlaylist.username.trim(), "UTF-8")
+        val pass = URLEncoder.encode(activePlaylist.password.trim(), "UTF-8")
+        val url = "$base/player_api.php?username=$user&password=$pass&action=get_short_epg&stream_id=$streamId&limit=8"
+
+        val body = runCatching {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 DiamondPlus/2.6")
+                .build()
+            fastProbeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                resp.body?.string().orEmpty()
+            }
+        }.getOrNull() ?: return null
+
+        if (body.isBlank()) return null
+
+        val listings = runCatching {
+            JSONObject(body).optJSONArray("epg_listings")
+        }.getOrNull() ?: return null
+
+        var bestScore = 0
+        var bestTitle = ""
+
+        for (i in 0 until listings.length()) {
+            val item = listings.optJSONObject(i) ?: continue
+            val startSec = item.optString("start_timestamp").toLongOrNull() ?: 0L
+            val stopSec = item.optString("stop_timestamp").toLongOrNull() ?: 0L
+            if (startSec > 0L && stopSec > 0L) {
+                val startMs = startSec * 1000L
+                val stopMs = stopSec * 1000L
+                if (stopMs < windowStartMs || startMs > windowEndMs) continue
+            }
+
+            val title = decodeMaybeBase64(item.optString("title"))
+            val desc = decodeMaybeBase64(item.optString("description"))
+            val combinedRaw = listOf(title, desc).filter { it.isNotBlank() }.joinToString(" — ")
+            val normEpg = normalizeText(combinedRaw)
+            if (normEpg.isBlank()) continue
+
+            val hasA = matchesAnyToken(normEpg, teamTokensA)
+            val hasB = matchesAnyToken(normEpg, teamTokensB)
+            val sc = when {
+                hasA && hasB -> 240
+                (hasA || hasB) && (hasMatchSeparator(combinedRaw, normEpg) || matchesStrongToken(normEpg, teamTokensA, teamTokensB)) -> 165
+                else -> 0
+            }
+            if (sc > bestScore) {
+                bestScore = sc
+                bestTitle = title.ifBlank { desc }.take(95)
+            }
+        }
+
+        if (bestScore <= 0) return null
+        val reason = if (bestScore >= 240) {
+            if (isPpv) "PPV · Live TV Guide Verified" else "Live TV Guide · Verified"
+        } else {
+            if (isPpv) "PPV · Live TV Guide" else "Live TV Guide"
+        }
+        return MatchedSportsChannel(
+            channel = channel,
+            matchReason = reason,
+            epgProgramTitle = bestTitle,
+            confidenceScore = bestScore + resolutionQualityBonus(channel.name) + if (isPpv) 4 else 0,
+            audioLanguage = audioLang,
+            isPpv = isPpv
+        )
+    }
+
+    private fun extractXtreamStreamId(channel: ChannelEntity): String? {
+        val fromId = Regex("""(?:xtream_live_|live_)?(\d+)$""").find(channel.id.trim())?.groupValues?.getOrNull(1)
+        if (!fromId.isNullOrBlank()) return fromId
+        val fromUrl = Regex("""/(\d+)\.(?:ts|m3u8|mp4|mkv)(?:\?.*)?$""", RegexOption.IGNORE_CASE)
+            .find(channel.streamUrl.trim())?.groupValues?.getOrNull(1)
+        if (!fromUrl.isNullOrBlank()) return fromUrl
+        return Regex("""/live/[^/]+/[^/]+/(\d+)""").find(channel.streamUrl.trim())?.groupValues?.getOrNull(1)
+    }
+
+    private fun decodeMaybeBase64(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val looksBase64 = trimmed.length >= 4 &&
+            trimmed.length % 4 == 0 &&
+            trimmed.matches(Regex("^[A-Za-z0-9+/=\\r\\n]+$"))
+        if (!looksBase64) return trimmed
+        return runCatching {
+            val decoded = String(Base64.decode(trimmed, Base64.DEFAULT), Charsets.UTF_8).trim()
+            if (decoded.isNotEmpty() && decoded.none { it.code in 0..8 }) decoded else trimmed
+        }.getOrDefault(trimmed)
+    }
+
+    fun detectAudioLanguage(channelName: String, categoryName: String): AudioLanguagePriority {
+        val rawCombined = "$categoryName | $channelName"
+        // 1. Arabic Unicode script anywhere in channel or category name -> Arabic Audio
+        if (rawCombined.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }) {
+            return AudioLanguagePriority.ARABIC
+        }
+
+        val chNorm = normalizeText(channelName)
+        val catNorm = normalizeText(categoryName)
+        val chPrefix = extractCountryPrefix(channelName)
+        val catPrefix = extractCountryPrefix(categoryName)
+
+        // 2. Explicit channel prefix takes highest priority, then category prefix
+        classifyByCode(chPrefix)?.let { return it }
+        classifyByCode(catPrefix)?.let { return it }
+
+        val combined = "$catNorm $chNorm"
+
+        // 3. Explicit language words in channel or category
+        if (Regex("""\b(english|eng|uk|usa|us|canada|australia|ireland|british)\b""").containsMatchIn(combined)) {
+            return AudioLanguagePriority.ENGLISH
+        }
+        if (Regex("""\b(arabic|arab|ar|mena|ksa|saudi|uae|qatar|egypt|morocco|maroc|algeria|tunisia|kuwait|bein\s*ar|bein\s*mena)\b""").containsMatchIn(combined)) {
+            return AudioLanguagePriority.ARABIC
+        }
+        if (Regex("""\b(french|francais|france|fr|quebec|qc|suisse\s*fr|belgique\s*fr)\b""").containsMatchIn(combined)) {
+            return AudioLanguagePriority.FRENCH
+        }
+        if (Regex("""\b(spanish|espanol|espana|es|esp|latino|latam|mexico|mx|deportes|colombia|argentina|chile)\b""").containsMatchIn(combined)) {
+            return AudioLanguagePriority.SPANISH
+        }
+
+        // 4. Broadcaster-specific audio heuristics
+        if (listOf("sky sport", "tnt sport", "bt sport", "nbc", "peacock", "espn", "cbs sport", "fox sport", "optus", "supersport", "premier sport", "astro", "hub premier", "stan sport", "nba tv", "nfl network", "nhl network", "abc", "tsn", "sportsnet").any { it in chNorm }) {
+            if ("deportes" in chNorm) return AudioLanguagePriority.SPANISH
+            if ("fr" in chNorm || "france" in chNorm) return AudioLanguagePriority.FRENCH
+            return AudioLanguagePriority.ENGLISH
+        }
+        if (listOf("ssc", "alkass", "al kass", "ad sport", "abu dhabi sport", "shahid", "dubai sport", "on time", "arryadia", "mbc", "bein sports premium", "bein sports max", "bein sports xtra").any { it in chNorm }) {
+            return AudioLanguagePriority.ARABIC
+        }
+        if (listOf("canal+", "canal plus", "rmc sport", "l equipe", "lequipe", "tf1", "m6", "france 2", "france 3", "voosport", "eleven fr").any { it in chNorm }) {
+            return AudioLanguagePriority.FRENCH
+        }
+        if (listOf("movistar", "m+ ", "laliga", "la liga", "tudn", "universo", "telemundo", "tyc sport", "gol play", "win sport", "directv sport").any { it in chNorm }) {
+            return AudioLanguagePriority.SPANISH
+        }
+        if ("bein" in chNorm) {
+            return AudioLanguagePriority.ARABIC
+        }
+
+        return AudioLanguagePriority.OTHER
+    }
+
+    private fun extractCountryPrefix(raw: String): String {
+        val m = Regex("""^\s*[\[\(]?([A-Za-z]{2,4})[\]\)]?\s*[:|\-/•]""").find(raw)
+        return m?.groupValues?.getOrNull(1)?.uppercase(Locale.US).orEmpty()
+    }
+
+    private fun classifyByCode(code: String): AudioLanguagePriority? = when (code) {
+        "EN", "ENG", "UK", "GB", "US", "USA", "CA", "CAN", "AU", "AUS", "IE", "NZ", "ZA" -> AudioLanguagePriority.ENGLISH
+        "AR", "ARB", "ARA", "MENA", "KSA", "SA", "AE", "UAE", "QA", "EG", "MA", "DZ", "TN", "KW", "BH", "OM", "JO", "LB", "IQ" -> AudioLanguagePriority.ARABIC
+        "FR", "FRA", "QC", "CHFR", "BEFR" -> AudioLanguagePriority.FRENCH
+        "ES", "ESP", "SP", "LAT", "MX", "MEX", "CO", "COL", "CL", "ARG", "PE", "UY", "VE", "EC" -> AudioLanguagePriority.SPANISH
+        else -> null
+    }
+
+    private fun isPpvOrEventChannel(normChannel: String, normCategory: String): Boolean {
+        val ppvKeys = listOf(
+            "ppv", "pay per view", "live event", "events", "event ", "matchday", "match day",
+            "box office", "epl", "ucl", "ufc", "boxing", "fight night", "match ", "game ",
+            "fixture", "viaplay", "peacock", "espn+", "espn plus", "amazon prime", "prime video",
+            "paramount", "dazn ppv", "bein xtra", "hub premier", "optus", "stan sport",
+            "now sport", "dazn event", "sky event", "live sport"
+        )
+        return ppvKeys.any { it in normCategory || it in normChannel }
+    }
+
+    private fun isSportsChannelOrCategory(normChannel: String, normCategory: String): Boolean {
+        val keys = listOf(
+            "sport", "foot", "soccer", "bein", "sky", "tnt", "bt ", "dazn", "canal", "rmc",
+            "espn", "nba", "nfl", "nhl", "tennis", "eurosport", "movistar", "laliga", "ssc",
+            "alkass", "premier", "champions", "arena", "tudn", "fox", "nbc", "cbs", "tsn",
+            "sportsnet", "supersport", "optus", "setanta", "ufc", "box", "fight", "ppv"
+        )
+        return keys.any { it in normCategory || it in normChannel }
+    }
+
+    private fun isKnownSportsBroadcasterForMatch(
+        normChannel: String,
+        match: SportsMatchItem,
+        detail: SportsMatchDetail?,
+        normLeague: String
+    ): Boolean {
+        val official = (detail?.broadcasters.orEmpty() + match.listedBroadcasters)
+            .map { cleanBroadcasterToken(normalizeText(it)) }
+            .filter { it.length >= 3 }
+        if (official.any { b -> b in normChannel || matchesBroadcasterAlias(b, normChannel) }) {
+            return true
+        }
+        val leagueBroadcasters = leagueDefaultBroadcasters(match.sportCategory, match.leagueSlug, normLeague)
+        return leagueBroadcasters.any { it in normChannel }
+    }
+
+    private fun hasMatchSeparator(raw: String, norm: String): Boolean {
+        if (Regex("""\b(vs|v|x|at|live|direct|match|game|fight|bout|ppv)\b""").containsMatchIn(norm)) return true
+        if (" - " in raw || " – " in raw || " — " in raw || " : " in raw || " ضد " in raw || " أمام " in raw) return true
+        return false
+    }
+
+    private fun matchesAnyToken(haystack: String, tokens: List<String>): Boolean {
+        return tokens.any { tok -> containsTokenWord(haystack, tok) }
+    }
+
+    private fun matchesStrongToken(haystack: String, tokensA: List<String>, tokensB: List<String>): Boolean {
+        val strongA = tokensA.filter { it.length >= 5 }
+        val strongB = tokensB.filter { it.length >= 5 }
+        return strongA.any { containsTokenWord(haystack, it) } || strongB.any { containsTokenWord(haystack, it) }
+    }
+
+    private fun matchesStrongChannelToken(normChannel: String, tokens: List<String>): Boolean {
+        return tokens.filter { it.length >= 4 }.any { tok -> containsTokenWord(normChannel, tok) }
+    }
+
+    private fun containsTokenWord(haystack: String, token: String): Boolean {
+        if (token.isBlank() || haystack.isBlank()) return false
+        val idx = haystack.indexOf(token)
+        if (idx < 0) return false
+        val beforeOk = idx == 0 || haystack[idx - 1] == ' '
+        val endIdx = idx + token.length
+        val afterOk = endIdx == haystack.length || haystack[endIdx] == ' '
+        return beforeOk && afterOk
+    }
+
+    private fun resolutionQualityBonus(rawName: String): Int {
+        val upper = rawName.uppercase(Locale.US)
+        return when {
+            "4K" in upper || "UHD" in upper || "2160" in upper -> 8
+            "RAW" in upper || "50FPS" in upper || "60FPS" in upper -> 6
+            "FHD" in upper || "1080" in upper -> 4
+            "HD" in upper -> 2
+            else -> 0
+        }
     }
 
     private fun extractCompetitorInfo(comp: JSONObject): Triple<String, String, String> {
@@ -804,38 +1196,82 @@ class SportsManager @Inject constructor(
         val decomposed = Normalizer.normalize(input, Normalizer.Form.NFD)
         return decomposed
             .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace('أ', 'ا')
+            .replace('إ', 'ا')
+            .replace('آ', 'ا')
+            .replace('ة', 'ه')
+            .replace('ى', 'ي')
             .lowercase(Locale.US)
-            .replace(Regex("[^a-z0-9+\\s]"), " ")
+            .replace(Regex("[^\\p{L}\\p{N}+\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
     }
 
     private fun normalizeChannelName(name: String): String {
         return normalizeText(name)
-            .replace(Regex("\\b(4k|uhd|fhd|hd|sd|hevc|h265|raw|vip|backup)\\b"), " ")
+            .replace(Regex("\\b(4k|uhd|fhd|hd|sd|hevc|h265|raw|vip|backup|50fps|60fps)\\b"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
     }
 
-    private fun buildTeamTokens(full: String, short: String): List<String> {
+    private fun buildTeamTokens(full: String, short: String, sport: SportCategory): List<String> {
         val set = LinkedHashSet<String>()
         val nFull = normalizeText(full)
         val nShort = normalizeText(short)
         if (nFull.length >= 3) set.add(nFull)
         if (nShort.length >= 3) set.add(nShort)
 
-        val noiseWords = setOf("fc", "cf", "sc", "ac", "as", "rc", "cd", "ud", "club", "team", "united", "city", "real", "inter", "athletic", "sporting", "saint", "st")
-        nFull.split(' ')
-            .filter { it.length >= 4 && it !in noiseWords }
-            .forEach { set.add(it) }
+        val noiseWords = setOf(
+            "fc", "cf", "sc", "ac", "as", "rc", "cd", "ud", "club", "team", "united", "city",
+            "real", "inter", "athletic", "sporting", "saint", "st", "new", "los", "las", "san",
+            "de", "la", "el", "al", "afc", "bfc", "cfc", "sv", "tsg", "vfb", "vfl", "rb"
+        )
+        val parts = nFull.split(' ').filter { it.isNotBlank() }
+        parts.filter { it.length >= 4 && it !in noiseWords }.forEach { set.add(it) }
 
-        if ("manchester city" in nFull) set.addAll(listOf("man city", "mancity"))
-        if ("manchester united" in nFull) set.addAll(listOf("man united", "man utd"))
-        if ("paris saint" in nFull || "psg" in nShort) set.addAll(listOf("psg", "paris"))
-        if ("barcelona" in nFull) set.addAll(listOf("barca", "barcelona"))
-        if ("bayern" in nFull) set.addAll(listOf("bayern", "munich"))
-        if ("atletico" in nFull) set.add("atletico")
-        return set.toList()
+        // For individual sports (Tennis, Boxing, UFC), fighter/player surname is the primary guide identifier
+        if ((sport == SportCategory.TENNIS || sport == SportCategory.COMBAT) && parts.size >= 2) {
+            val last = parts.last()
+            if (last.length >= 4) set.add(last)
+        }
+
+        // Multilingual aliases (English / French / Spanish / Arabic) for top teams
+        val aliasRules = listOf(
+            "manchester city" to listOf("man city", "mancity", "مانشستر سيتي"),
+            "manchester united" to listOf("man united", "man utd", "man u", "مانشستر يونايتد"),
+            "paris saint" to listOf("psg", "paris sg", "باريس سان جيرمان", "باريس"),
+            "real madrid" to listOf("real madrid", "ريال مدريد"),
+            "barcelona" to listOf("barca", "fc barcelona", "برشلونه"),
+            "atletico" to listOf("atletico", "atleti", "اتلتيكو"),
+            "liverpool" to listOf("liverpool", "ليفربول"),
+            "arsenal" to listOf("arsenal", "ارسنال"),
+            "chelsea" to listOf("chelsea", "تشيلسي"),
+            "tottenham" to listOf("spurs", "tottenham", "توتنهام"),
+            "newcastle" to listOf("newcastle", "نيوكاسل"),
+            "aston villa" to listOf("aston villa", "استون فيلا"),
+            "bayern" to listOf("bayern", "munich", "بايرن"),
+            "dortmund" to listOf("bvb", "dortmund", "دورتموند"),
+            "juventus" to listOf("juve", "juventus", "يوفنتوس"),
+            "ac milan" to listOf("milan", "ميلان"),
+            "inter milan" to listOf("inter", "internazionale", "انتر"),
+            "napoli" to listOf("napoli", "نابولي"),
+            "roma" to listOf("as roma", "روما"),
+            "marseille" to listOf("om", "marseille", "مارسيليا"),
+            "lyon" to listOf("ol", "lyon", "ليون"),
+            "al hilal" to listOf("al hilal", "الهلال"),
+            "al nassr" to listOf("al nassr", "النصر"),
+            "al ittihad" to listOf("al ittihad", "الاتحاد"),
+            "al ahli" to listOf("al ahli", "الاهلي"),
+            "lakers" to listOf("lakers", "ليكرز"),
+            "celtics" to listOf("celtics", "سيلتيكس"),
+            "warriors" to listOf("warriors", "واريورز")
+        )
+        for ((key, aliases) in aliasRules) {
+            if (key in nFull || key in nShort) {
+                aliases.forEach { set.add(normalizeText(it)) }
+            }
+        }
+        return set.filter { it.length >= 3 }.toList()
     }
 
     private fun cleanBroadcasterToken(token: String): String {
@@ -857,8 +1293,8 @@ class SportsManager @Inject constructor(
             "espn" in broadcaster && "espn" in channelName -> true
             "rmc" in broadcaster && "rmc" in channelName -> true
             "movistar" in broadcaster && ("movistar" in channelName || "m+" in channelName || "laliga" in channelName) -> true
-            "peacock" in broadcaster && ("sky sport" in channelName || "usa" in channelName || "nbc" in channelName) -> true
-            "paramount" in broadcaster && ("bein" in channelName || "tnt" in channelName || "cbs" in channelName) -> true
+            "peacock" in broadcaster && ("sky sport" in channelName || "usa" in channelName || "nbc" in channelName || "peacock" in channelName) -> true
+            "paramount" in broadcaster && ("bein" in channelName || "tnt" in channelName || "cbs" in channelName || "paramount" in channelName) -> true
             else -> false
         }
     }
@@ -868,21 +1304,21 @@ class SportsManager @Inject constructor(
         return when (cat) {
             SportCategory.FOOTBALL -> when {
                 slug == "eng.1" || "premier league" in normLeague ->
-                    listOf("sky sport", "premier league", "tnt sport", "canal+", "canal+ foot", "bein sport", "usa network", "supersport", "optus", "dazn", "setanta", "ssc")
+                    listOf("sky sport", "premier league", "tnt sport", "canal+", "bein sport", "usa network", "supersport", "optus", "dazn", "peacock", "ssc")
                 slug == "esp.1" || "laliga" in normLeague || "la liga" in normLeague ->
                     listOf("bein sport", "dazn", "laliga", "movistar", "espn", "premier sports", "canal+")
                 slug == "ita.1" || "serie a" in normLeague ->
                     listOf("dazn", "sky sport", "bein sport", "tnt sport", "paramount", "arena sport")
                 slug == "ger.1" || "bundesliga" in normLeague ->
-                    listOf("sky sport", "dazn", "bein sport", "espn", "sat 1")
+                    listOf("sky sport", "dazn", "bein sport", "espn")
                 slug == "fra.1" || "ligue 1" in normLeague ->
                     listOf("dazn", "bein sport", "ligue 1", "canal+")
                 slug == "ksa.1" || "saudi" in normLeague ->
-                    listOf("ssc", "canal+", "dazn", "fox", "cosmote")
+                    listOf("ssc", "canal+", "dazn", "fox")
                 slug == "por.1" || "portugal" in normLeague ->
-                    listOf("sport tv", "benfica", "bein sport", "goltv")
+                    listOf("sport tv", "bein sport")
                 "champions" in normLeague || "europa" in normLeague ->
-                    listOf("bein sport", "canal+", "tnt sport", "rmc sport", "movistar", "dazn", "sky sport", "rte", "virgin")
+                    listOf("bein sport", "canal+", "tnt sport", "rmc sport", "movistar", "dazn", "sky sport", "paramount")
                 else -> listOf("bein sport", "sky sport", "canal+", "dazn", "tnt sport", "espn", "eurosport", "ssc", "sport tv")
             }
             SportCategory.NBA -> listOf("nba tv", "espn", "tnt", "bein sport", "sky sports nba", "movistar", "dazn", "abc")
@@ -890,13 +1326,5 @@ class SportsManager @Inject constructor(
             SportCategory.COMBAT -> listOf("dazn", "ufc", "ppv", "rmc sport", "tnt sport", "espn", "sky sports", "bein sport", "box")
             SportCategory.US_PRO -> listOf("nfl", "nhl", "espn", "fox", "cbs", "nbc", "sky sports", "tnt")
         }
-    }
-
-    private fun categoryKeywords(cat: SportCategory): List<String> = when (cat) {
-        SportCategory.FOOTBALL -> listOf("sport", "foot", "soccer", "bein", "premier", "champions", "liga")
-        SportCategory.NBA -> listOf("sport", "nba", "basket", "bein", "espn")
-        SportCategory.TENNIS -> listOf("sport", "tennis", "eurosport", "bein")
-        SportCategory.COMBAT -> listOf("sport", "ufc", "mma", "box", "fight", "ppv", "dazn")
-        SportCategory.US_PRO -> listOf("sport", "nfl", "nhl", "hockey", "espn", "fox")
     }
 }

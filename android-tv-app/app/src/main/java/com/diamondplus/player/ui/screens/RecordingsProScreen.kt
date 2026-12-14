@@ -27,8 +27,10 @@ import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.LiveRecordingItem
 import com.diamondplus.player.data.local.RecordingStatus
 import com.diamondplus.player.data.local.formatRecordingDuration
+import com.diamondplus.player.ui.theme.AppTranslations
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
+import com.diamondplus.player.ui.theme.LocalAppLanguage
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
@@ -100,8 +102,9 @@ fun RecordingsProScreen(
         }
     }
 
-    val dateFormatter = remember {
-        SimpleDateFormat("dd MMM · HH:mm", Locale.getDefault())
+    val curLang = LocalAppLanguage.current
+    val dateFormatter = remember(curLang) {
+        SimpleDateFormat("dd MMM · HH:mm", AppTranslations.localeFor(curLang))
     }
 
     Column(
@@ -368,7 +371,7 @@ fun RecordingsProScreen(
                                         showFocusGlow = false
                                     )
                             ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Delete, contentDescription = tr("Delete", "Supprimer"), tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -470,13 +473,15 @@ fun RecordingsProScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
 
+                            val recordingLabel = tr("Recording", "Enregistrement")
+                            val recordingFailedLabel = tr("Recording failed", "Échec d'enregistrement")
                             val metaText = when (item.status) {
                                 RecordingStatus.RECORDING ->
-                                    "${tr("Recording", "Enregistrement")} · $durationText · ${formatRecordingSize(item.recordedBytes)}"
+                                    "$recordingLabel · $durationText · ${formatRecordingSize(item.recordedBytes)}"
                                 RecordingStatus.COMPLETED ->
                                     "$dateText · $durationText · ${formatRecordingSize(item.recordedBytes)}"
                                 RecordingStatus.FAILED ->
-                                    item.errorMessage.ifBlank { "$dateText · ${tr("Recording failed", "Échec d'enregistrement")}" }
+                                    item.errorMessage.ifBlank { "$dateText · $recordingFailedLabel" }
                             }
                             Text(
                                 text = metaText,

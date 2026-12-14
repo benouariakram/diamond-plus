@@ -85,13 +85,13 @@ class OfflineDownloadManager @Inject constructor(
                     item.copy(
                         status = DownloadStatus.PAUSED,
                         speedBytesPerSec = 0L,
-                        errorMessage = "Téléchargement en pause"
+                        errorMessage = "Download paused"
                     )
                 } else if (item.status == DownloadStatus.COMPLETED && !File(item.localFilePath).exists()) {
                     item.copy(
                         status = DownloadStatus.FAILED,
                         speedBytesPerSec = 0L,
-                        errorMessage = "Fichier local supprimé"
+                        errorMessage = "Local file deleted"
                     )
                 } else {
                     item.copy(speedBytesPerSec = 0L)
@@ -179,7 +179,7 @@ class OfflineDownloadManager @Inject constructor(
                 status = DownloadStatus.PAUSED,
                 downloadedBytes = partialBytes,
                 speedBytesPerSec = 0L,
-                errorMessage = "En pause"
+                errorMessage = "Paused"
             )
         )
     }
@@ -238,7 +238,7 @@ class OfflineDownloadManager @Inject constructor(
                     if (!response.isSuccessful) {
                         throw IllegalStateException("HTTP ${response.code}")
                     }
-                    val body = response.body ?: throw IllegalStateException("Flux vide")
+                    val body = response.body ?: throw IllegalStateException("Empty stream")
                     val supportsResume = response.code == 206 && partialSize > 0L
                     val startOffset = if (supportsResume) partialSize else 0L
                     val remainingLength = body.contentLength()
@@ -311,7 +311,7 @@ class OfflineDownloadManager @Inject constructor(
                     item.copy(
                         status = DownloadStatus.FAILED,
                         speedBytesPerSec = 0L,
-                        errorMessage = err.message ?: "Erreur réseau"
+                        errorMessage = err.message ?: "Network error"
                     )
                 )
             } finally {

@@ -66,11 +66,11 @@ fun SettingUpSplitScreen(
     val isCompact = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
     val steps = listOf(
-        "Verifying Device Access",
-        "Authenticating Playlist",
-        "Loading Live TV",
-        "Loading Movies",
-        "Loading Series"
+        tr("Verifying Device Access", "Vérification de l'appareil"),
+        tr("Authenticating Playlist", "Authentification de la playlist"),
+        tr("Loading Live TV", "Chargement Live TV"),
+        tr("Loading Movies", "Chargement des Films"),
+        tr("Loading Series", "Chargement des Séries")
     )
 
     val midnightBrandPane: @Composable (Modifier) -> Unit = { modifier ->
@@ -87,7 +87,7 @@ fun SettingUpSplitScreen(
             ) {
                 DiamondProLogo(compact = isCompact, showProBadge = true)
                 Text(
-                    text = "Watch anywhere · anytime · any device",
+                    text = tr("Watch anywhere · anytime · any device", "Regardez partout · à tout moment · sur tous vos appareils"),
                     color = DiamondProColors.TextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -97,7 +97,7 @@ fun SettingUpSplitScreen(
             DeviceAccessCard(
                 credentials = credentials,
                 planLabel = planLabel,
-                activePlaylistName = activePlaylistName ?: "Loading playlist..."
+                activePlaylistName = activePlaylistName ?: tr("Loading playlist...", "Chargement de la playlist...")
             )
         }
     }
@@ -110,14 +110,14 @@ fun SettingUpSplitScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "Setting things up",
+                text = tr("Setting things up", "Configuration en cours"),
                 color = Color.White,
                 fontSize = if (isCompact) 24.sp else 30.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Connecting to server...",
+                text = tr("Connecting to server...", "Connexion au serveur..."),
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
@@ -208,9 +208,9 @@ fun SettingUpSplitScreen(
                         }
 
                         if (isDone) {
-                            Text("Done", color = DiamondProColors.Emerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Done", "Terminé"), color = DiamondProColors.Emerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         } else if (isCurrent) {
-                            Text("Loading...", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                            Text(tr("Loading...", "Chargement..."), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                         }
                     }
                     if (index < steps.lastIndex) {
@@ -271,7 +271,7 @@ fun DeviceAccessCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "DEVICE ACCESS",
+                text = tr("DEVICE ACCESS", "ACCÈS APPAREIL"),
                 color = DiamondProColors.GoldPrimary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -283,27 +283,27 @@ fun DeviceAccessCard(
                     .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(99.dp))
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
-                Text("VERIFIED", color = DiamondProColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("VERIFIED", "VÉRIFIÉ"), color = DiamondProColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("MAC Address", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+            Text(tr("MAC Address", "Adresse MAC"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
             Text(credentials.macAddress, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Access Key", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+            Text(tr("Access Key", "Clé d'accès"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
             Text(credentials.deviceKey, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Plan", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+            Text(tr("Plan", "Offre"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
             Text(planLabel, color = DiamondProColors.GoldPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
 
         if (activePlaylistName != null) {
             HorizontalDivider(color = DiamondProColors.BorderSubtle)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("ACTIVE PLAYLIST", color = DiamondProColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(tr("ACTIVE PLAYLIST", "PLAYLIST ACTIVE"), color = DiamondProColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(activePlaylistName, color = DiamondProColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -411,8 +411,9 @@ fun HomeBrowseScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val resumeMin = item.positionMs / 60000L
                             Text(
-                                text = item.subtitle.ifBlank { "Reprendre à ${(item.positionMs / 60000L)} min" },
+                                text = item.subtitle.ifBlank { tr("Resume at $resumeMin min", "Reprendre à $resumeMin min") },
                                 color = DiamondProColors.TextSecondary,
                                 fontSize = 10.sp,
                                 maxLines = 1,
@@ -469,7 +470,7 @@ fun HomeBrowseScreen(
                                     .tvFocusableClickable(shape = RoundedCornerShape(99.dp), onClick = onOpenDeviceUpgrade)
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Text("Upgrade", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(tr("Upgrade", "Activer"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Box(
@@ -481,7 +482,7 @@ fun HomeBrowseScreen(
                                 .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onReload),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
+                            Icon(Icons.Rounded.Refresh, contentDescription = tr("Refresh", "Actualiser"), tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
                         }
                     }
                 }
@@ -553,9 +554,11 @@ fun HomeBrowseScreen(
                 }
 
                 if (!loadStatusMessage.isNullOrBlank()) {
+                    val isErr = loadStatusMessage.startsWith("Error", ignoreCase = true) ||
+                        loadStatusMessage.startsWith("Erreur", ignoreCase = true)
                     Text(
                         text = loadStatusMessage,
-                        color = if (loadStatusMessage.startsWith("Erreur")) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
+                        color = if (isErr) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = 15.sp,
@@ -611,11 +614,11 @@ fun HomeBrowseScreen(
                 if (!isLifetime) {
                     RailNavItem(icon = Icons.Rounded.Tv, label = tr("Activate", "Activer"), onClick = onOpenDeviceUpgrade, modifier = Modifier.width(68.dp))
                 }
-                RailNavItem(icon = Icons.Rounded.SportsSoccer, label = "Sports", onClick = onOpenSports, modifier = Modifier.width(64.dp))
+                RailNavItem(icon = Icons.Rounded.SportsSoccer, label = tr("Sports", "Sports"), onClick = onOpenSports, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.GridView, label = "Multi", onClick = onOpenMultiScreen, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.RadioButtonChecked, label = tr("Recordings", "Enreg."), badgeCount = recordingsCount, onClick = onOpenRecordings, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = tr("Downloads", "Téléch."), badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
-                RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists, modifier = Modifier.width(64.dp))
+                RailNavItem(icon = Icons.Rounded.Menu, label = tr("Playlists", "Playlists"), onClick = onOpenPlaylists, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.AccountCircle, label = tr("Account Info", "Compte"), onClick = onOpenAccountInfo, modifier = Modifier.width(72.dp))
                 RailNavItem(icon = Icons.Rounded.Settings, label = tr("Settings", "Réglages"), onClick = onOpenSettings, modifier = Modifier.width(66.dp))
             }
@@ -656,7 +659,7 @@ fun HomeBrowseScreen(
                     }
                     RailNavItem(icon = Icons.Rounded.Refresh, label = tr("Refresh", "Actualiser"), onClick = onReload)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(icon = Icons.Rounded.SportsSoccer, label = "Sports", onClick = onOpenSports)
+                    RailNavItem(icon = Icons.Rounded.SportsSoccer, label = tr("Sports", "Sports"), onClick = onOpenSports)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.GridView, label = tr("Multi-Screen", "Multi-Écran"), onClick = onOpenMultiScreen)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
@@ -674,7 +677,7 @@ fun HomeBrowseScreen(
                         onClick = onOpenDownloads
                     )
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(icon = Icons.Rounded.Menu, label = "Playlists", onClick = onOpenPlaylists)
+                    RailNavItem(icon = Icons.Rounded.Menu, label = tr("Playlists", "Playlists"), onClick = onOpenPlaylists)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.AccountCircle, label = tr("Account Info", "Mon Compte"), onClick = onOpenAccountInfo)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
@@ -821,8 +824,8 @@ fun HomeBrowseScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(Icons.Rounded.SportsSoccer, contentDescription = "Sports", tint = DiamondProColors.NeonCyan, modifier = Modifier.size(15.dp))
-                            Text("Sports", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Rounded.SportsSoccer, contentDescription = tr("Sports", "Sports"), tint = DiamondProColors.NeonCyan, modifier = Modifier.size(15.dp))
+                            Text(tr("Sports", "Sports"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Row(
@@ -861,9 +864,11 @@ fun HomeBrowseScreen(
                         letterSpacing = 1.8.sp
                     )
                     if (!loadStatusMessage.isNullOrBlank()) {
+                        val isErr = loadStatusMessage.startsWith("Error", ignoreCase = true) ||
+                            loadStatusMessage.startsWith("Erreur", ignoreCase = true)
                         Text(
                             text = loadStatusMessage,
-                            color = if (loadStatusMessage.startsWith("Erreur")) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
+                            color = if (isErr) Color(0xFFFCA5A5) else DiamondProColors.GoldPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -883,7 +888,7 @@ fun HomeBrowseScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     BrowseHeroArtworkCard(
-                        title = "Live TV",
+                        title = tr("Live TV", "Live TV"),
                         subtitle = tr("Live Channels", "Chaînes en direct"),
                         drawableResId = R.drawable.card_live_tv,
                         onClick = onOpenLiveTv,
@@ -946,7 +951,7 @@ fun HomeBrowseScreen(
                         )
                     }
                     Text(
-                        text = "Exit Application",
+                        text = tr("Exit Application", "Quitter l'application"),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -962,7 +967,7 @@ fun HomeBrowseScreen(
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
                     Text(
-                        text = "Are you sure you want to quit?",
+                        text = tr("Are you sure you want to quit?", "Voulez-vous vraiment quitter ?"),
                         color = Color(0xFFE2E8F0),
                         fontSize = 14.sp
                     )
@@ -980,7 +985,7 @@ fun HomeBrowseScreen(
                                 .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { showExitDialog = false }
                                 .padding(horizontal = 20.dp, vertical = 10.dp)
                         ) {
-                            Text("Cancel", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("Cancel", "Annuler"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(10.dp))
                         Box(
@@ -994,7 +999,7 @@ fun HomeBrowseScreen(
                                 }
                                 .padding(horizontal = 20.dp, vertical = 10.dp)
                         ) {
-                            Text("Confirm", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(tr("Confirm", "Confirmer"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -1310,15 +1315,15 @@ fun PlaylistsQrSplitScreen(
                                 .border(1.5.dp, DiamondProColors.BorderLight, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Add Playlist", tint = Color.White, modifier = Modifier.size(26.dp))
+                            Icon(Icons.Rounded.Add, contentDescription = tr("Add Playlist", "Ajouter une Playlist"), tint = Color.White, modifier = Modifier.size(26.dp))
                         }
-                        Text("Add Playlist", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Add Playlist", "Ajouter Playlist"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
 
                     if (playlists.isEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("No playlists available", color = DiamondProColors.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Scan the QR or click + Add Playlist to get started", color = DiamondProColors.TextMuted, fontSize = 12.sp)
+                            Text(tr("No playlists available", "Aucune playlist disponible"), color = DiamondProColors.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Scan the QR or click + Add Playlist to get started", "Scannez le QR ou cliquez sur + Ajouter Playlist pour commencer"), color = DiamondProColors.TextMuted, fontSize = 12.sp)
                         }
                     } else {
                         LazyColumn(
@@ -1403,7 +1408,7 @@ fun PlaylistsQrSplitScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Auto load playlist", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Auto load playlist", "Charger la playlist automatiquement"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Switch(
                         checked = autoLoadPlaylist,
                         onCheckedChange = onToggleAutoLoad,
@@ -1424,7 +1429,7 @@ fun PlaylistsQrSplitScreen(
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color(0xFF14110B), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Reload Playlists", color = Color(0xFF14110B), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("Reload Playlists", "Recharger les Playlists"), color = Color(0xFF14110B), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -1545,7 +1550,7 @@ private fun AddPlaylistDialog(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("m3u" to "Lien M3U / M3U8", "xtream" to "Xtream Codes").forEach { (id, label) ->
+                listOf("m3u" to tr("M3U / M3U8 Link", "Lien M3U / M3U8"), "xtream" to "Xtream Codes").forEach { (id, label) ->
                     val active = type == id
                     Box(
                         modifier = Modifier
@@ -1575,7 +1580,7 @@ private fun AddPlaylistDialog(
                 OutlinedTextField(
                     value = m3uUrl,
                     onValueChange = { m3uUrl = it },
-                    label = { Text("URL M3U / M3U8 (http://...)") },
+                    label = { Text(tr("M3U / M3U8 URL (http://...)", "URL M3U / M3U8 (http://...)")) },
                     singleLine = true,
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
@@ -1639,7 +1644,7 @@ private fun AddPlaylistDialog(
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = {
-                        val safeName = name.trim().ifBlank { if (type == "m3u") "Ma Playlist M3U" else "Xtream Server" }
+                        val safeName = name.trim().ifBlank { if (type == "m3u") "My M3U Playlist" else "Xtream Server" }
                         val normalizedM3u = withHttpScheme(m3uUrl)
                         val normalizedEpg = withHttpScheme(epgUrl)
                         val normalizedServer = withHttpScheme(serverUrl)

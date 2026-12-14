@@ -61,9 +61,12 @@ import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
+import com.diamondplus.player.ui.theme.LocalAppLanguage
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
+import com.diamondplus.player.ui.theme.tr
+import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -276,9 +279,9 @@ fun LiveTvThreeColumnScreen(
                         .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onBack)
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Back", "Retour"), tint = Color.White, modifier = Modifier.size(22.dp))
                     Text(
-                        text = "Live TV",
+                        text = tr("Live TV", "Live TV"),
                         color = Color.White,
                         fontSize = if (isCompact) 16.sp else 18.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -292,36 +295,36 @@ fun LiveTvThreeColumnScreen(
                     Spacer(Modifier.weight(1f))
                 }
 
-                // Order requested: Movies -> Series -> Multi-Écran -> Reload -> Search (at the end)
+                // Order: Movies -> Series -> Sports -> Multi-Screen -> Rec -> Reload -> Search
                 HeaderPillBtn(
                     icon = Icons.Rounded.Movie,
-                    label = if (isCompact) "Films" else "Movies",
+                    label = tr("Movies", "Films"),
                     tint = Color.White,
                     onClick = onSwitchToMovies
                 )
                 HeaderPillBtn(
                     icon = Icons.Rounded.VideoLibrary,
-                    label = if (isCompact) "Séries" else "Series",
+                    label = tr("Series", "Séries"),
                     tint = Color.White,
                     onClick = onSwitchToSeries
                 )
                 if (!isCompact) {
                     HeaderPillBtn(
                         icon = Icons.Rounded.SportsSoccer,
-                        label = "Sports",
+                        label = tr("Sports", "Sports"),
                         tint = DiamondProColors.NeonCyan,
                         onClick = onOpenSports
                     )
                     HeaderPillBtn(
                         icon = Icons.Rounded.GridView,
-                        label = if (isShortHeight) "Multi" else "Multi-Écran",
+                        label = if (isShortHeight) "Multi" else tr("Multi-Screen", "Multi-Écran"),
                         tint = Color(0xFF38BDF8),
                         onClick = onOpenMultiScreen
                     )
                     val recCountLabel = when {
                         activeRecordings.isNotEmpty() -> "REC (${activeRecordings.size})"
-                        recordings.isNotEmpty() -> if (isShortHeight) "Rec (${recordings.size})" else "Enreg. (${recordings.size})"
-                        else -> if (isShortHeight) "Rec" else "Enreg."
+                        recordings.isNotEmpty() -> if (isShortHeight) "Rec (${recordings.size})" else "${tr("Rec", "Enreg.")} (${recordings.size})"
+                        else -> if (isShortHeight) "Rec" else tr("Rec", "Enreg.")
                     }
                     HeaderPillBtn(
                         icon = Icons.Rounded.RadioButtonChecked,
@@ -341,16 +344,16 @@ fun LiveTvThreeColumnScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = tr("Refresh", "Actualiser"), tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
                     if (!isCompact && !isShortHeight) {
-                        Text("Reload", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(tr("Refresh", "Actualiser"), color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
                 if (!isCompact) {
                     DiamondSearchBar(
                         query = searchQuery,
                         onQueryChange = onSearchChange,
-                        placeholder = "Rechercher...",
+                        placeholder = tr("Search...", "Rechercher..."),
                         height = if (isShortHeight) 38.dp else 40.dp,
                         modifier = Modifier
                             .weight(1f)
@@ -374,7 +377,7 @@ fun LiveTvThreeColumnScreen(
                     )
                     HeaderPillBtn(
                         icon = Icons.Rounded.RadioButtonChecked,
-                        label = if (activeRecordings.isNotEmpty()) "REC" else "Enreg.",
+                        label = if (activeRecordings.isNotEmpty()) "REC" else tr("Rec", "Enreg."),
                         tint = if (activeRecordings.isNotEmpty()) Color(0xFFEF4444) else DiamondProColors.GoldPrimary,
                         onClick = onOpenRecordings,
                         height = 42.dp
@@ -382,7 +385,7 @@ fun LiveTvThreeColumnScreen(
                     DiamondSearchBar(
                         query = searchQuery,
                         onQueryChange = onSearchChange,
-                        placeholder = "Rechercher une chaîne...",
+                        placeholder = tr("Search channel...", "Rechercher une chaîne..."),
                         height = 42.dp,
                         modifier = Modifier.weight(1f)
                     )
@@ -450,7 +453,7 @@ fun LiveTvThreeColumnScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(Icons.Rounded.Tune, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(14.dp))
-                            Text("Éditer", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("Edit", "Éditer"), color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     items(visibleCategories, key = { it.id }) { cat ->
@@ -544,7 +547,7 @@ fun LiveTvThreeColumnScreen(
                         ) {
                             Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Edit", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Edit", "Éditer"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -579,7 +582,7 @@ fun LiveTvThreeColumnScreen(
                                     if (isLocked) {
                                         Icon(
                                             Icons.Rounded.Lock,
-                                            contentDescription = "Verrouillé",
+                                            contentDescription = tr("Locked", "Verrouillé"),
                                             tint = DiamondProColors.Crimson,
                                             modifier = Modifier.size(14.dp)
                                         )
@@ -613,14 +616,14 @@ fun LiveTvThreeColumnScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "CHAÎNES (${filteredChannels.size})",
+                            text = tr("CHANNELS (${filteredChannels.size})", "CHAÎNES (${filteredChannels.size})"),
                             color = DiamondProColors.TextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         )
                         Text(
-                            text = "1x Aperçu · 2x Plein écran",
+                            text = tr("1x Preview · 2x Fullscreen", "1x Aperçu · 2x Plein écran"),
                             color = DiamondProColors.TextMuted,
                             fontSize = 10.sp
                         )
@@ -670,7 +673,7 @@ fun LiveTvThreeColumnScreen(
                             Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(38.dp))
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                text = "Sélectionnez une chaîne pour lire",
+                                text = tr("Select a channel to play", "Sélectionnez une chaîne pour lire"),
                                 color = DiamondProColors.TextMuted,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -725,7 +728,8 @@ fun LiveTvThreeColumnScreen(
                         // EPG Detail Card: Header + EPG OK + En cours + Scrollable À suivre + Watch CTA
                         val isFav = previewChannel.id in favoriteChannelIds || previewChannel.isFavorite
                         val hasEpgOk = previewEpg?.hasEpgData == true || !previewEpg?.currentTimeRange.isNullOrBlank()
-                        val upcomingList = remember(previewEpg, previewChannel.id, previewChannel.nextProgramTitle) {
+                        val upNextFallback = tr("Up Next", "À suivre")
+                        val upcomingList = remember(previewEpg, previewChannel.id, previewChannel.nextProgramTitle, upNextFallback) {
                             val fromEpg = previewEpg?.upcomingPrograms.orEmpty()
                             if (fromEpg.isNotEmpty()) {
                                 fromEpg
@@ -736,7 +740,7 @@ fun LiveTvThreeColumnScreen(
                                         title = previewChannel.nextProgramTitle,
                                         startTimeLabel = "--:--",
                                         endTimeLabel = "--:--",
-                                        timeRange = previewEpg?.nextStartTime?.takeIf { it.isNotBlank() } ?: "À suivre",
+                                        timeRange = previewEpg?.nextStartTime?.takeIf { it.isNotBlank() } ?: upNextFallback,
                                         startUtcMillis = 0L,
                                         endUtcMillis = 0L
                                     )
@@ -746,7 +750,7 @@ fun LiveTvThreeColumnScreen(
                             }
                         }
                         val currentProgramName = previewEpg?.currentTitle?.takeIf { it.isNotBlank() }
-                            ?: previewChannel.currentProgramTitle.ifBlank { "Flux en direct" }
+                            ?: previewChannel.currentProgramTitle.ifBlank { tr("Live stream", "Flux en direct") }
 
                         Column(
                             modifier = Modifier
@@ -827,7 +831,7 @@ fun LiveTvThreeColumnScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "EN COURS",
+                                        text = tr("NOW PLAYING", "EN COURS"),
                                         color = Color(0xFF00E5FF),
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
@@ -866,14 +870,14 @@ fun LiveTvThreeColumnScreen(
                                 }
                             }
 
-                            // 3. Section Header "À suivre"
+                            // 3. Section Header "Up Next"
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "À SUIVRE",
+                                    text = tr("UP NEXT", "À SUIVRE"),
                                     color = Color(0xFF94A3B8),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -881,7 +885,7 @@ fun LiveTvThreeColumnScreen(
                                 )
                                 if (upcomingList.isNotEmpty()) {
                                     Text(
-                                        text = "${upcomingList.size} ${if (upcomingList.size == 1) "programme" else "programmes"}",
+                                        text = "${upcomingList.size} ${if (upcomingList.size == 1) tr("program", "programme") else tr("programs", "programmes")}",
                                         color = Color(0xFF64748B),
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -898,7 +902,7 @@ fun LiveTvThreeColumnScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "Chargement du guide EPG...",
+                                        text = tr("Loading EPG guide...", "Chargement du guide EPG..."),
                                         color = DiamondProColors.TextMuted,
                                         fontSize = 11.sp
                                     )
@@ -911,7 +915,7 @@ fun LiveTvThreeColumnScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "Aucun programme à venir",
+                                        text = tr("No upcoming programs", "Aucun programme à venir"),
                                         color = DiamondProColors.TextMuted,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
@@ -1038,9 +1042,9 @@ fun LiveTvThreeColumnScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Contrôle Parental", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Parental Control", "Contrôle Parental"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Saisissez le PIN pour « ${pendingPinCategory?.name} »",
+                    tr("Enter PIN for \"${pendingPinCategory?.name}\"", "Saisissez le PIN pour « ${pendingPinCategory?.name} »"),
                     color = DiamondProColors.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -1062,7 +1066,7 @@ fun LiveTvThreeColumnScreen(
                 }
 
                 if (pinError) {
-                    Text("Code PIN incorrect.", color = Color(0xFFFCA5A5), fontSize = 12.sp)
+                    Text(tr("Incorrect PIN code.", "Code PIN incorrect."), color = Color(0xFFFCA5A5), fontSize = 12.sp)
                 }
 
                 // 3x4 Keypad
@@ -1131,7 +1135,7 @@ fun LiveTvThreeColumnScreen(
                     onClick = { pendingPinCategory = null },
                     modifier = Modifier.diamondFocusable(RoundedCornerShape(10.dp))
                 ) {
-                    Text("Annuler", color = DiamondProColors.TextSecondary)
+                    Text(tr("Cancel", "Annuler"), color = DiamondProColors.TextSecondary)
                 }
             }
         }
@@ -1335,6 +1339,7 @@ private fun ChannelsColumnList(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val curLang = LocalAppLanguage.current
     if (channels.isEmpty()) {
         Column(
             modifier = modifier,
@@ -1343,7 +1348,7 @@ private fun ChannelsColumnList(
         ) {
             Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(38.dp))
             Spacer(Modifier.height(10.dp))
-            Text("Aucune chaîne", color = DiamondProColors.TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr("No channels", "Aucune chaîne"), color = DiamondProColors.TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     } else {
         LazyColumn(
@@ -1371,9 +1376,9 @@ private fun ChannelsColumnList(
                     onLongHold3s = {
                         onToggleFavorite(channel.id)
                         val msg = if (isFav) {
-                            "${channel.name} retiré des favoris"
+                            "${channel.name} — ${trLang(curLang, "Removed from favorites", "retiré des favoris")}"
                         } else {
-                            "★ ${channel.name} ajouté aux favoris"
+                            "★ ${channel.name} — ${trLang(curLang, "Added to favorites", "ajouté aux favoris")}"
                         }
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     }
@@ -1476,7 +1481,7 @@ private fun ChannelsColumnList(
                         ) {
                             Icon(
                                 imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = "Favori",
+                                contentDescription = tr("Favorites", "Favoris"),
                                 tint = if (isFav) Color(0xFFFB7185) else DiamondProColors.TextMuted,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -1492,7 +1497,7 @@ private fun ChannelsColumnList(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Fullscreen,
-                                contentDescription = "Plein écran",
+                                contentDescription = tr("Fullscreen", "Plein écran"),
                                 tint = DiamondProColors.GoldPrimary,
                                 modifier = Modifier.size(17.dp)
                             )

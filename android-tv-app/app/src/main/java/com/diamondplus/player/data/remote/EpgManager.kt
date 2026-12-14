@@ -208,7 +208,7 @@ class EpgManager @Inject constructor(
 
             if (programs.isEmpty()) {
                 return@runCatching EpgNowNext(
-                    currentTitle = channel.currentProgramTitle.ifBlank { "Flux en direct" },
+                    currentTitle = channel.currentProgramTitle.ifBlank { "Live stream" },
                     nextTitle = channel.nextProgramTitle,
                     upcomingPrograms = emptyList(),
                     hasEpgData = false
@@ -228,7 +228,7 @@ class EpgManager @Inject constructor(
 
             if (shifted.isEmpty()) {
                 return@runCatching EpgNowNext(
-                    currentTitle = channel.currentProgramTitle.ifBlank { "Flux en direct" },
+                    currentTitle = channel.currentProgramTitle.ifBlank { "Live stream" },
                     nextTitle = channel.nextProgramTitle,
                     upcomingPrograms = emptyList(),
                     hasEpgData = false
@@ -278,7 +278,7 @@ class EpgManager @Inject constructor(
             )
         }.getOrElse {
             EpgNowNext(
-                currentTitle = channel.currentProgramTitle.ifBlank { "Flux en direct" },
+                currentTitle = channel.currentProgramTitle.ifBlank { "Live stream" },
                 nextTitle = channel.nextProgramTitle,
                 upcomingPrograms = emptyList(),
                 hasEpgData = false

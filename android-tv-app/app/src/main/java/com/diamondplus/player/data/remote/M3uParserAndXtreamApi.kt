@@ -215,7 +215,7 @@ class M3uParser @Inject constructor(
 
         val cleanUrl = normalizeUrlScheme(config.m3uUrl)
         if (cleanUrl.isBlank()) {
-            throw IllegalArgumentException("URL M3U vide.")
+            throw IllegalArgumentException("Empty M3U URL.")
         }
 
         // Smart Xtream detection: if user pasted an Xtream get.php M3U link, prefer streaming Xtream API first
@@ -279,7 +279,7 @@ class M3uParser @Inject constructor(
             if (cachedLive > 0 || cachedMovies > 0 || cachedSeries > 0) {
                 onProgress(4, 96)
                 val firstChannel = mediaDao.getSampleChannels(1).firstOrNull()
-                val summary = "$cachedLive chaînes · $cachedMovies films · $cachedSeries séries"
+                val summary = "$cachedLive channels · $cachedMovies movies · $cachedSeries series"
                 return@withContext CatalogBundle(
                     liveCount = cachedLive,
                     movieCount = cachedMovies,
@@ -496,7 +496,7 @@ class M3uParser @Inject constructor(
                 lastError = e
             }
         }
-        throw lastError ?: IllegalStateException("Impossible de lire le fichier M3U.")
+        throw lastError ?: IllegalStateException("Unable to read M3U file.")
     }
 
     private suspend fun streamParseM3uWithUa(
@@ -530,15 +530,15 @@ class M3uParser @Inject constructor(
 
         okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IllegalStateException("Erreur serveur M3U : HTTP ${response.code}")
+                throw IllegalStateException("M3U server error: HTTP ${response.code}")
             }
             val bodyStream = response.body?.byteStream()
-                ?: throw IllegalStateException("Réponse M3U vide.")
+                ?: throw IllegalStateException("Empty M3U response.")
 
             BufferedReader(InputStreamReader(bodyStream, Charsets.UTF_8), 128 * 1024).use { reader ->
                 var pendingTvgId = ""
                 var pendingLogo = ""
-                var pendingGroup = "Général"
+                var pendingGroup = "General"
                 var pendingName = ""
                 var hasExtInf = false
 
@@ -556,10 +556,10 @@ class M3uParser @Inject constructor(
                             pendingLogo = tvgLogoRegex.find(trimmed)?.groupValues?.get(1).orEmpty().trim()
                             pendingGroup = groupTitleRegex.find(trimmed)?.groupValues?.get(1)
                                 ?.trim()
-                                ?.takeIf { it.isNotBlank() } ?: "Général"
+                                ?.takeIf { it.isNotBlank() } ?: "General"
                             val afterComma = trimmed.substringAfterLast(",", "").trim()
                             val tvgName = tvgNameRegex.find(trimmed)?.groupValues?.get(1).orEmpty().trim()
-                            pendingName = afterComma.ifBlank { tvgName.ifBlank { "Chaîne sans nom" } }
+                            pendingName = afterComma.ifBlank { tvgName.ifBlank { "Unnamed Channel" } }
                             hasExtInf = true
                         }
                         trimmed.startsWith("#EXTGRP:", ignoreCase = true) -> {
@@ -614,7 +614,7 @@ class M3uParser @Inject constructor(
                                                 categoryId = pendingGroup,
                                                 posterUrl = pendingLogo,
                                                 backdropUrl = pendingLogo,
-                                                synopsis = "Catégorie : $pendingGroup",
+                                                synopsis = "Category: $pendingGroup",
                                                 rating = "8.4",
                                                 releaseYear = extractedYear,
                                                 genre = pendingGroup,
@@ -637,7 +637,7 @@ class M3uParser @Inject constructor(
                                                 categoryId = pendingGroup,
                                                 posterUrl = pendingLogo,
                                                 backdropUrl = pendingLogo,
-                                                synopsis = "Catégorie : $pendingGroup",
+                                                synopsis = "Category: $pendingGroup",
                                                 rating = "8.2",
                                                 releaseYear = extractedYear,
                                                 genre = pendingGroup,
@@ -673,12 +673,12 @@ class M3uParser @Inject constructor(
                                 if (liveBatch.size >= BATCH_SIZE) {
                                     mediaDao.upsertChannels(liveBatch.toList())
                                     liveBatch.clear()
-                                    onProgress(2, 62, "$liveCount chaînes · $movieCount films · $seriesCount séries...")
+                                    onProgress(2, 62, "$liveCount channels · $movieCount movies · $seriesCount series...")
                                 }
                                 if (vodBatch.size >= BATCH_SIZE) {
                                     mediaDao.upsertVodItems(vodBatch.toList())
                                     vodBatch.clear()
-                                    onProgress(3, 78, "$liveCount chaînes · $movieCount films · $seriesCount séries...")
+                                    onProgress(3, 78, "$liveCount channels · $movieCount movies · $seriesCount series...")
                                 }
                             }
                             hasExtInf = false
@@ -693,28 +693,28 @@ class M3uParser @Inject constructor(
         if (vodBatch.isNotEmpty()) mediaDao.upsertVodItems(vodBatch)
 
         if (liveCount == 0 && movieCount == 0 && seriesCount == 0) {
-            throw IllegalStateException("Aucune chaîne ni VOD trouvée dans ce lien M3U.")
+            throw IllegalStateException("No channels or VOD found in this M3U link.")
         }
 
         val cleanCats = ArrayList<CategoryEntity>()
         if (liveCount > 0) {
-            cleanCats.add(CategoryEntity("ALL", "Toutes ($liveCount)", "live", false))
-            cleanCats.add(CategoryEntity("FAV", "★ Favoris", "live", false))
+            cleanCats.add(CategoryEntity("ALL", "All ($liveCount)", "live", false))
+            cleanCats.add(CategoryEntity("FAV", "★ Favorites", "live", false))
             liveGroups.forEach { g -> cleanCats.add(CategoryEntity(g, g, "live", isAdultCategoryName(g))) }
         }
         if (movieCount > 0) {
-            cleanCats.add(CategoryEntity("VOD_ALL", "Tous les Films ($movieCount)", "vod", false))
-            cleanCats.add(CategoryEntity("VOD_FAV", "★ Favoris", "vod", false))
+            cleanCats.add(CategoryEntity("VOD_ALL", "All Movies ($movieCount)", "vod", false))
+            cleanCats.add(CategoryEntity("VOD_FAV", "★ Favorites", "vod", false))
             movieGroups.forEach { g -> cleanCats.add(CategoryEntity(g, g, "vod", isAdultCategoryName(g))) }
         }
         if (seriesCount > 0) {
-            cleanCats.add(CategoryEntity("SER_ALL", "Toutes les Séries ($seriesCount)", "series", false))
-            cleanCats.add(CategoryEntity("SER_FAV", "★ Favoris", "series", false))
+            cleanCats.add(CategoryEntity("SER_ALL", "All Series ($seriesCount)", "series", false))
+            cleanCats.add(CategoryEntity("SER_FAV", "★ Favorites", "series", false))
             seriesGroups.forEach { g -> cleanCats.add(CategoryEntity(g, g, "series", isAdultCategoryName(g))) }
         }
         mediaDao.upsertCategories(cleanCats)
 
-        val summary = "$liveCount chaînes · $movieCount films · $seriesCount séries"
+        val summary = "$liveCount channels · $movieCount movies · $seriesCount series"
         onProgress(4, 92, summary)
         return CatalogImportSummary(
             liveCount = liveCount,
@@ -793,7 +793,7 @@ class M3uParser @Inject constructor(
         }
 
         // 1. Live Categories + Unlimited Live Streams
-        onProgress(2, 42, "Chargement des chaînes Live TV...")
+        onProgress(2, 42, "Loading Live TV channels...")
         val liveCatMap = LinkedHashMap<String, String>()
         streamJsonArrayAction("get_live_categories") { obj ->
             val id = obj["category_id"].orEmpty().trim()
@@ -826,7 +826,7 @@ class M3uParser @Inject constructor(
                 if (liveBatch.size >= BATCH_SIZE) {
                     mediaDao.upsertChannels(liveBatch.toList())
                     liveBatch.clear()
-                    onProgress(2, 55, "$liveCount chaînes Live importées...")
+                    onProgress(2, 55, "$liveCount Live channels imported...")
                 }
             }
         }
@@ -836,11 +836,11 @@ class M3uParser @Inject constructor(
         }
 
         // 2. Movies (VOD) Categories + Unlimited Movies
-        onProgress(3, 66, "Chargement des Films (VOD)...")
+        onProgress(3, 66, "Loading Movies (VOD)...")
         val vodCatMap = LinkedHashMap<String, String>()
         streamJsonArrayAction("get_vod_categories") { obj ->
             val id = obj["category_id"].orEmpty().trim()
-            val name = obj["category_name"].orEmpty().trim().ifBlank { "Films" }
+            val name = obj["category_name"].orEmpty().trim().ifBlank { "Movies" }
             if (id.isNotBlank()) vodCatMap[id] = name
         }
 
@@ -851,8 +851,8 @@ class M3uParser @Inject constructor(
             if (streamId.isNotBlank()) {
                 val ext = normalizeExtension(obj["container_extension"])
                 val catId = obj["category_id"].orEmpty().trim().ifBlank { "VOD" }
-                val catName = vodCatMap[catId] ?: "Films"
-                val title = obj["name"].orEmpty().ifBlank { "Film $streamId" }
+                val catName = vodCatMap[catId] ?: "Movies"
+                val title = obj["name"].orEmpty().ifBlank { "Movie $streamId" }
                 val year = obj["year"].orEmpty().ifBlank {
                     yearRegex.find(title)?.groupValues?.get(1).orEmpty()
                 }
@@ -882,7 +882,7 @@ class M3uParser @Inject constructor(
                 if (vodBatch.size >= BATCH_SIZE) {
                     mediaDao.upsertVodItems(vodBatch.toList())
                     vodBatch.clear()
-                    onProgress(3, 76, "$liveCount chaînes · $movieCount films importés...")
+                    onProgress(3, 76, "$liveCount channels · $movieCount movies imported...")
                 }
             }
         }
@@ -892,11 +892,11 @@ class M3uParser @Inject constructor(
         }
 
         // 3. Series Categories + Unlimited Series
-        onProgress(4, 84, "Chargement des Séries...")
+        onProgress(4, 84, "Loading Series...")
         val seriesCatMap = LinkedHashMap<String, String>()
         streamJsonArrayAction("get_series_categories") { obj ->
             val id = obj["category_id"].orEmpty().trim()
-            val name = obj["category_name"].orEmpty().trim().ifBlank { "Séries" }
+            val name = obj["category_name"].orEmpty().trim().ifBlank { "Series" }
             if (id.isNotBlank()) seriesCatMap[id] = name
         }
 
@@ -906,8 +906,8 @@ class M3uParser @Inject constructor(
             val seriesId = obj["series_id"].orEmpty().trim()
             if (seriesId.isNotBlank()) {
                 val catId = obj["category_id"].orEmpty().trim().ifBlank { "SERIES" }
-                val catName = seriesCatMap[catId] ?: "Séries"
-                val title = obj["name"].orEmpty().ifBlank { "Série $seriesId" }
+                val catName = seriesCatMap[catId] ?: "Series"
+                val title = obj["name"].orEmpty().ifBlank { "Series $seriesId" }
                 val year = obj["releaseDate"].orEmpty().take(4).ifBlank {
                     yearRegex.find(title)?.groupValues?.get(1).orEmpty()
                 }
@@ -936,7 +936,7 @@ class M3uParser @Inject constructor(
                 if (seriesBatch.size >= BATCH_SIZE) {
                     mediaDao.upsertVodItems(seriesBatch.toList())
                     seriesBatch.clear()
-                    onProgress(4, 92, "$liveCount ch. · $movieCount films · $seriesCount séries...")
+                    onProgress(4, 92, "$liveCount ch. · $movieCount movies · $seriesCount series...")
                 }
             }
         }
@@ -946,28 +946,28 @@ class M3uParser @Inject constructor(
         }
 
         if (liveCount == 0 && movieCount == 0 && seriesCount == 0) {
-            throw IllegalStateException("Identifiants Xtream invalides ou serveur inaccessible.")
+            throw IllegalStateException("Invalid Xtream credentials or unreachable server.")
         }
 
         // Persist categories cleanly
         val categories = ArrayList<CategoryEntity>()
         if (liveCount > 0) {
-            categories.add(CategoryEntity("ALL", "Toutes ($liveCount)", "live", false))
-            categories.add(CategoryEntity("FAV", "★ Favoris", "live", false))
+            categories.add(CategoryEntity("ALL", "All ($liveCount)", "live", false))
+            categories.add(CategoryEntity("FAV", "★ Favorites", "live", false))
             liveCatMap.forEach { (id, name) ->
                 categories.add(CategoryEntity(id, name, "live", isAdultCategoryName(name)))
             }
         }
         if (movieCount > 0) {
-            categories.add(CategoryEntity("VOD_ALL", "Tous les Films ($movieCount)", "vod", false))
-            categories.add(CategoryEntity("VOD_FAV", "★ Favoris", "vod", false))
+            categories.add(CategoryEntity("VOD_ALL", "All Movies ($movieCount)", "vod", false))
+            categories.add(CategoryEntity("VOD_FAV", "★ Favorites", "vod", false))
             vodCatMap.forEach { (id, name) ->
                 categories.add(CategoryEntity(id, name, "vod", isAdultCategoryName(name)))
             }
         }
         if (seriesCount > 0) {
-            categories.add(CategoryEntity("SER_ALL", "Toutes les Séries ($seriesCount)", "series", false))
-            categories.add(CategoryEntity("SER_FAV", "★ Favoris", "series", false))
+            categories.add(CategoryEntity("SER_ALL", "All Series ($seriesCount)", "series", false))
+            categories.add(CategoryEntity("SER_FAV", "★ Favorites", "series", false))
             seriesCatMap.forEach { (id, name) ->
                 categories.add(CategoryEntity(id, name, "series", isAdultCategoryName(name)))
             }
@@ -975,7 +975,7 @@ class M3uParser @Inject constructor(
         mediaDao.upsertCategories(categories)
 
         val autoXmltvUrl = "$baseUrl/xmltv.php?username=$encodedUser&password=$encodedPass"
-        val summary = "$liveCount chaînes · $movieCount films · $seriesCount séries"
+        val summary = "$liveCount channels · $movieCount movies · $seriesCount series"
         onProgress(4, 96, summary)
         return CatalogImportSummary(
             liveCount = liveCount,
@@ -1476,7 +1476,7 @@ class M3uParser @Inject constructor(
             var trailer = vod.trailerUrl
 
             if (tmdbId != null) {
-                val detailUrl = "https://api.themoviedb.org/3/$endpoint/$tmdbId?api_key=${Uri.encode(apiKey)}&language=fr-FR&append_to_response=credits,videos"
+                val detailUrl = "https://api.themoviedb.org/3/$endpoint/$tmdbId?api_key=${Uri.encode(apiKey)}&language=en-US&append_to_response=credits,videos"
                 okHttpClient.newCall(Request.Builder().url(detailUrl).build()).execute().use { res ->
                     if (!res.isSuccessful) return@use
                     val d = JsonParser.parseString(res.body?.string().orEmpty()).asJsonObject

@@ -67,7 +67,7 @@ type SettingsTabId = 'account' | 'language' | 'hide' | 'parental' | 'clear';
 const LIVE_TV_ART = '/src/assets/images/browse_live_tv_card_1796080640481.jpg';
 const MOVIES_ART = '/src/assets/images/browse_movies_card_1796080642043.jpg';
 const SERIES_ART = '/src/assets/images/browse_series_card_1796080642335.jpg';
-const DIAMOND_ICON = '/assets/aistudio/1796512543198_0ed14dd6.jpg';
+const DIAMOND_ICON = '/assets/aistudio/Gemini_Generated_Image_jngqnzjngqnzjngq_1a9b0047.jpeg';
 
 const LANGUAGES = [
   { flag: '🇬🇧', name: 'English', sub: 'English', code: 'en' as AppLanguage },
@@ -225,7 +225,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     <img
                       src={DIAMOND_ICON}
                       alt="DIAMONDPlus"
-                      className="w-full h-full object-cover scale-[1.18]"
+                      className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
                     />
                   </span>
                   <span>
@@ -340,7 +340,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                     <img
                       src={DIAMOND_ICON}
                       alt="DIAMONDPlus"
-                      className="w-full h-full object-cover scale-[1.18]"
+                      className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
                     />
                   </span>
                 </div>
@@ -588,7 +588,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                       <img
                         src={DIAMOND_ICON}
                         alt="DIAMONDPlus"
-                        className="w-full h-full object-cover scale-[1.18]"
+                        className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
                       />
                     </span>
                     <span>
@@ -686,7 +686,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                   <img
                     src={DIAMOND_ICON}
                     alt="DIAMONDPlus"
-                    className="w-full h-full object-cover scale-[1.18]"
+                    className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
                   />
                 </span>
                 <span>
@@ -1196,7 +1196,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                   <img
                     src={DIAMOND_ICON}
                     alt="DIAMONDPlus"
-                    className="w-full h-full object-cover scale-[1.18]"
+                    className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
                   />
                 </span>
                 <span>
@@ -1285,9 +1285,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 { label: 'Corner Kicks', h: '5', a: '3', widthClass: 'w-[62%]' },
               ],
               channels: [
-                { name: 'UK | SKY SPORT PREMIER LEAGUE 4K', reason: 'EPG Direct · Man City vs Chelsea' },
-                { name: 'AR | beIN SPORTS 1 PREMIUM FHD', reason: 'Listed Broadcaster' },
-                { name: 'FR | CANAL+ FOOT HD', reason: 'Sports Broadcaster' },
+                { lang: 'EN', ppv: true, name: 'UK | SKY SPORT PREMIER LEAGUE 4K', reason: 'EPG Guide · Verified Match' },
+                { lang: 'AR', ppv: false, name: 'AR | beIN SPORTS 1 PREMIUM FHD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'FR', ppv: false, name: 'FR | CANAL+ FOOT HD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'ES', ppv: false, name: 'ES | DAZN 1 FHD', reason: 'EPG Guide · Verified Match' },
               ],
             },
             {
@@ -1305,9 +1306,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               highlight: 'El Clásico · Matchday',
               stats: [],
               channels: [
-                { name: 'FR | beIN SPORTS 1 4K', reason: 'Listed Broadcaster' },
-                { name: 'ES | LALIGA TV FHD', reason: 'Sports Broadcaster' },
-                { name: 'UK | PREMIER SPORTS 1 HD', reason: 'Sports Broadcaster' },
+                { lang: 'EN', ppv: true, name: 'UK | PREMIER SPORTS 1 HD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'AR', ppv: false, name: 'AR | beIN SPORTS 1 4K', reason: 'EPG Guide · Verified Match' },
+                { lang: 'FR', ppv: false, name: 'FR | beIN SPORTS 1 FHD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'ES', ppv: false, name: 'ES | M+ LALIGA TV FHD', reason: 'EPG Guide · Verified Match' },
               ],
             },
             {
@@ -1328,8 +1330,9 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 { label: 'Shots on Goal', h: '7', a: '3', widthClass: 'w-[70%]' },
               ],
               channels: [
-                { name: 'FR | DAZN 1 FHD', reason: 'Listed Broadcaster' },
-                { name: 'AR | beIN SPORTS 4 HD', reason: 'Sports Broadcaster' },
+                { lang: 'EN', ppv: false, name: 'EN | beIN SPORTS USA FHD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'AR', ppv: false, name: 'AR | beIN SPORTS 4 HD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'FR', ppv: false, name: 'FR | DAZN 1 FHD', reason: 'EPG Guide · Verified Match' },
               ],
             },
             {
@@ -1351,9 +1354,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 { label: 'Rebounds', h: '34', a: '31', widthClass: 'w-[52%]' },
               ],
               channels: [
-                { name: 'US | ESPN HD', reason: 'EPG Direct · Lakers vs Celtics' },
-                { name: 'US | NBA TV FHD', reason: 'Listed Broadcaster' },
-                { name: 'FR | beIN SPORTS 1 HD', reason: 'Sports Broadcaster' },
+                { lang: 'EN', ppv: false, name: 'US | ESPN HD', reason: 'EPG Guide · Lakers vs Celtics' },
+                { lang: 'AR', ppv: false, name: 'AR | beIN SPORTS 2 FHD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'FR', ppv: false, name: 'FR | beIN SPORTS 1 HD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'ES', ppv: false, name: 'ES | M+ DEPORTES HD', reason: 'EPG Guide · Verified Match' },
               ],
             },
             {
@@ -1374,8 +1378,9 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 { label: '1st Serve %', h: '68%', a: '72%', widthClass: 'w-[49%]' },
               ],
               channels: [
-                { name: 'FR | EUROSPORT 1 4K', reason: 'EPG Direct · ATP Tour Live' },
-                { name: 'UK | SKY SPORTS TENNIS FHD', reason: 'Listed Broadcaster' },
+                { lang: 'EN', ppv: false, name: 'UK | SKY SPORTS TENNIS FHD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'AR', ppv: false, name: 'AR | beIN SPORTS 5 HD', reason: 'EPG Guide · Verified Match' },
+                { lang: 'FR', ppv: false, name: 'FR | EUROSPORT 1 4K', reason: 'EPG Guide · ATP Tour Live' },
               ],
             },
             {
@@ -1393,9 +1398,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               highlight: '12 Rounds · Heavyweight Title',
               stats: [],
               channels: [
-                { name: 'UK | DAZN PPV 4K', reason: 'Listed Broadcaster' },
-                { name: 'UK | TNT SPORTS BOX OFFICE FHD', reason: 'Listed Broadcaster' },
-                { name: 'FR | RMC SPORT 1 HD', reason: 'Sports Broadcaster' },
+                { lang: 'EN', ppv: true, name: 'UK | PPV 1: Usyk vs Fury 4K', reason: 'PPV / Event Channel · Verified' },
+                { lang: 'AR', ppv: true, name: 'AR | DAZN PPV MENA FHD', reason: 'PPV · EPG Guide Verified' },
+                { lang: 'FR', ppv: true, name: 'FR | RMC SPORT 1 PPV HD', reason: 'PPV · EPG Guide Verified' },
+                { lang: 'ES', ppv: true, name: 'ES | DAZN PPV ESP FHD', reason: 'PPV · EPG Guide Verified' },
               ],
             },
           ];
@@ -1409,9 +1415,6 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               prev.includes(lg) ? prev.filter((x) => x !== lg) : [...prev, lg]
             );
 
-          const dayMatches = previewMatches.filter(
-            (m) => selectedSportDay === 'today' ? m.day === 'today' : m.day === selectedSportDay
-          );
           const leaguesList = Array.from(new Set(previewMatches.map((m) => m.leagueName))).sort(
             (a, b) =>
               Number(favSportLeagues.includes(b)) - Number(favSportLeagues.includes(a))
@@ -1430,7 +1433,7 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             const dayOk =
               selectedSportCat === 'favorites' || selectedSportLeague
                 ? true
-                : dayMatches.some((d) => d.id === m.id) || selectedSportDay === 'today';
+                : m.day === selectedSportDay;
             return catOk && leagueOk && dayOk;
           });
           const currentMatch =
@@ -1468,7 +1471,10 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                         <button
                           key={cat.id}
                           type="button"
-                          onClick={() => setSelectedSportCat(cat.id)}
+                          onClick={() => {
+                            setSelectedSportCat(cat.id);
+                            setSelectedSportLeague(null);
+                          }}
                           className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                             selectedSportCat === cat.id
                               ? cat.id === 'favorites'
@@ -1691,8 +1697,13 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
 
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-bold text-white">
-                          Playlist Channels ({filteredChannels.length})
+                        <div>
+                          <div className="text-xs font-bold text-[#00E5FF]">
+                            Verified EPG Guide & PPV Channels ({filteredChannels.length})
+                          </div>
+                          <div className="text-[10px] text-[#94A3B8]">
+                            Audio Order: 1. EN · 2. AR · 3. FR · 4. ES
+                          </div>
                         </div>
                         <input
                           type="text"
@@ -1709,11 +1720,31 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                             key={ch.name}
                             className="rounded-xl bg-[#0F172A] border border-[#1E293B] px-3.5 py-2.5 flex items-center justify-between gap-3"
                           >
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-white truncate">
-                                {ch.name}
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0 ${
+                                    ch.lang === 'EN'
+                                      ? 'bg-[#00E5FF]/20 text-[#00E5FF]'
+                                      : ch.lang === 'AR'
+                                        ? 'bg-emerald-500/20 text-emerald-400'
+                                        : ch.lang === 'FR'
+                                          ? 'bg-indigo-500/20 text-indigo-300'
+                                          : 'bg-amber-500/20 text-amber-300'
+                                  }`}
+                                >
+                                  {ch.lang}
+                                </span>
+                                {ch.ppv && (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-pink-500/20 text-pink-300 shrink-0">
+                                    PPV
+                                  </span>
+                                )}
+                                <span className="text-xs font-bold text-white truncate">
+                                  {ch.name}
+                                </span>
                               </div>
-                              <div className="text-[11px] text-[#94A3B8] truncate">
+                              <div className="text-[11px] text-emerald-400 truncate">
                                 {ch.reason}
                               </div>
                             </div>

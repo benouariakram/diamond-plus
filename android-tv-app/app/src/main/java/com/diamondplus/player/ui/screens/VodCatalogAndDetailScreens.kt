@@ -64,9 +64,12 @@ import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
+import com.diamondplus.player.ui.theme.LocalAppLanguage
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
+import com.diamondplus.player.ui.theme.tr
+import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.delay
 import java.io.File
@@ -255,16 +258,18 @@ fun VodCatalogProScreen(
         }
     }
 
-    val selectedCatLabel = remember(selectedCatId, visibleCategories, search, filtered.size, sortMode) {
+    val curLang = LocalAppLanguage.current
+    val displaySectionTitle = if (isSeriesScreen) tr("Series", "Séries") else tr("Movies", "Films")
+    val selectedCatLabel = remember(selectedCatId, visibleCategories, search, filtered.size, sortMode, curLang, displaySectionTitle) {
         when {
             sortMode == VodSortMode.CONTINUE_WATCHING && search.isNotBlank() ->
-                "Continue Watching · « $search » (${filtered.size})"
+                "${trLang(curLang, "Continue Watching", "Continuer à regarder")} · \"$search\" (${filtered.size})"
             sortMode == VodSortMode.CONTINUE_WATCHING ->
-                "Continue Watching (${filtered.size})"
-            search.isNotBlank() -> "Résultats pour « $search » (${filtered.size})"
-            selectedCatId == "FAVORITES" -> "Favorites"
-            selectedCatId == "ALL" -> "All $title"
-            else -> visibleCategories.find { it.id == selectedCatId }?.name ?: title
+                "${trLang(curLang, "Continue Watching", "Continuer à regarder")} (${filtered.size})"
+            search.isNotBlank() -> "${trLang(curLang, "Results for", "Résultats pour")} \"$search\" (${filtered.size})"
+            selectedCatId == "FAVORITES" -> trLang(curLang, "Favorites", "Favoris")
+            selectedCatId == "ALL" -> "${trLang(curLang, "All", "Tout")} $displaySectionTitle"
+            else -> visibleCategories.find { it.id == selectedCatId }?.name ?: displaySectionTitle
         }
     }
 
@@ -329,9 +334,9 @@ fun VodCatalogProScreen(
                         .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = onBack)
                         .padding(horizontal = 6.dp)
                 ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Back", "Retour"), tint = Color.White, modifier = Modifier.size(22.dp))
                     Text(
-                        text = title,
+                        text = displaySectionTitle,
                         color = Color.White,
                         fontSize = if (isCompact) 16.sp else 18.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -346,22 +351,22 @@ fun VodCatalogProScreen(
                     Spacer(Modifier.weight(1f))
                 }
 
-                TopQuickNavPill(icon = Icons.Rounded.Tv, label = if (isCompact) "Live" else "Live TV", onClick = onSwitchToLiveTv)
+                TopQuickNavPill(icon = Icons.Rounded.Tv, label = if (isCompact) "Live" else tr("Live TV", "Live TV"), onClick = onSwitchToLiveTv)
                 TopQuickNavPill(
                     icon = if (isSeriesScreen) Icons.Rounded.Movie else Icons.Rounded.VideoLibrary,
-                    label = if (isSeriesScreen) "Films" else "Séries",
+                    label = if (isSeriesScreen) tr("Movies", "Films") else tr("Series", "Séries"),
                     onClick = onSwitchToOtherVod
                 )
                 if (!isCompact) {
                     TopQuickNavPill(
                         icon = Icons.Rounded.Download,
-                        label = if (isShortHeight) "DL" else "Downloads",
+                        label = if (isShortHeight) "DL" else tr("Downloads", "Téléchargements"),
                         onClick = onOpenDownloads
                     )
                     DiamondSearchBar(
                         query = search,
                         onQueryChange = updateSearch,
-                        placeholder = "Rechercher...",
+                        placeholder = tr("Search...", "Rechercher..."),
                         modifier = Modifier.weight(1f),
                         height = 38.dp
                     )
@@ -376,7 +381,7 @@ fun VodCatalogProScreen(
                         .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = onReload),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = tr("Refresh", "Actualiser"), tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -389,7 +394,7 @@ fun VodCatalogProScreen(
                     DiamondSearchBar(
                         query = search,
                         onQueryChange = updateSearch,
-                        placeholder = "Rechercher ${if (isSeriesScreen) "une série" else "un film"}...",
+                        placeholder = if (isSeriesScreen) tr("Search series...", "Rechercher une série...") else tr("Search movie...", "Rechercher un film..."),
                         modifier = Modifier.weight(1f),
                         height = 40.dp
                     )
@@ -421,7 +426,7 @@ fun VodCatalogProScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(Icons.Rounded.Edit, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(13.dp))
-                        Text("Éditer", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Edit", "Éditer"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 item {
@@ -438,7 +443,7 @@ fun VodCatalogProScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(13.dp))
-                        Text("Favoris", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Favorites", "Favoris"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 item {
@@ -452,7 +457,7 @@ fun VodCatalogProScreen(
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Tout ($totalCatalogCount)", color = if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("${tr("All", "Tout")} ($totalCatalogCount)", color = if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 items(visibleCategories, key = { it.id }) { cat ->
@@ -1118,6 +1123,7 @@ fun VodFullDetailScreen(
         }
     }
 
+    val detailLang = LocalAppLanguage.current
     val triggerPrimaryPlay: () -> Unit = {
         if (isSeries) {
             val targetEp = smartSeriesAction?.first ?: sortedAllEpisodes.firstOrNull()
@@ -1136,14 +1142,18 @@ fun VodFullDetailScreen(
                     itemPosterUrl = targetEp.thumbnailUrl.ifBlank { posterUrl }
                 )
             } else {
-                Toast.makeText(context, "Chargement des épisodes...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    trLang(detailLang, "Loading episodes...", "Chargement des épisodes..."),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         } else {
             val offlineUri = currentDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
                 ?.let { File(it.localFilePath).toURI().toString() }
             requestPlayWithResumeCheck(
                 playTitle = title,
-                playSubtitle = genre.ifBlank { "Film VOD" },
+                playSubtitle = genre.ifBlank { trLang(detailLang, "Movie", "Film VOD") },
                 playUrl = offlineUri ?: movieStreamUrl,
                 itemId = vod.id,
                 seriesId = null,
@@ -1168,7 +1178,8 @@ fun VodFullDetailScreen(
                 )
                 Toast.makeText(
                     context,
-                    if (started) "Téléchargement lancé (voir Downloads)" else "Déjà en cours ou téléchargé",
+                    if (started) trLang(detailLang, "Download started (see Downloads)", "Téléchargement lancé (voir Downloads)")
+                    else trLang(detailLang, "Already downloading or saved", "Déjà en cours ou téléchargé"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1183,7 +1194,8 @@ fun VodFullDetailScreen(
             )
             Toast.makeText(
                 context,
-                if (started) "Téléchargement lancé : $title" else "Déjà téléchargé ou en cours",
+                if (started) "${trLang(detailLang, "Download started", "Téléchargement lancé")}: $title"
+                else trLang(detailLang, "Already downloading or saved", "Déjà téléchargé ou en cours"),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -1301,7 +1313,7 @@ fun VodFullDetailScreen(
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
-                        Text("Chargement des informations complètes...", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                        Text(tr("Loading full details...", "Chargement des informations complètes..."), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                     }
                 }
 
@@ -1330,7 +1342,7 @@ fun VodFullDetailScreen(
                                     .padding(vertical = 2.dp, horizontal = 2.dp)
                             ) {
                                 Text(
-                                    text = if (expandSynopsis) "Voir moins" else "Voir plus",
+                                    text = if (expandSynopsis) tr("Show less", "Voir moins") else tr("Show more", "Voir plus"),
                                     color = DiamondProColors.GoldPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -1347,10 +1359,10 @@ fun VodFullDetailScreen(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (director.isNotBlank()) DetailKeyValueLine("Réalisateur", director)
-                    if (cast.isNotBlank()) DetailKeyValueLine("Casting", cast)
-                    if (genre.contains(",")) DetailKeyValueLine("Genres", genre)
-                    if (country.isNotBlank()) DetailKeyValueLine("Pays", country)
+                    if (director.isNotBlank()) DetailKeyValueLine(tr("Director", "Réalisateur"), director)
+                    if (cast.isNotBlank()) DetailKeyValueLine(tr("Cast", "Casting"), cast)
+                    if (genre.contains(",")) DetailKeyValueLine(tr("Genres", "Genres"), genre)
+                    if (country.isNotBlank()) DetailKeyValueLine(tr("Country", "Pays"), country)
                 }
 
                 if (!isSeries) {
@@ -1366,7 +1378,7 @@ fun VodFullDetailScreen(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(14.dp))
-                                Text("Watched", color = DiamondProColors.Emerald, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(tr("Watched", "Vu"), color = DiamondProColors.Emerald, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                             }
                         } else if (savedResumeMs > 15_000L) {
                             val durMs = movieProgress?.durationMs ?: 0L
@@ -1399,9 +1411,9 @@ fun VodFullDetailScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = when {
-                                        !movieIsWatched && savedResumeMs > 15_000L -> "Resume (${formatDurationMs(savedResumeMs)})"
-                                        movieIsWatched -> "Watch Again"
-                                        else -> "Regarder"
+                                        !movieIsWatched && savedResumeMs > 15_000L -> "${tr("Resume", "Reprendre")} (${formatDurationMs(savedResumeMs)})"
+                                        movieIsWatched -> tr("Watch Again", "Revoir")
+                                        else -> tr("Watch", "Regarder")
                                     },
                                     color = Color.White,
                                     fontWeight = FontWeight.ExtraBold,
@@ -1419,9 +1431,9 @@ fun VodFullDetailScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = when (currentDownload?.status) {
-                                        DownloadStatus.COMPLETED -> "Hors-ligne"
+                                        DownloadStatus.COMPLETED -> tr("Offline", "Hors-ligne")
                                         DownloadStatus.DOWNLOADING -> "${currentDownload?.progressPercent ?: 0}%"
-                                        else -> "Télécharger"
+                                        else -> tr("Download", "Télécharger")
                                     },
                                     color = Color.White,
                                     fontSize = 12.sp,
@@ -1545,7 +1557,7 @@ fun VodFullDetailScreen(
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
                             ) {
                                 Text(
-                                    text = "Saison $s",
+                                    text = "${tr("Season", "Saison")} $s",
                                     color = if (active) DiamondProColors.NeonCyan else Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
@@ -1598,7 +1610,8 @@ fun VodFullDetailScreen(
                                     )
                                     Toast.makeText(
                                         context,
-                                        if (started) "Téléchargement S${ep.seasonNumber}E${ep.episodeNum} démarré" else "Déjà en cours ou téléchargé",
+                                        if (started) "${trLang(detailLang, "Download started", "Téléchargement démarré")} S${ep.seasonNumber}E${ep.episodeNum}"
+                                        else trLang(detailLang, "Already downloading or saved", "Déjà en cours ou téléchargé"),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -1614,7 +1627,10 @@ fun VodFullDetailScreen(
                             modifier = Modifier.fillMaxWidth().diamondFocusable(RoundedCornerShape(10.dp))
                         ) {
                             Text(
-                                text = "Afficher plus d'épisodes (${seasonEpisodes.size - visibleEpisodesCap} restants)",
+                                text = tr(
+                                    "Show more episodes (${seasonEpisodes.size - visibleEpisodesCap} remaining)",
+                                    "Afficher plus d'épisodes (${seasonEpisodes.size - visibleEpisodesCap} restants)"
+                                ),
                                 color = DiamondProColors.GoldPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -1624,7 +1640,7 @@ fun VodFullDetailScreen(
                 }
             } else if (!loading) {
                 Text(
-                    text = "Aucun épisode trouvé sur le serveur pour cette série.",
+                    text = tr("No episodes found on server for this series.", "Aucun épisode trouvé sur le serveur pour cette série."),
                     color = DiamondProColors.TextSecondary,
                     fontSize = 13.sp
                 )
@@ -2243,7 +2259,7 @@ private fun EpisodeCardRow(
                 )
             } else {
                 Text(
-                    text = "$seriesTitle · Saison ${episode.seasonNumber}",
+                    text = "$seriesTitle · ${tr("Season", "Saison")} ${episode.seasonNumber}",
                     color = DiamondProColors.TextMuted,
                     fontSize = 11.sp,
                     maxLines = 1,

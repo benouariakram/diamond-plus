@@ -33,17 +33,18 @@ import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
+import com.diamondplus.player.ui.theme.tr
 import com.diamondplus.player.ui.theme.tvFocusableClickable
 import java.io.File
 import java.util.Locale
 
-private enum class DownloadFilter(val label: String) {
-    ALL("All"),
-    ACTIVE("Active"),
-    SAVED("Saved"),
-    MOVIES("Movies"),
-    SERIES("Series"),
-    ATTENTION("Needs attention")
+private enum class DownloadFilter(val labelEn: String, val labelFr: String) {
+    ALL("All", "Tous"),
+    ACTIVE("Active", "Actifs"),
+    SAVED("Saved", "Sauvegardés"),
+    MOVIES("Movies", "Films"),
+    SERIES("Series", "Séries"),
+    ATTENTION("Failed", "Échecs")
 }
 
 private fun formatFileSize(bytes: Long): String {
@@ -140,14 +141,14 @@ fun DownloadsProScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Downloads",
+                        text = tr("Downloads", "Téléchargements"),
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
                 Text(
-                    text = "Offline library · Films & Séries hors-ligne",
+                    text = tr("Offline library · Movies & Series", "Bibliothèque hors-ligne · Films & Séries"),
                     color = DiamondProColors.TextSecondary,
                     fontSize = 11.sp
                 )
@@ -191,7 +192,7 @@ fun DownloadsProScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = filter.label,
+                        text = tr(filter.labelEn, filter.labelFr),
                         color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -259,10 +260,11 @@ fun DownloadsProScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (item.status == DownloadStatus.COMPLETED) {
+                                val offlineLabel = tr("Play offline", "Lecture hors-ligne")
                                 OutlinedButton(
                                     onClick = {
                                         val fileUri = File(item.localFilePath).toURI().toString()
-                                        onPlayOffline(item.title, "Lecture hors-ligne", fileUri, item.id)
+                                        onPlayOffline(item.title, offlineLabel, fileUri, item.id)
                                     },
                                     colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
                                     border = BorderStroke(1.25.dp, DiamondProColors.GoldPrimary),
@@ -276,7 +278,7 @@ fun DownloadsProScreen(
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Lire", color = DiamondProColors.GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(tr("Play", "Lire"), color = DiamondProColors.GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             } else if (item.status == DownloadStatus.DOWNLOADING) {
                                 OutlinedButton(
@@ -306,7 +308,7 @@ fun DownloadsProScreen(
                                         showFocusGlow = false
                                     )
                                 ) {
-                                    Text("Réessayer", color = DiamondProColors.GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(tr("Retry", "Réessayer"), color = DiamondProColors.GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
 
@@ -323,7 +325,7 @@ fun DownloadsProScreen(
                                         showFocusGlow = false
                                     )
                             ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Delete, contentDescription = tr("Delete", "Supprimer"), tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -418,15 +420,15 @@ fun DownloadsProScreen(
                                 )
                                 val speedStr = when {
                                     item.speedBytesPerSec >= 1024L * 1024L ->
-                                        String.format(Locale.US, "%.1f Mo/s", item.speedBytesPerSec / (1024.0 * 1024.0))
+                                        String.format(Locale.US, "%.1f MB/s", item.speedBytesPerSec / (1024.0 * 1024.0))
                                     item.speedBytesPerSec > 0L ->
-                                        String.format(Locale.US, "%d Ko/s", item.speedBytesPerSec / 1024L)
+                                        String.format(Locale.US, "%d KB/s", item.speedBytesPerSec / 1024L)
                                     else -> ""
                                 }
                                 val sizeStr = if (item.totalBytes > 0L) {
                                     "${formatFileSize(item.downloadedBytes)} / ${formatFileSize(item.totalBytes)}"
                                 } else {
-                                    "Téléchargement... ${formatFileSize(item.downloadedBytes)}"
+                                    "${tr("Downloading...", "Téléchargement...")} ${formatFileSize(item.downloadedBytes)}"
                                 }
                                 Text(
                                     text = listOfNotNull(sizeStr, speedStr.takeIf { it.isNotBlank() }).joinToString(" · "),
@@ -435,7 +437,7 @@ fun DownloadsProScreen(
                                 )
                             } else if (item.status == DownloadStatus.COMPLETED) {
                                 Text(
-                                    text = "Prêt hors-ligne · ${formatFileSize(item.downloadedBytes)}",
+                                    text = "${tr("Ready offline", "Prêt hors-ligne")} · ${formatFileSize(item.downloadedBytes)}",
                                     color = DiamondProColors.Emerald,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium

@@ -33,6 +33,8 @@ import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.EpgProgramEntity
+import com.diamondplus.player.data.local.SavedPlaylistConfig
+import com.diamondplus.player.data.remote.AudioLanguagePriority
 import com.diamondplus.player.data.remote.MatchedSportsChannel
 import com.diamondplus.player.data.remote.SportCategory
 import com.diamondplus.player.data.remote.SportsDayOption
@@ -75,6 +77,7 @@ fun SportsHubScreen(
     allChannels: List<ChannelEntity>,
     categories: List<CategoryEntity>,
     epgPrograms: List<EpgProgramEntity>,
+    activePlaylist: SavedPlaylistConfig? = null,
     favoriteTeams: Set<String> = emptySet(),
     favoriteLeagues: Set<String> = emptySet(),
     onToggleFavoriteTeam: (String) -> Unit = {},
@@ -167,8 +170,8 @@ fun SportsHubScreen(
         isLoadingMatches = false
     }
 
-    // Fetch rich match stats + full matched playlist channels whenever selectedMatch changes
-    LaunchedEffect(selectedMatch?.id, allChannels.size, epgPrograms.size) {
+    // Fetch rich match stats + strictly verified EPG Guide & PPV channels (sorted EN -> AR -> FR -> ES)
+    LaunchedEffect(selectedMatch?.id, allChannels.size, epgPrograms.size, activePlaylist?.id) {
         val target = selectedMatch ?: run {
             matchDetail = null
             matchedChannels = emptyList()
@@ -186,7 +189,9 @@ fun SportsHubScreen(
                     detail = detailRes,
                     allChannels = allChannels,
                     categories = categories,
-                    epgPrograms = epgPrograms
+                    epgPrograms = epgPrograms,
+                    activePlaylist = activePlaylist,
+                    allowLiveEpgProbe = true
                 )
             }.getOrDefault(emptyList())
         }
@@ -252,6 +257,13 @@ fun SportsHubScreen(
         )
     }
 
+    LaunchedEffect(filteredMatches) {
+        val cur = selectedMatch
+        if (filteredMatches.isNotEmpty() && (cur == null || filteredMatches.none { it.id == cur.id })) {
+            selectedMatch = filteredMatches.firstOrNull { it.isLive } ?: filteredMatches.first()
+        }
+    }
+
     val liveMultiscreenChannels = remember(matches, bestChannelByMatchId) {
         matches
             .filter { it.isLive }
@@ -273,13 +285,17 @@ fun SportsHubScreen(
                 .asSequence()
                 .filter { it.id !in matchedIds && (it.name.lowercase().contains(q) || it.currentProgramTitle.lowercase().contains(q)) }
                 .take(25)
-                .map {
+                .map { ch ->
+                    val catName = categories.firstOrNull { c -> c.id == ch.categoryId }?.name.orEmpty()
                     MatchedSportsChannel(
-                        channel = it,
+                        channel = ch,
                         matchReason = "Playlist Search",
-                        epgProgramTitle = it.currentProgramTitle
+                        epgProgramTitle = ch.currentProgramTitle,
+                        audioLanguage = sportsManager.detectAudioLanguage(ch.name, catName),
+                        isPpv = "ppv" in ch.name.lowercase() || "ppv" in catName.lowercase()
                     )
                 }
+                .sortedBy { it.audioLanguage.rank }
                 .toList()
             filteredMatched + extraFromAll
         }
@@ -407,8 +423,8 @@ fun SportsHubScreen(
                                 shape = RoundedCornerShape(99.dp)
                             )
                             .tvFocusableClickable(shape = RoundedCornerShape(99.dp)) {
-                                activeFilter = tab
-                                if (tab == SportsTabFilter.FAVORITES) {
+                                if (activeFilter != tab) {
+                                    activeFilter = tab
                                     selectedLeagueFilter = null
                                 }
                                 if (isCompact) mobileShowDetail = false
@@ -1527,20 +1543,32 @@ private fun SportsMatchDetailPane(
                 }
             }
 
-            Text(
-                text = tr(
-                    "Playlist Channels Having This Match (${displayedChannels.size})",
-                    "Chaînes de votre playlist pour ce match (${displayedChannels.size})"
-                ),
-                color = DiamondProColors.NeonCyan,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = tr(
+                        "Verified EPG Guide & PPV Channels (${displayedChannels.size})",
+                        "Chaînes vérifiées Guide EPG & PPV (${displayedChannels.size})"
+                    ),
+                    color = DiamondProColors.NeonCyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (isLoadingDetail) {
+                        tr("Scanning TV Guide (EPG) & PPV channels...", "Analyse du Guide TV (EPG) et des chaînes PPV...")
+                    } else {
+                        tr("Audio Order: 1. EN · 2. AR · 3. FR · 4. ES", "Ordre Audio : 1. EN · 2. AR · 3. FR · 4. ES")
+                    },
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
 
             DiamondSearchBar(
                 query = channelFilterQuery,
                 onQueryChange = onChannelFilterChange,
-                placeholder = tr("Search any channel (beIN, Sky, DAZN, Canal...)...", "Chercher une chaîne (beIN, Canal, DAZN, RMC...)..."),
+                placeholder = tr("Search any channel (PPV, Sky, beIN, Canal, DAZN)...", "Chercher une chaîne (PPV, Sky, beIN, Canal, DAZN)..."),
                 modifier = Modifier.fillMaxWidth(),
                 height = 38.dp
             )
@@ -1556,10 +1584,17 @@ private fun SportsMatchDetailPane(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = tr(
-                            "No automatic channel match found. Type a channel name above (e.g. beIN, Sky, DAZN, Canal) to search your full playlist.",
-                            "Aucune correspondance automatique trouvée. Tapez un nom de chaîne ci-dessus (ex: beIN, Canal, DAZN, Sky) pour chercher dans votre playlist."
-                        ),
+                        text = if (isLoadingDetail) {
+                            tr(
+                                "Searching your TV Guide (EPG) and PPV channels for this match...",
+                                "Recherche de ce match dans votre Guide TV (EPG) et vos chaînes PPV..."
+                            )
+                        } else {
+                            tr(
+                                "No channel confirmed in your EPG Guide or PPV list for this match yet. Type a channel name above to search manually.",
+                                "Aucune chaîne confirmée dans votre Guide EPG ou liste PPV pour ce match. Tapez un nom de chaîne ci-dessus pour rechercher manuellement."
+                            )
+                        },
                         color = DiamondProColors.TextSecondary,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center
@@ -1647,23 +1682,64 @@ private fun MatchedSportsChannelRow(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                text = ch.name,
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                val (badgeBg, badgeTxt) = when (matched.audioLanguage) {
+                    AudioLanguagePriority.ENGLISH -> Color(0x2E00E5FF) to DiamondProColors.NeonCyan
+                    AudioLanguagePriority.ARABIC -> Color(0x2E10B981) to DiamondProColors.Emerald
+                    AudioLanguagePriority.FRENCH -> Color(0x2E818CF8) to Color(0xFFA5B4FC)
+                    AudioLanguagePriority.SPANISH -> Color(0x2EF59E0B) to Color(0xFFFCD34D)
+                    AudioLanguagePriority.OTHER -> DiamondProColors.SurfaceCard to DiamondProColors.TextSecondary
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(badgeBg)
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = matched.audioLanguage.code,
+                        color = badgeTxt,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                if (matched.isPpv) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0x33EC4899))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "PPV",
+                            color = Color(0xFFF9A8D4),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+                Text(
+                    text = ch.name,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
             Text(
                 text = if (matched.epgProgramTitle.isNotBlank()) {
                     "${matched.matchReason} · ${matched.epgProgramTitle}"
                 } else {
                     matched.matchReason
                 },
-                color = if (matched.matchReason.startsWith("EPG")) DiamondProColors.Emerald else DiamondProColors.TextSecondary,
+                color = if ("EPG" in matched.matchReason || "Guide" in matched.matchReason) DiamondProColors.Emerald else DiamondProColors.TextSecondary,
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

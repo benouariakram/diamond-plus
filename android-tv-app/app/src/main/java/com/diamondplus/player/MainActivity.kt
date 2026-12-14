@@ -118,10 +118,10 @@ class MainActivity : ComponentActivity() {
                     .build()
                 enterPictureInPictureMode(params)
             }.onFailure {
-                Toast.makeText(this, "Mode PiP indisponible sur cet appareil", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "PiP mode unavailable on this device", Toast.LENGTH_SHORT).show()
             }
         } else {
-            Toast.makeText(this, "PiP nécessite Android 8.0+", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "PiP requires Android 8.0+", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -808,7 +808,11 @@ private fun DiamondProRootHost(
 
         if ((sigChanged || playlistsChanged) && route != ProRoute.SPLASH_SETUP && route != ProRoute.FULLSCREEN) {
             if (showToastOnPlaylistChange) {
-                Toast.makeText(context, "Mise à jour détectée depuis le portail web — synchronisation...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    trLang(localSettings.language, "Web portal update detected — syncing...", "Mise à jour détectée depuis le portail web — synchronisation..."),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             forceFullNetworkReload = true
             reloadNonce += 1
@@ -959,7 +963,7 @@ private fun DiamondProRootHost(
                 selectedMovieCategoryId = "ALL"
                 selectedSeriesCategoryId = "ALL"
                 activeChannel = bundle.firstLiveChannel ?: mediaDao.getSampleChannels(1).firstOrNull()
-                loadStatusMessage = "Prêt : ${bundle.summary}"
+                loadStatusMessage = "${trLang(effectiveSettings.language, "Ready", "Prêt")}: ${bundle.summary}"
                 val updatedWithCache = effectiveSettings.copy(
                     cachedPlaylistSignature = activeSig,
                     lastCatalogSyncEpochMs = if (canReuseRoomCache && effectiveSettings.lastCatalogSyncEpochMs > 0L) {
@@ -971,12 +975,20 @@ private fun DiamondProRootHost(
                 localSettings = updatedWithCache
                 localPlaylistStore.saveSettings(updatedWithCache)
                 if (!canReuseRoomCache) {
-                    Toast.makeText(context, "Catalogue chargé : ${bundle.summary}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        context,
+                        "${trLang(effectiveSettings.language, "Catalog loaded", "Catalogue chargé")}: ${bundle.summary}",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }.onFailure { err ->
-                val reason = err.message ?: "Impossible de charger la playlist"
-                loadStatusMessage = "Erreur : $reason"
-                Toast.makeText(context, "Erreur playlist : $reason", Toast.LENGTH_LONG).show()
+                val reason = err.message ?: trLang(effectiveSettings.language, "Unable to load playlist", "Impossible de charger la playlist")
+                loadStatusMessage = "${trLang(effectiveSettings.language, "Error", "Erreur")}: $reason"
+                Toast.makeText(
+                    context,
+                    "${trLang(effectiveSettings.language, "Playlist error", "Erreur playlist")}: $reason",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         } else {
             accountInfo = null
@@ -984,7 +996,7 @@ private fun DiamondProRootHost(
             mediaDao.upsertCategories(
                 listOf(
                     CategoryEntity("ALL", "Demo Channel (1)", "live"),
-                    CategoryEntity("FAV", "★ Favoris", "live")
+                    CategoryEntity("FAV", "★ Favorites", "live")
                 )
             )
             val demoChannel = ChannelEntity(
@@ -994,15 +1006,15 @@ private fun DiamondProRootHost(
                 logoUrl = "",
                 streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
                 epgChannelId = "epg_1",
-                currentProgramTitle = "Ajoutez votre lien M3U ou Xtream dans Playlists",
-                nextProgramTitle = "Portail Web ou + Add Playlist"
+                currentProgramTitle = trLang(effectiveSettings.language, "Add your M3U or Xtream link in Playlists", "Ajoutez votre lien M3U ou Xtream dans Playlists"),
+                nextProgramTitle = trLang(effectiveSettings.language, "Web Portal or + Add Playlist", "Portail Web ou + Add Playlist")
             )
             mediaDao.upsertChannels(listOf(demoChannel))
             activeChannel = demoChannel
             loadStatusMessage = if (cloudResult.synced) {
-                "Cloud synchronisé · Ajoutez une playlist"
+                trLang(effectiveSettings.language, "Cloud synced · Add a playlist", "Cloud synchronisé · Ajoutez une playlist")
             } else {
-                "Ajoutez votre playlist M3U / Xtream"
+                trLang(effectiveSettings.language, "Add your M3U / Xtream playlist", "Ajoutez votre playlist M3U / Xtream")
             }
             delay(200)
         }
@@ -1143,7 +1155,11 @@ private fun DiamondProRootHost(
                     },
                     onAddPlaylist = { newPl ->
                         val updatedList = localSettings.playlists.map { it.copy(isActive = false) } + newPl
-                        Toast.makeText(context, "Playlist ajoutée et synchronisée avec le portail web...", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            trLang(localSettings.language, "Playlist added and synced with web portal...", "Playlist ajoutée et synchronisée avec le portail web..."),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         scope.launch { runCatching { viewModel.pushPlaylistsToCloud(updatedList) } }
                         persistSettingsAndReload(localSettings.copy(playlists = updatedList, cachedPlaylistSignature = ""))
                     },
@@ -1191,11 +1207,15 @@ private fun DiamondProRootHost(
                                 statusLbl != "Expiré" && statusLbl != "Expired"
                             val msg = when {
                                 sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_LIFETIME ->
-                                    "Statut : Licence à vie (Active) !"
+                                    trLang(localSettings.language, "Status: Lifetime License (Active)!", "Statut : Licence à vie (Active) !")
                                 sync.synced && sync.licenseStatus == LicenseStatus.ACTIVE_YEARLY ->
-                                    "Licence 1 An activée !"
-                                nowUnlocked -> "Licence active (${sync.statusNote})"
-                                else -> "Appareil toujours expiré — veuillez activer votre MAC/Key sur le site web."
+                                    trLang(localSettings.language, "1-Year License activated!", "Licence 1 An activée !")
+                                nowUnlocked -> "${trLang(localSettings.language, "Active license", "Licence active")} (${sync.statusNote})"
+                                else -> trLang(
+                                    localSettings.language,
+                                    "Device still expired — please activate your MAC/Key on the website.",
+                                    "Appareil toujours expiré — veuillez activer votre MAC/Key sur le site web."
+                                )
                             }
                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                             if (nowUnlocked) {
@@ -1218,9 +1238,9 @@ private fun DiamondProRootHost(
                 val mgrTarget = categoryManagerTarget
                 if (mgrTarget != null) {
                     val (mgrTitle, mgrCats) = when (mgrTarget) {
-                        "movies" -> "Movies Categories" to movieCategories
-                        "series" -> "Series Categories" to seriesCategories
-                        else -> "Live TV Categories" to liveCategories
+                        "movies" -> trLang(localSettings.language, "Movies Categories", "Catégories Films") to movieCategories
+                        "series" -> trLang(localSettings.language, "Series Categories", "Catégories Séries") to seriesCategories
+                        else -> trLang(localSettings.language, "Live TV Categories", "Catégories Live TV") to liveCategories
                     }
                     CategoryVisibilityEditorScreen(
                         headerTitle = mgrTitle,
@@ -1291,7 +1311,7 @@ private fun DiamondProRootHost(
                             )
                             persistSettingsOnly(cleared)
                             syncUserStateToCloud(settingsOverride = cleared, immediate = true)
-                            Toast.makeText(context, "Historique effacé", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, trLang(localSettings.language, "History cleared", "Historique effacé"), Toast.LENGTH_SHORT).show()
                         },
                         onClearFavorites = {
                             val cleared = localSettings.copy(
@@ -1304,14 +1324,14 @@ private fun DiamondProRootHost(
                                 mediaDao.clearAllVodFavorites()
                             }
                             syncUserStateToCloud(settingsOverride = cleared, immediate = true)
-                            Toast.makeText(context, "Favoris effacés", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, trLang(localSettings.language, "Favorites cleared", "Favoris effacés"), Toast.LENGTH_SHORT).show()
                         },
                         onClearWatchProgress = {
                             val cleared = localSettings.copy(watchProgressMs = emptyMap())
                             persistSettingsOnly(cleared)
                             scope.launch(Dispatchers.IO) { mediaDao.clearWatchProgress() }
                             syncUserStateToCloud(settingsOverride = cleared, progressOverride = emptyList(), immediate = true)
-                            Toast.makeText(context, "Progression réinitialisée", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, trLang(localSettings.language, "Playback progress reset", "Progression réinitialisée"), Toast.LENGTH_SHORT).show()
                         },
                         onClearAllPlaylistsData = {
                             accountInfo = null
@@ -1334,7 +1354,7 @@ private fun DiamondProRootHost(
                             }
                             syncUserStateToCloud(settingsOverride = cleared, progressOverride = emptyList(), immediate = true)
                             persistSettingsAndReload(cleared)
-                            Toast.makeText(context, "Toutes les données ont été réinitialisées", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, trLang(localSettings.language, "All data has been reset", "Toutes les données ont été réinitialisées"), Toast.LENGTH_SHORT).show()
                         },
                         onClose = {
                             categoryManagerTarget = null
@@ -1516,6 +1536,7 @@ private fun DiamondProRootHost(
                     allChannels = sportsCatalogChannels.ifEmpty { allLiveChannels },
                     categories = liveCategories,
                     epgPrograms = sportsEpgPrograms,
+                    activePlaylist = activePlaylist,
                     favoriteTeams = localSettings.favoriteSportsTeams,
                     favoriteLeagues = localSettings.favoriteSportsLeagues,
                     onToggleFavoriteTeam = { team ->
@@ -1909,7 +1930,11 @@ private fun DiamondProRootHost(
                                 playingIsLive = false
                                 playingStartPositionMs = 0L
                                 recordRecentVod(mediaId = nextEp.itemId, seriesId = nextEp.seriesId)
-                                Toast.makeText(context, "Lecture suivante : ${nextEp.title}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    "${trLang(localSettings.language, "Up Next", "Lecture suivante")}: ${nextEp.title}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                     } else {

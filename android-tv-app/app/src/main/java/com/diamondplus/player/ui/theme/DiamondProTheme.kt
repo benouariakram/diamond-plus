@@ -439,7 +439,7 @@ fun CloseCircleButton(
     ) {
         Icon(
             imageVector = Icons.Rounded.Close,
-            contentDescription = "Fermer",
+            contentDescription = tr("Close", "Fermer"),
             tint = Color.White,
             modifier = Modifier.size(18.dp)
         )
@@ -1006,17 +1006,16 @@ fun QrCodeBitmapCard(
 val LocalAppLanguage = compositionLocalOf { "English" }
 
 fun isFrenchLanguage(lang: String): Boolean {
-    val norm = lang.trim().lowercase()
-    return norm.startsWith("fr") || norm.contains("fran")
+    return AppTranslations.resolveLang(lang) == AppLang.FR
 }
 
 fun trLang(lang: String, en: String, fr: String): String {
-    return if (isFrenchLanguage(lang)) fr else en
+    return AppTranslations.translate(lang, en, fr)
 }
 
 @Composable
 fun tr(en: String, fr: String): String {
-    return trLang(LocalAppLanguage.current, en, fr)
+    return AppTranslations.translate(LocalAppLanguage.current, en, fr)
 }
 
 fun copyToClipboard(context: Context, label: String, text: String) {

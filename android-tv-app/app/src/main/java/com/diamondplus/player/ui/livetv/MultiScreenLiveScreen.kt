@@ -43,6 +43,7 @@ import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
+import com.diamondplus.player.ui.theme.tr
 import com.diamondplus.player.ui.theme.tvFocusableClickable
 import okhttp3.OkHttpClient
 
@@ -109,9 +110,9 @@ fun MultiScreenLiveScreen(
                     .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onBack)
                     .padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Back", "Retour"), tint = Color.White, modifier = Modifier.size(22.dp))
                 Text(
-                    text = "Multi-Écran Live TV",
+                    text = tr("Multi-Screen Live TV", "Multi-Écran Live TV"),
                     color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -121,7 +122,7 @@ fun MultiScreenLiveScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(2 to "2 Écrans", 4 to "4 Écrans").forEach { (count, label) ->
+                listOf(2 to tr("2 Screens", "2 Écrans"), 4 to tr("4 Screens", "4 Écrans")).forEach { (count, label) ->
                     val active = screenCount == count
                     Box(
                         modifier = Modifier
@@ -230,7 +231,7 @@ fun MultiScreenLiveScreen(
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Choisir la chaîne — Écran #${targetSlot + 1}",
+                        text = tr("Choose channel — Screen #${targetSlot + 1}", "Choisir la chaîne — Écran #${targetSlot + 1}"),
                         color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
@@ -239,7 +240,7 @@ fun MultiScreenLiveScreen(
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Text(
-                        text = "Fermer ✕",
+                        text = tr("Close ✕", "Fermer ✕"),
                         color = DiamondProColors.TextSecondary,
                         fontSize = 12.sp,
                         modifier = Modifier
@@ -250,7 +251,7 @@ fun MultiScreenLiveScreen(
                 DiamondSearchBar(
                     query = pickerSearch,
                     onQueryChange = { pickerSearch = it },
-                    placeholder = "Filtrer par nom...",
+                    placeholder = tr("Search channel...", "Filtrer par nom..."),
                     modifier = Modifier.fillMaxWidth(),
                     height = 40.dp
                 )
@@ -402,7 +403,7 @@ private fun MultiScreenTile(
             ) {
                 Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(32.dp))
                 Spacer(Modifier.height(6.dp))
-                Text("Ajouter une chaîne", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("Add a channel", "Ajouter une chaîne"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -428,7 +429,7 @@ private fun MultiScreenTile(
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = channel?.name ?: "Écran #${slotIndex + 1}",
+                    text = channel?.name ?: tr("Screen #${slotIndex + 1}", "Écran #${slotIndex + 1}"),
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -438,7 +439,7 @@ private fun MultiScreenTile(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Changer",
+                    text = tr("Change", "Changer"),
                     color = Color(0xFF38BDF8),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,

@@ -74,12 +74,12 @@ private data class LanguageOption(
 private val SUPPORTED_LANGUAGES = listOf(
     LanguageOption("🇬🇧", "English", "English (Default)"),
     LanguageOption("🇫🇷", "Français", "French"),
-    LanguageOption("🇸🇦", "Arabic", "Arabic"),
+    LanguageOption("🇸🇦", "العربية", "Arabic"),
     LanguageOption("🇪🇸", "Español", "Spanish"),
     LanguageOption("🇵🇹", "Português", "Portuguese"),
     LanguageOption("🇮🇹", "Italiano", "Italian"),
-    LanguageOption("🇷🇺", "Russkiy", "Russian"),
-    LanguageOption("🇬🇷", "Ellinika", "Greek")
+    LanguageOption("🇷🇺", "Русский", "Russian"),
+    LanguageOption("🇬🇷", "Ελληνικά", "Greek")
 )
 
 // ============================================================================
@@ -484,8 +484,8 @@ private fun AccountSettingsPane(
                     )
                 }
                 if (accountInfo != null) {
-                    val isFr = isFrenchLanguage(LocalAppLanguage.current)
-                    val expDateText = formatEpochSecDate(accountInfo.expDateEpochSec, isFr)
+                    val curLang = LocalAppLanguage.current
+                    val expDateText = formatEpochSecDate(accountInfo.expDateEpochSec, curLang)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("Username", "Identifiant"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                         Spacer(Modifier.width(12.dp))
@@ -648,8 +648,13 @@ private fun EpgAndTmdbSettingsPane(
     var testingSpeed by remember { mutableStateOf(false) }
     val systemZone = remember { ZoneId.systemDefault().id }
 
+    val curLang = LocalAppLanguage.current
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SettingsPaneHeader("Guide TV (EPG) & Lecteur Media3", "Synchronisation horaire locale, décodeur vidéo et enrichissement TMDB", onClose)
+        SettingsPaneHeader(
+            tr("TV Guide (EPG) & Media3 Player", "Guide TV (EPG) & Lecteur Media3"),
+            tr("Local time sync, video decoder, and TMDB enrichment", "Synchronisation horaire locale, décodeur vidéo et enrichissement TMDB"),
+            onClose
+        )
 
         // EPG Time Shift Card
         Column(
@@ -663,7 +668,7 @@ private fun EpgAndTmdbSettingsPane(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text("Fuseau horaire système détecté", color = DiamondProColors.TextSecondary, fontSize = 11.sp)
+                    Text(tr("Detected system timezone", "Fuseau horaire système détecté"), color = DiamondProColors.TextSecondary, fontSize = 11.sp)
                     Text(systemZone, color = DiamondProColors.Emerald, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(
@@ -673,12 +678,17 @@ private fun EpgAndTmdbSettingsPane(
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     val sign = if (epgShiftHours > 0) "+" else ""
-                    Text("Décalage : ${sign}${epgShiftHours}h", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        tr("Offset: ${sign}${epgShiftHours}h", "Décalage : ${sign}${epgShiftHours}h"),
+                        color = DiamondProColors.GoldPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
 
             Text(
-                "Décalage horaire manuel EPG (Time Shift : -12h à +12h)",
+                tr("Manual EPG Time Shift (-12h to +12h)", "Décalage horaire manuel EPG (Time Shift : -12h à +12h)"),
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
@@ -718,7 +728,7 @@ private fun EpgAndTmdbSettingsPane(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Décodeur Vidéo & Format Live TV", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Video Decoder & Live TV Format", "Décodeur Vidéo & Format Live TV"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf("auto" to "Auto", "hw" to "Hardware (HW)", "sw" to "Software (SW)").forEach { (id, lbl) ->
@@ -773,12 +783,16 @@ private fun EpgAndTmdbSettingsPane(
                     colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceElevated),
                     modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
                 ) {
-                    Text(if (testingSpeed) "Test..." else "Tester latence serveur", color = Color.White, fontSize = 12.sp)
+                    Text(
+                        if (testingSpeed) tr("Testing...", "Test...") else tr("Test Server Latency", "Tester latence serveur"),
+                        color = Color.White,
+                        fontSize = 12.sp
+                    )
                 }
                 val lat = latencyResult
                 if (lat != null) {
                     Text(
-                        text = if (lat >= 0) "Ping : ${lat} ms" else "Serveur injoignable",
+                        text = if (lat >= 0) "Ping: ${lat} ms" else tr("Server unreachable", "Serveur injoignable"),
                         color = if (lat >= 0) DiamondProColors.Emerald else Color(0xFFFCA5A5),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -797,29 +811,36 @@ private fun EpgAndTmdbSettingsPane(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Fallback automatique TMDB (Optionnel)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Automatic TMDB Fallback (Optional)", "Fallback automatique TMDB (Optionnel)"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Si un serveur M3U ne fournit pas les synopsis, notes ou bandes-annonces, saisissez une clé TMDB v3 pour enrichir automatiquement les fiches Films & Séries.",
+                tr(
+                    "If an M3U server does not provide synopses, ratings or trailers, enter a TMDB v3 key to enrich Movies & Series automatically.",
+                    "Si un serveur M3U ne fournit pas les synopsis, notes ou bandes-annonces, saisissez une clé TMDB v3 pour enrichir automatiquement les fiches Films & Séries."
+                ),
                 color = DiamondProColors.TextSecondary,
                 fontSize = 11.sp
             )
             OutlinedTextField(
                 value = tmdbDraft,
                 onValueChange = { tmdbDraft = it },
-                label = { Text("Clé API TMDB v3") },
+                label = { Text(tr("TMDB v3 API Key", "Clé API TMDB v3")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedButton(
                 onClick = {
                     onUpdateTmdbKey(tmdbDraft.trim())
-                    Toast.makeText(context, "Configuration TMDB enregistrée", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        trLang(curLang, "TMDB configuration saved", "Configuration TMDB enregistrée"),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 },
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
                 border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
                 modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
             ) {
-                Text("Enregistrer la clé TMDB", color = DiamondProColors.NeonCyan, fontWeight = FontWeight.Bold)
+                Text(tr("Save TMDB Key", "Enregistrer la clé TMDB"), color = DiamondProColors.NeonCyan, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -852,7 +873,7 @@ private fun CopyValueRow(label: String, value: String, onCopy: () -> Unit) {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(13.dp))
-                Text("Copier", color = DiamondProColors.TextSecondary, fontSize = 11.sp)
+                Text(tr("Copy", "Copier"), color = DiamondProColors.TextSecondary, fontSize = 11.sp)
             }
         }
     }
@@ -864,7 +885,8 @@ private fun LanguageSettingsPane(
     onSelectLanguage: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    val activeOpt = SUPPORTED_LANGUAGES.find { it.nativeName == currentLanguage } ?: SUPPORTED_LANGUAGES.first()
+    val activeResolved = AppTranslations.resolveLang(currentLanguage)
+    val activeOpt = SUPPORTED_LANGUAGES.find { AppTranslations.resolveLang(it.nativeName) == activeResolved } ?: SUPPORTED_LANGUAGES.first()
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SettingsPaneHeader(
@@ -903,7 +925,7 @@ private fun LanguageSettingsPane(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 pair.forEach { lang ->
-                    val selected = lang.nativeName == currentLanguage
+                    val selected = AppTranslations.resolveLang(lang.nativeName) == activeResolved
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -951,12 +973,28 @@ private fun HideCategoriesPane(
     onClose: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        SettingsPaneHeader("Catégories chargées", "Touchez une section pour afficher/masquer ses catégories", onClose)
+        SettingsPaneHeader(
+            tr("Loaded Categories", "Catégories chargées"),
+            tr("Tap a section to show or hide its categories", "Touchez une section pour afficher/masquer ses catégories"),
+            onClose
+        )
 
         val rows = listOf(
-            Triple("live", "Live TV · $liveCount catégories", "Catégories de chaînes en direct synchronisées"),
-            Triple("movies", "Films (VOD) · $moviesCount catégories", "Catégories de films disponibles sans limite"),
-            Triple("series", "Séries · $seriesCount catégories", "Catégories de séries et saisons synchronisées")
+            Triple(
+                "live",
+                tr("Live TV · $liveCount categories", "Live TV · $liveCount catégories"),
+                tr("Synced live channel categories", "Catégories de chaînes en direct synchronisées")
+            ),
+            Triple(
+                "movies",
+                tr("Movies (VOD) · $moviesCount categories", "Films (VOD) · $moviesCount catégories"),
+                tr("Available movie categories", "Catégories de films disponibles sans limite")
+            ),
+            Triple(
+                "series",
+                tr("Series · $seriesCount categories", "Séries · $seriesCount catégories"),
+                tr("Synced series and seasons categories", "Catégories de séries et saisons synchronisées")
+            )
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1011,7 +1049,11 @@ private fun ParentalControlPane(
     var newPinInput by remember { mutableStateOf(pin) }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        SettingsPaneHeader("Contrôle Parental", "Verrouillez automatiquement les catégories adultes et sensibles par code PIN à 4 chiffres", onClose)
+        SettingsPaneHeader(
+            tr("Parental Control", "Contrôle Parental"),
+            tr("Automatically lock adult and sensitive categories with a 4-digit PIN", "Verrouillez automatiquement les catégories adultes et sensibles par code PIN à 4 chiffres"),
+            onClose
+        )
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -1035,8 +1077,13 @@ private fun ParentalControlPane(
                         Icon(Icons.Rounded.Shield, contentDescription = null, tint = if (enabled) DiamondProColors.Emerald else DiamondProColors.TextSecondary, modifier = Modifier.size(18.dp))
                     }
                     Column {
-                        Text("VERROUILLAGE PARENTAL", color = DiamondProColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(if (enabled) "Activé (PIN : ••••)" else "Désactivé", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("PARENTAL LOCK", "VERROUILLAGE PARENTAL"), color = DiamondProColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (enabled) tr("Enabled (PIN: ••••)", "Activé (PIN : ••••)") else tr("Disabled", "Désactivé"),
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
                 Switch(
@@ -1068,8 +1115,8 @@ private fun ParentalControlPane(
                         Icon(Icons.Rounded.Lock, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
                     }
                     Column {
-                        Text("Configurer le Code PIN", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("Définissez un code PIN à 4 chiffres", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                        Text(tr("Configure PIN Code", "Configurer le Code PIN"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Set a 4-digit PIN code", "Définissez un code PIN à 4 chiffres"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                     }
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = DiamondProColors.TextSecondary)
@@ -1089,16 +1136,16 @@ private fun ParentalControlPane(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Définir le code PIN (4 chiffres)", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Set PIN Code (4 digits)", "Définir le code PIN (4 chiffres)"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = newPinInput,
                     onValueChange = { newPinInput = it.filter(Char::isDigit).take(4) },
-                    label = { Text("Code PIN") },
+                    label = { Text(tr("PIN Code", "Code PIN")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { showPinDialog = false }) { Text("Annuler", color = DiamondProColors.TextSecondary) }
+                    TextButton(onClick = { showPinDialog = false }) { Text(tr("Cancel", "Annuler"), color = DiamondProColors.TextSecondary) }
                     Button(
                         onClick = {
                             if (newPinInput.length == 4) {
@@ -1108,7 +1155,7 @@ private fun ParentalControlPane(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
                     ) {
-                        Text("Valider", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
+                        Text(tr("Confirm", "Valider"), color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1128,8 +1175,24 @@ private fun ClearDataPane(
     onClose: () -> Unit
 ) {
     val isCompactClear = rememberDeviceLayoutClass() == DeviceLayoutClass.COMPACT_PORTRAIT
+    val recentTitle = tr("Recent History", "Historique récent")
+    val recentDesc = tr("Clears the list of recently watched channels", "Efface la liste des dernières chaînes regardées")
+    val recentBtn = if (recentCount > 0) tr("Clear ($recentCount)", "Effacer ($recentCount)") else tr("Empty", "Vide")
+
+    val favTitle = tr("Favorites", "Favoris")
+    val favDesc = tr("Removes all Live TV, Movies, and Series favorites", "Supprime tous vos favoris Live TV, Films et Séries")
+    val favBtn = if (favoritesCount > 0) tr("Clear ($favoritesCount)", "Effacer ($favoritesCount)") else tr("Empty", "Vide")
+
+    val progTitle = tr("Resume Playback", "Reprendre la lecture")
+    val progDesc = tr("Resets saved playback positions for Movies & Series", "Réinitialise les positions sauvegardées des Films & Séries")
+    val progBtn = if (watchProgressCount > 0) tr("Clear ($watchProgressCount)", "Effacer ($watchProgressCount)") else tr("Empty", "Vide")
+
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        SettingsPaneHeader("Données & Cache", "Nettoyez votre historique, vos favoris ou le cache local", onClose)
+        SettingsPaneHeader(
+            tr("Data & Cache", "Données & Cache"),
+            tr("Clean your watch history, favorites, or local cache", "Nettoyez votre historique, vos favoris ou le cache local"),
+            onClose
+        )
 
         if (isCompactClear) {
             Column(
@@ -1137,23 +1200,23 @@ private fun ClearDataPane(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ClearMetricCard(
-                    title = "Historique récent",
-                    description = "Efface la liste des dernières chaînes regardées",
-                    buttonText = if (recentCount > 0) "Effacer ($recentCount)" else "Vide",
+                    title = recentTitle,
+                    description = recentDesc,
+                    buttonText = recentBtn,
                     onClick = onClearRecent,
                     modifier = Modifier.fillMaxWidth()
                 )
                 ClearMetricCard(
-                    title = "Favoris",
-                    description = "Supprime tous vos favoris Live TV, Films et Séries",
-                    buttonText = if (favoritesCount > 0) "Effacer ($favoritesCount)" else "Vide",
+                    title = favTitle,
+                    description = favDesc,
+                    buttonText = favBtn,
                     onClick = onClearFavorites,
                     modifier = Modifier.fillMaxWidth()
                 )
                 ClearMetricCard(
-                    title = "Reprendre la lecture",
-                    description = "Réinitialise les positions sauvegardées des Films & Séries",
-                    buttonText = if (watchProgressCount > 0) "Effacer ($watchProgressCount)" else "Vide",
+                    title = progTitle,
+                    description = progDesc,
+                    buttonText = progBtn,
                     onClick = onClearProgress,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1164,23 +1227,23 @@ private fun ClearDataPane(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ClearMetricCard(
-                    title = "Historique récent",
-                    description = "Efface la liste des dernières chaînes regardées",
-                    buttonText = if (recentCount > 0) "Effacer ($recentCount)" else "Vide",
+                    title = recentTitle,
+                    description = recentDesc,
+                    buttonText = recentBtn,
                     onClick = onClearRecent,
                     modifier = Modifier.weight(1f)
                 )
                 ClearMetricCard(
-                    title = "Favoris",
-                    description = "Supprime tous vos favoris Live TV, Films et Séries",
-                    buttonText = if (favoritesCount > 0) "Effacer ($favoritesCount)" else "Vide",
+                    title = favTitle,
+                    description = favDesc,
+                    buttonText = favBtn,
                     onClick = onClearFavorites,
                     modifier = Modifier.weight(1f)
                 )
                 ClearMetricCard(
-                    title = "Reprendre la lecture",
-                    description = "Réinitialise les positions sauvegardées des Films & Séries",
-                    buttonText = if (watchProgressCount > 0) "Effacer ($watchProgressCount)" else "Vide",
+                    title = progTitle,
+                    description = progDesc,
+                    buttonText = progBtn,
                     onClick = onClearProgress,
                     modifier = Modifier.weight(1f)
                 )
@@ -1218,9 +1281,12 @@ private fun ClearDataPane(
                         Icon(Icons.Rounded.Delete, contentDescription = null, tint = DiamondProColors.Crimson, modifier = Modifier.size(18.dp))
                     }
                     Column {
-                        Text("Tout réinitialiser", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Reset Everything", "Tout réinitialiser"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "Supprime playlists locales, cache Room, favoris et progression",
+                            text = tr(
+                                "Deletes local playlists, Room cache, favorites, and watch progress",
+                                "Supprime playlists locales, cache Room, favoris et progression"
+                            ),
                             color = DiamondProColors.TextSecondary,
                             fontSize = 11.sp,
                             lineHeight = 15.sp
@@ -1237,7 +1303,7 @@ private fun ClearDataPane(
                             .tvFocusableClickable(shape = RoundedCornerShape(8.dp), onClick = onClearAll)
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
-                        Text("Tout effacer", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Erase All", "Tout effacer"), color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1252,7 +1318,7 @@ private fun ClearDataPane(
                         .padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Tout effacer", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Erase All", "Tout effacer"), color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1303,24 +1369,24 @@ private fun ClearMetricCard(
     }
 }
 
-private fun formatEpochSecDate(epochSec: Long, isFr: Boolean): String {
-    if (epochSec <= 0L) return if (isFr) "Illimitée" else "Unlimited"
+private fun formatEpochSecDate(epochSec: Long, rawLang: String): String {
+    if (epochSec <= 0L) return trLang(rawLang, "Unlimited", "Illimitée")
     return runCatching {
-        val locale = if (isFr) Locale.FRENCH else Locale.ENGLISH
+        val locale = AppTranslations.localeFor(rawLang)
         val fmt = DateTimeFormatter.ofPattern("dd MMM yyyy · HH:mm", locale)
             .withZone(ZoneId.systemDefault())
         fmt.format(Instant.ofEpochSecond(epochSec))
     }.getOrElse {
-        if (isFr) "Illimitée" else "Unlimited"
+        trLang(rawLang, "Unlimited", "Illimitée")
     }
 }
 
-private fun formatDeviceExpirationDate(rawExpiresAt: String, isLifetime: Boolean, isFr: Boolean): String {
-    if (isLifetime) return if (isFr) "Illimitée (À vie)" else "Unlimited (Lifetime)"
+private fun formatDeviceExpirationDate(rawExpiresAt: String, isLifetime: Boolean, rawLang: String): String {
+    if (isLifetime) return trLang(rawLang, "Unlimited (Lifetime)", "Illimitée (À vie)")
     val cleaned = rawExpiresAt.trim()
-    if (cleaned.isBlank()) return if (isFr) "Essai 15 jours" else "15-Day Trial"
+    if (cleaned.isBlank()) return trLang(rawLang, "15-Day Trial", "Essai 15 jours")
     return runCatching {
-        val locale = if (isFr) Locale.FRENCH else Locale.ENGLISH
+        val locale = AppTranslations.localeFor(rawLang)
         val instant = if (cleaned.contains("T")) {
             Instant.parse(cleaned)
         } else {
@@ -1353,7 +1419,7 @@ fun AccountInfoProScreen(
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
-    val isFr = isFrenchLanguage(LocalAppLanguage.current)
+    val curLang = LocalAppLanguage.current
     var refreshing by remember { mutableStateOf(false) }
 
     val iptvStatus = accountInfo?.status?.ifBlank {
@@ -1363,7 +1429,7 @@ fun AccountInfoProScreen(
         iptvStatus.equals("Expired", ignoreCase = true) ||
         iptvStatus.equals("Disabled", ignoreCase = true)
     val iptvExpiryDateText = if (accountInfo != null) {
-        formatEpochSecDate(accountInfo.expDateEpochSec, isFr)
+        formatEpochSecDate(accountInfo.expDateEpochSec, curLang)
     } else if (activePlaylist?.type.equals("xtream", ignoreCase = true)) {
         tr("Tap Refresh to check server", "Cliquez sur Actualiser pour vérifier")
     } else if (activePlaylist != null) {
@@ -1372,7 +1438,7 @@ fun AccountInfoProScreen(
         tr("No active playlist", "Aucune playlist active")
     }
 
-    val licenseExpiryDateText = formatDeviceExpirationDate(licenseExpiresAtRaw, isLifetime, isFr)
+    val licenseExpiryDateText = formatDeviceExpirationDate(licenseExpiresAtRaw, isLifetime, curLang)
 
     @Composable
     fun InfoKeyValRow(label: String, value: String, valueColor: Color = Color.White) {
@@ -1494,7 +1560,7 @@ fun AccountInfoProScreen(
                 if (accountInfo.createdAtEpochSec > 0L) {
                     InfoKeyValRow(
                         label = tr("Created Date", "Date de création"),
-                        value = formatEpochSecDate(accountInfo.createdAtEpochSec, isFr)
+                        value = formatEpochSecDate(accountInfo.createdAtEpochSec, curLang)
                     )
                 }
             }

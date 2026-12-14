@@ -70,7 +70,7 @@ class DiamondMainViewModel @Inject constructor(
             _startupState.value = AppStartupState.Ready(
                 credentials = credentials,
                 licenseStatus = if (sync.synced) sync.licenseStatus else LicenseStatus.TRIAL_7_DAYS,
-                expiresAt = if (sync.synced) sync.expiresAt else "Essai 15 jours",
+                expiresAt = if (sync.synced) sync.expiresAt else "15-Day Trial",
                 parentalPin = if (sync.synced) sync.parentalPin else "0000",
                 playlists = sync.playlists,
                 cloudSynced = sync.synced,

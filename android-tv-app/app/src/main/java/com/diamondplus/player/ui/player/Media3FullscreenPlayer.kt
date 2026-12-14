@@ -78,9 +78,13 @@ import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.formatRecordingDuration
 import com.diamondplus.player.data.remote.EpgNowNext
+import com.diamondplus.player.ui.theme.AppTranslations
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
+import com.diamondplus.player.ui.theme.LocalAppLanguage
+import com.diamondplus.player.ui.theme.tr
+import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -174,6 +178,7 @@ fun Media3InlineMiniPlayer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val curLang = LocalAppLanguage.current
     var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl.trim()) }
     var autoSwapped by remember(streamUrl) { mutableStateOf(false) }
     var buffering by remember(streamUrl) { mutableStateOf(true) }
@@ -203,12 +208,12 @@ fun Media3InlineMiniPlayer(
         val cleanUrl = activeUrl.trim()
         if (player == null) {
             buffering = false
-            errorMsg = "Lecteur vidéo indisponible"
+            errorMsg = trLang(curLang, "Video player unavailable", "Lecteur vidéo indisponible")
             return@LaunchedEffect
         }
         if (cleanUrl.isBlank()) {
             buffering = false
-            errorMsg = "Flux vidéo vide"
+            errorMsg = trLang(curLang, "Empty video stream", "Flux vidéo vide")
             runCatching { player.stop() }
             return@LaunchedEffect
         }
@@ -224,7 +229,7 @@ fun Media3InlineMiniPlayer(
             player.playWhenReady = true
         }.onFailure { err ->
             buffering = false
-            errorMsg = err.message?.takeIf { it.isNotBlank() } ?: "Erreur de chargement du flux"
+            errorMsg = err.message?.takeIf { it.isNotBlank() } ?: trLang(curLang, "Stream playback error", "Erreur de chargement du flux")
         }
     }
 
@@ -243,7 +248,7 @@ fun Media3InlineMiniPlayer(
                     autoSwapped = true
                     activeUrl = alt
                 } else {
-                    errorMsg = "Erreur flux (${error.errorCodeName})"
+                    errorMsg = "${trLang(curLang, "Stream playback error", "Erreur flux")} (${error.errorCodeName})"
                 }
             }
         }
@@ -346,7 +351,7 @@ fun Media3InlineMiniPlayer(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "Plein écran ⛶",
+                text = tr("Fullscreen ⛶", "Plein écran ⛶"),
                 color = DiamondProColors.NeonCyan,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
@@ -397,6 +402,8 @@ fun Media3FullscreenPlayer(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    val curLang = LocalAppLanguage.current
+    val preferredIsoLang = AppTranslations.resolveLang(curLang).code
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -450,16 +457,20 @@ fun Media3FullscreenPlayer(
     ) { uri ->
         if (uri != null) {
             externalSubtitleUri = uri
-            Toast.makeText(context, "Sous-titres externes (.srt) chargés", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                trLang(curLang, "External subtitles (.srt) loaded", "Sous-titres externes (.srt) chargés"),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
-    val trackSelector = remember {
+    val trackSelector = remember(preferredIsoLang) {
         DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
-                    .setPreferredAudioLanguage("fr")
-                    .setPreferredTextLanguage("fr")
+                    .setPreferredAudioLanguage(preferredIsoLang)
+                    .setPreferredTextLanguage(preferredIsoLang)
             )
         }
     }
@@ -583,13 +594,13 @@ fun Media3FullscreenPlayer(
         val cleanUrl = activeUrl.trim()
         if (player == null) {
             isBuffering = false
-            playbackError = "Lecteur vidéo indisponible sur cet appareil"
+            playbackError = trLang(curLang, "Video player unavailable", "Lecteur vidéo indisponible sur cet appareil")
             controlsVisible = true
             return@LaunchedEffect
         }
         if (cleanUrl.isBlank()) {
             isBuffering = false
-            playbackError = "URL du flux vidéo vide ou invalide"
+            playbackError = trLang(curLang, "Empty video stream", "URL du flux vidéo vide ou invalide")
             controlsVisible = true
             return@LaunchedEffect
         }
@@ -603,7 +614,7 @@ fun Media3FullscreenPlayer(
             externalSubtitleUri?.let { subUri ->
                 val subConfig = MediaItem.SubtitleConfiguration.Builder(subUri)
                     .setMimeType(MimeTypes.APPLICATION_SUBRIP)
-                    .setLanguage("fr")
+                    .setLanguage(preferredIsoLang)
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                     .build()
                 mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
@@ -619,7 +630,7 @@ fun Media3FullscreenPlayer(
             player.playWhenReady = true
         }.onFailure { err ->
             isBuffering = false
-            playbackError = err.message?.takeIf { it.isNotBlank() } ?: "Erreur de lecture du flux"
+            playbackError = err.message?.takeIf { it.isNotBlank() } ?: trLang(curLang, "Stream playback error", "Erreur de lecture du flux")
             controlsVisible = true
         }
     }
@@ -704,7 +715,7 @@ fun Media3FullscreenPlayer(
                     softwareMode = true
                     return
                 }
-                playbackError = "Flux indisponible (${error.errorCodeName})"
+                playbackError = "${trLang(curLang, "Stream playback error", "Flux indisponible")} (${error.errorCodeName})"
                 controlsVisible = true
             }
         }
@@ -753,19 +764,27 @@ fun Media3FullscreenPlayer(
                 putExtra("title", title)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(Intent.createChooser(intent, "Ouvrir avec VLC / MX Player"))
+            context.startActivity(
+                Intent.createChooser(intent, trLang(curLang, "Open with VLC / MX Player", "Ouvrir avec VLC / MX Player"))
+            )
         }.onFailure {
-            Toast.makeText(context, "Aucun lecteur externe (VLC/MX) trouvé.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                trLang(curLang, "No external player (VLC/MX) found.", "Aucun lecteur externe (VLC/MX) trouvé."),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
-    val drawerCategories = remember(liveCategories) {
+    val favCatLabel = tr("★ Favorites", "★ Favoris")
+    val allCatLabel = tr("All Channels", "Toutes les chaînes")
+    val drawerCategories = remember(liveCategories, favCatLabel, allCatLabel) {
         val base = liveCategories.filter { it.id != "RECENT" }.toMutableList()
         if (base.none { it.id == "FAV" }) {
-            base.add(0, CategoryEntity(id = "FAV", name = "★ Favoris", type = "live"))
+            base.add(0, CategoryEntity(id = "FAV", name = favCatLabel, type = "live"))
         }
         if (base.none { it.id == "ALL" }) {
-            base.add(0, CategoryEntity(id = "ALL", name = "Toutes les chaînes", type = "live"))
+            base.add(0, CategoryEntity(id = "ALL", name = allCatLabel, type = "live"))
         }
         base.distinctBy { it.id }
     }
@@ -1047,7 +1066,7 @@ fun Media3FullscreenPlayer(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Chargement rapide...",
+                        text = tr("Fast loading...", "Chargement rapide..."),
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1077,7 +1096,7 @@ fun Media3FullscreenPlayer(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PlayerControlButton(
                         icon = Icons.Rounded.Refresh,
-                        label = "Réessayer",
+                        label = tr("Retry", "Réessayer"),
                         isPrimary = true,
                         onClick = {
                             playbackError = null
@@ -1143,7 +1162,7 @@ fun Media3FullscreenPlayer(
                     // Quick Categories Column (Left)
                     Column(modifier = Modifier.weight(0.40f).fillMaxHeight()) {
                         Text(
-                            "CATÉGORIES",
+                            tr("CATEGORIES", "CATÉGORIES"),
                             color = DiamondProColors.NeonCyan,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -1212,7 +1231,7 @@ fun Media3FullscreenPlayer(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "ZAPPING RAPIDE (${filteredZapChannels.size})",
+                                "${tr("QUICK ZAP", "ZAPPING RAPIDE")} (${filteredZapChannels.size})",
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -1232,7 +1251,7 @@ fun Media3FullscreenPlayer(
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    "Fermer ✕",
+                                    tr("Close ✕", "Fermer ✕"),
                                     color = DiamondProColors.TextSecondary,
                                     fontSize = 11.sp
                                 )
@@ -1247,7 +1266,7 @@ fun Media3FullscreenPlayer(
                                     localZapSearch = q
                                 }
                             },
-                            placeholder = "Rechercher une chaîne...",
+                            placeholder = tr("Search channel...", "Rechercher une chaîne..."),
                             modifier = Modifier.fillMaxWidth(),
                             height = 40.dp
                         )
@@ -1259,7 +1278,10 @@ fun Media3FullscreenPlayer(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Aucune chaîne dans cette catégorie.\nUtilisez ◀ pour changer de catégorie.",
+                                    text = tr(
+                                        "No channels in this category.\nUse ◀ to switch category.",
+                                        "Aucune chaîne dans cette catégorie.\nUtilisez ◀ pour changer de catégorie."
+                                    ),
                                     color = DiamondProColors.TextSecondary,
                                     fontSize = 12.sp
                                 )
@@ -1347,7 +1369,7 @@ fun Media3FullscreenPlayer(
             ) {
                 PlayerControlButton(
                     icon = Icons.Rounded.LockOpen,
-                    label = "Déverrouiller (Verrou)",
+                    label = tr("Unlock", "Déverrouiller"),
                     isPrimary = true,
                     modifier = Modifier.focusRequester(unlockFocusRequester),
                     onClick = {
@@ -1427,7 +1449,7 @@ fun Media3FullscreenPlayer(
                             )
                             if (epgNowNext.nextTitle.isNotBlank()) {
                                 Text(
-                                    text = "À suivre (${epgNowNext.nextStartTime}) : ${epgNowNext.nextTitle}",
+                                    text = "${tr("Up Next", "À suivre")} (${epgNowNext.nextStartTime}): ${epgNowNext.nextTitle}",
                                     color = DiamondProColors.TextSecondary,
                                     fontSize = 11.sp
                                 )
@@ -1440,7 +1462,7 @@ fun Media3FullscreenPlayer(
                         if (isLiveTv) {
                             PlayerControlButton(
                                 icon = Icons.Rounded.List,
-                                label = "Chaînes (OK)",
+                                label = tr("Channels (OK)", "Chaînes (OK)"),
                                 modifier = Modifier.focusProperties { down = topRowDownTarget },
                                 onClick = {
                                     showQuickZap = true
@@ -1450,7 +1472,7 @@ fun Media3FullscreenPlayer(
                         }
                         PlayerControlButton(
                             icon = Icons.Rounded.Lock,
-                            label = "Verrou",
+                            label = tr("Lock", "Verrou"),
                             modifier = Modifier
                                 .focusRequester(lockFocusRequester)
                                 .focusProperties { down = topRowDownTarget },
@@ -1504,7 +1526,7 @@ fun Media3FullscreenPlayer(
                     ) {
                         PlayerControlButton(
                             icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            label = if (isPlaying) "Pause" else "Lecture",
+                            label = if (isPlaying) "Pause" else tr("Play", "Lecture"),
                             isPrimary = true,
                             modifier = Modifier
                                 .focusRequester(pauseFocusRequester)
@@ -1528,7 +1550,7 @@ fun Media3FullscreenPlayer(
                             if (onPlayNextEpisode != null) {
                                 PlayerControlButton(
                                     icon = Icons.Rounded.SkipNext,
-                                    label = "Épisode suivant",
+                                    label = tr("Next Episode", "Épisode suivant"),
                                     modifier = Modifier.focusProperties { up = bottomRowUpTarget },
                                     onClick = {
                                         saveProgressNow(forceCompleted = true)
@@ -1543,9 +1565,9 @@ fun Media3FullscreenPlayer(
                             PlayerControlButton(
                                 icon = if (isRecordingCurrentChannel) Icons.Rounded.Stop else Icons.Rounded.RadioButtonChecked,
                                 label = if (isRecordingCurrentChannel) {
-                                    if (recElapsedText.isNotBlank()) "Stop REC ($recElapsedText)" else "Arrêter REC"
+                                    if (recElapsedText.isNotBlank()) "Stop REC ($recElapsedText)" else tr("Stop REC", "Arrêter REC")
                                 } else {
-                                    "Enregistrer"
+                                    tr("Record", "Enregistrer")
                                 },
                                 accentHighlightColor = Color(0xFFEF4444),
                                 isHighlighted = isRecordingCurrentChannel,
@@ -1559,7 +1581,7 @@ fun Media3FullscreenPlayer(
 
                         PlayerControlButton(
                             icon = Icons.Rounded.Subtitles,
-                            label = "Audio / Sous-titres",
+                            label = tr("Audio / Subtitles", "Audio / Sous-titres"),
                             modifier = Modifier.focusProperties { up = bottomRowUpTarget },
                             onClick = { showTrackDialog = true }
                         )
@@ -1604,7 +1626,7 @@ fun Media3FullscreenPlayer(
 
                         PlayerControlButton(
                             icon = Icons.Rounded.ArrowBack,
-                            label = "Retour",
+                            label = tr("Back", "Retour"),
                             modifier = Modifier.focusProperties { up = bottomRowUpTarget },
                             onClick = {
                                 saveProgressNow()
@@ -1636,7 +1658,7 @@ fun Media3FullscreenPlayer(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "ÉPISODE SUIVANT DANS ${countdownSec}S",
+                            text = tr("NEXT EPISODE IN ${countdownSec}S", "ÉPISODE SUIVANT DANS ${countdownSec}S"),
                             color = DiamondProColors.NeonCyan,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -1665,7 +1687,7 @@ fun Media3FullscreenPlayer(
                     ) {
                         PlayerControlButton(
                             icon = Icons.Rounded.PlayArrow,
-                            label = "Lire maintenant",
+                            label = tr("Play Now", "Lire maintenant"),
                             isPrimary = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -1677,7 +1699,7 @@ fun Media3FullscreenPlayer(
                         )
                         PlayerControlButton(
                             icon = Icons.Rounded.Close,
-                            label = "Annuler",
+                            label = tr("Cancel", "Annuler"),
                             modifier = Modifier.weight(0.75f),
                             onClick = {
                                 nextEpisodeCountdownSec = null
@@ -1992,7 +2014,7 @@ private fun AudioSubtitleTrackDialog(
                     for (tIdx in 0 until group.length) {
                         val fmt = group.getTrackFormat(tIdx)
                         val lang = fmt.language?.uppercase() ?: "UND"
-                        val label = fmt.label?.takeIf { it.isNotBlank() } ?: "Sous-titres $lang"
+                        val label = fmt.label?.takeIf { it.isNotBlank() } ?: "${tr("Subtitles", "Sous-titres")} $lang"
                         list.add(TrackOption(label, gIdx, tIdx, group.isTrackSelected(tIdx), group))
                     }
                 }
@@ -2015,20 +2037,20 @@ private fun AudioSubtitleTrackDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Audio & Sous-titres", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Audio & Subtitles", "Audio & Sous-titres"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .tvFocusableClickable(RoundedCornerShape(8.dp), onClick = onDismiss)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text("Fermer ✕", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                    Text(tr("Close ✕", "Fermer ✕"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
                 }
             }
 
-            Text("PISTES AUDIO", color = DiamondProColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(tr("AUDIO TRACKS", "PISTES AUDIO"), color = DiamondProColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             if (audioTracks.isEmpty()) {
-                Text("Piste audio par défaut active", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                Text(tr("Default audio track active", "Piste audio par défaut active"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
             } else {
                 audioTracks.forEach { opt ->
                     Row(
@@ -2056,7 +2078,7 @@ private fun AudioSubtitleTrackDialog(
             HorizontalDivider(color = DiamondProColors.BorderSubtle)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("SOUS-TITRES", color = DiamondProColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(tr("SUBTITLES", "SOUS-TITRES"), color = DiamondProColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -2067,7 +2089,7 @@ private fun AudioSubtitleTrackDialog(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        "+ Importer .srt",
+                        tr("+ Import .srt", "+ Importer .srt"),
                         color = DiamondProColors.NeonCyan,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -2088,7 +2110,7 @@ private fun AudioSubtitleTrackDialog(
                     }
                     .padding(horizontal = 12.dp, vertical = 9.dp)
             ) {
-                Text("Désactiver les sous-titres", color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                Text(tr("Disable subtitles", "Désactiver les sous-titres"), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
             }
 
             subtitleTracks.forEach { opt ->

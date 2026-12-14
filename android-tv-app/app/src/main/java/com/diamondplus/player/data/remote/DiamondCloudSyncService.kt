@@ -46,7 +46,7 @@ data class CloudUserState(
 data class CloudSyncResult(
     val synced: Boolean,
     val licenseStatus: LicenseStatus = LicenseStatus.TRIAL_7_DAYS,
-    val expiresAt: String = "Essai 15 jours",
+    val expiresAt: String = "15-Day Trial",
     val parentalPin: String = "0000",
     val streamFormat: String = "ts",
     val playerEngine: String = "exoplayer_hw",
@@ -318,31 +318,31 @@ class DiamondCloudSyncService @Inject constructor(
                                 playerEngine = "exoplayer_hw",
                                 playlists = emptyList(),
                                 userState = null,
-                                statusNote = "Appareil enregistré · Prêt pour ajout de playlist sur le portail web",
+                                statusNote = "Device registered · Ready to add playlist on Web Portal",
                                 syncSignature = "trial_7_days|$expiresIso|0000|ts|exoplayer_hw|[]"
                             )
                         } else {
                             CloudSyncResult(
                                 synced = false,
-                                statusNote = "Appareil non encore synchronisé sur le portail web"
+                                statusNote = "Device not yet synced on Web Portal"
                             )
                         }
                     }
                     if (!response.isSuccessful) {
                         return@withContext CloudSyncResult(
                             synced = false,
-                            statusNote = "Sync cloud HTTP ${response.code}"
+                            statusNote = "Cloud sync HTTP ${response.code}"
                         )
                     }
 
                     val rawBody = response.body?.string().orEmpty()
                     if (rawBody.isBlank()) {
-                        return@withContext CloudSyncResult(synced = false, statusNote = "Réponse cloud vide")
+                        return@withContext CloudSyncResult(synced = false, statusNote = "Empty cloud response")
                     }
 
                     val root = JsonParser.parseString(rawBody).asJsonObject
                     val fields = root.getAsJsonObject("fields")
-                        ?: return@withContext CloudSyncResult(synced = false, statusNote = "Champs sync absents")
+                        ?: return@withContext CloudSyncResult(synced = false, statusNote = "Missing sync fields")
 
                     fun fieldString(key: String, fallback: String = ""): String {
                         val node = fields.getAsJsonObject(key) ?: return fallback
@@ -350,7 +350,7 @@ class DiamondCloudSyncService @Inject constructor(
                     }
 
                     val licenseStr = fieldString("licenseType", "trial_7_days")
-                    val expiresAt = fieldString("expiresAt", "15 jours")
+                    val expiresAt = fieldString("expiresAt", "15 days")
                     val parentalPin = fieldString("parentalPin", "0000")
                     val streamFormat = fieldString("streamFormat", "ts").ifBlank { "ts" }
                     val playerEngine = fieldString("playerEngine", "exoplayer_hw").ifBlank { "exoplayer_hw" }
@@ -377,14 +377,14 @@ class DiamondCloudSyncService @Inject constructor(
                         playerEngine = playerEngine,
                         playlists = playlists,
                         userState = parsedUserState,
-                        statusNote = "Cloud synchronisé (${playlists.size} playlist(s))",
+                        statusNote = "Cloud synced (${playlists.size} playlist(s))",
                         syncSignature = signature
                     )
                 }
             }.getOrElse { err ->
                 CloudSyncResult(
                     synced = false,
-                    statusNote = "Hors-ligne: ${err.message ?: "erreur réseau"}"
+                    statusNote = "Offline: ${err.message ?: "network error"}"
                 )
             }
         }

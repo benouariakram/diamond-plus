@@ -113,13 +113,13 @@ class LiveRecordingManager @Inject constructor(
                         item.copy(
                             status = RecordingStatus.FAILED,
                             endedAtMs = System.currentTimeMillis(),
-                            errorMessage = "Enregistrement interrompu"
+                            errorMessage = "Recording interrupted"
                         )
                     }
                 } else if (item.status == RecordingStatus.COMPLETED && (!file.exists() || file.length() == 0L)) {
                     item.copy(
                         status = RecordingStatus.FAILED,
-                        errorMessage = "Fichier local supprimé"
+                        errorMessage = "Local file deleted"
                     )
                 } else {
                     item
@@ -189,7 +189,7 @@ class LiveRecordingManager @Inject constructor(
             id = id,
             channelId = channelId,
             channelName = channelName.ifBlank { "Live TV" },
-            programTitle = programTitle.ifBlank { "Enregistrement en direct" },
+            programTitle = programTitle.ifBlank { "Live recording" },
             logoUrl = logoUrl,
             streamUrl = cleanUrl,
             localFilePath = targetFile.absolutePath,
@@ -316,7 +316,7 @@ class LiveRecordingManager @Inject constructor(
                         }
                         val contentType = response.header("Content-Type").orEmpty()
                         val resolvedUrl = response.request.url.toString()
-                        val body = response.body ?: throw IllegalStateException("Flux live vide")
+                        val body = response.body ?: throw IllegalStateException("Empty live stream")
 
                         if (contentType.contains("mpegurl", ignoreCase = true) ||
                             resolvedUrl.contains(".m3u8", ignoreCase = true)
@@ -343,7 +343,7 @@ class LiveRecordingManager @Inject constructor(
                 wasStoppedManually = true
                 throw ce
             } catch (err: Exception) {
-                failureReason = err.message ?: "Erreur réseau pendant l'enregistrement"
+                failureReason = err.message ?: "Network error while recording"
             } finally {
                 withContext(NonCancellable) {
                     activeJobs.remove(item.id)
@@ -372,7 +372,7 @@ class LiveRecordingManager @Inject constructor(
                                 endedAtMs = endedAt,
                                 durationMs = finalDuration,
                                 recordedBytes = actualBytes,
-                                errorMessage = failureReason ?: "Aucune donnée reçue de la chaîne"
+                                errorMessage = failureReason ?: "No data received from channel"
                             )
                         )
                     }
@@ -522,7 +522,7 @@ class LiveRecordingManager @Inject constructor(
                     consecutiveEmptyPolls += 1
                     targetWaitMs = 1500L
                     if (consecutiveEmptyPolls > 15 && totalBytes == 0L) {
-                        throw IllegalStateException("Flux HLS sans segments disponibles")
+                        throw IllegalStateException("HLS stream has no available segments")
                     }
                 } else {
                     consecutiveEmptyPolls = 0
