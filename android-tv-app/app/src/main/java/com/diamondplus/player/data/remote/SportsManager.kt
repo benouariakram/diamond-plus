@@ -4,6 +4,7 @@ import android.util.Base64
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.EpgProgramEntity
+import com.diamondplus.player.data.local.SavedFavoriteClub
 import com.diamondplus.player.data.local.SavedPlaylistConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -111,6 +112,15 @@ data class MatchedSportsChannel(
     val confidenceScore: Int = 0,
     val audioLanguage: AudioLanguagePriority = AudioLanguagePriority.OTHER,
     val isPpv: Boolean = false
+)
+
+data class FavoriteClubMatchResult(
+    val club: SavedFavoriteClub,
+    val match: SportsMatchItem?,
+    val detail: SportsMatchDetail?,
+    val officialBroadcasters: List<String>,
+    val tvChannels: List<MatchedSportsChannel>,
+    val ppvChannels: List<MatchedSportsChannel>
 )
 
 private data class EspnFeedTarget(
@@ -1295,6 +1305,522 @@ class SportsManager @Inject constructor(
             "peacock" in broadcaster && ("sky sport" in channelName || "usa" in channelName || "nbc" in channelName || "peacock" in channelName) -> true
             "paramount" in broadcaster && ("bein" in channelName || "tnt" in channelName || "cbs" in channelName || "paramount" in channelName) -> true
             else -> false
+        }
+    }
+
+    val popularClubs: List<SavedFavoriteClub> = listOf(
+        SavedFavoriteClub("86", "Real Madrid", "RMA", "https://a.espncdn.com/i/teamlogos/soccer/500/86.png", "soccer/esp.1", "La Liga", "FOOTBALL"),
+        SavedFavoriteClub("83", "Barcelona", "BAR", "https://a.espncdn.com/i/teamlogos/soccer/500/83.png", "soccer/esp.1", "La Liga", "FOOTBALL"),
+        SavedFavoriteClub("1068", "Atlético Madrid", "ATM", "https://a.espncdn.com/i/teamlogos/soccer/500/1068.png", "soccer/esp.1", "La Liga", "FOOTBALL"),
+        SavedFavoriteClub("160", "Paris Saint-Germain", "PSG", "https://a.espncdn.com/i/teamlogos/soccer/500/160.png", "soccer/fra.1", "Ligue 1", "FOOTBALL"),
+        SavedFavoriteClub("176", "Marseille", "OM", "https://a.espncdn.com/i/teamlogos/soccer/500/176.png", "soccer/fra.1", "Ligue 1", "FOOTBALL"),
+        SavedFavoriteClub("167", "Lyon", "OL", "https://a.espncdn.com/i/teamlogos/soccer/500/167.png", "soccer/fra.1", "Ligue 1", "FOOTBALL"),
+        SavedFavoriteClub("174", "AS Monaco", "ASM", "https://a.espncdn.com/i/teamlogos/soccer/500/174.png", "soccer/fra.1", "Ligue 1", "FOOTBALL"),
+        SavedFavoriteClub("359", "Arsenal", "ARS", "https://a.espncdn.com/i/teamlogos/soccer/500/359.png", "soccer/eng.1", "Premier League", "FOOTBALL"),
+        SavedFavoriteClub("382", "Manchester City", "MCI", "https://a.espncdn.com/i/teamlogos/soccer/500/382.png", "soccer/eng.1", "Premier League", "FOOTBALL"),
+        SavedFavoriteClub("364", "Liverpool", "LIV", "https://a.espncdn.com/i/teamlogos/soccer/500/364.png", "soccer/eng.1", "Premier League", "FOOTBALL"),
+        SavedFavoriteClub("360", "Manchester United", "MUN", "https://a.espncdn.com/i/teamlogos/soccer/500/360.png", "soccer/eng.1", "Premier League", "FOOTBALL"),
+        SavedFavoriteClub("363", "Chelsea", "CHE", "https://a.espncdn.com/i/teamlogos/soccer/500/363.png", "soccer/eng.1", "Premier League", "FOOTBALL"),
+        SavedFavoriteClub("367", "Tottenham Hotspur", "TOT", "https://a.espncdn.com/i/teamlogos/soccer/500/367.png", "soccer/eng.1", "Premier League", "FOOTBALL"),
+        SavedFavoriteClub("361", "Newcastle United", "NEW", "https://a.espncdn.com/i/teamlogos/soccer/500/361.png", "soccer/eng.1", "Premier League", "FOOTBALL"),
+        SavedFavoriteClub("132", "Bayern Munich", "BAY", "https://a.espncdn.com/i/teamlogos/soccer/500/132.png", "soccer/ger.1", "Bundesliga", "FOOTBALL"),
+        SavedFavoriteClub("124", "Borussia Dortmund", "BVB", "https://a.espncdn.com/i/teamlogos/soccer/500/124.png", "soccer/ger.1", "Bundesliga", "FOOTBALL"),
+        SavedFavoriteClub("111", "Juventus", "JUV", "https://a.espncdn.com/i/teamlogos/soccer/500/111.png", "soccer/ita.1", "Serie A", "FOOTBALL"),
+        SavedFavoriteClub("103", "AC Milan", "MIL", "https://a.espncdn.com/i/teamlogos/soccer/500/103.png", "soccer/ita.1", "Serie A", "FOOTBALL"),
+        SavedFavoriteClub("110", "Inter Milan", "INT", "https://a.espncdn.com/i/teamlogos/soccer/500/110.png", "soccer/ita.1", "Serie A", "FOOTBALL"),
+        SavedFavoriteClub("114", "Napoli", "NAP", "https://a.espncdn.com/i/teamlogos/soccer/500/114.png", "soccer/ita.1", "Serie A", "FOOTBALL"),
+        SavedFavoriteClub("104", "AS Roma", "ROM", "https://a.espncdn.com/i/teamlogos/soccer/500/104.png", "soccer/ita.1", "Serie A", "FOOTBALL"),
+        SavedFavoriteClub("1929", "Benfica", "BEN", "https://a.espncdn.com/i/teamlogos/soccer/500/1929.png", "soccer/por.1", "Liga Portugal", "FOOTBALL"),
+        SavedFavoriteClub("437", "FC Porto", "POR", "https://a.espncdn.com/i/teamlogos/soccer/500/437.png", "soccer/por.1", "Liga Portugal", "FOOTBALL"),
+        SavedFavoriteClub("929", "Al-Hilal", "HIL", "https://a.espncdn.com/i/teamlogos/soccer/500/929.png", "soccer/ksa.1", "Saudi Pro League", "FOOTBALL"),
+        SavedFavoriteClub("817", "Al-Nassr", "NAS", "https://a.espncdn.com/i/teamlogos/soccer/500/817.png", "soccer/ksa.1", "Saudi Pro League", "FOOTBALL"),
+        SavedFavoriteClub("20232", "Inter Miami CF", "MIA", "https://a.espncdn.com/i/teamlogos/soccer/500/20232.png", "soccer/usa.1", "MLS", "FOOTBALL"),
+        SavedFavoriteClub("13", "Los Angeles Lakers", "LAL", "https://a.espncdn.com/i/teamlogos/nba/500/lal.png", "basketball/nba", "NBA", "NBA"),
+        SavedFavoriteClub("2", "Boston Celtics", "BOS", "https://a.espncdn.com/i/teamlogos/nba/500/bos.png", "basketball/nba", "NBA", "NBA")
+    )
+
+    suspend fun searchClubsOnline(query: String): List<SavedFavoriteClub> = withContext(Dispatchers.IO) {
+        val cleanQ = query.trim()
+        val normQ = normalizeText(cleanQ)
+        if (normQ.isBlank()) return@withContext popularClubs
+
+        val localHits = popularClubs.filter { club ->
+            normalizeText(club.name).contains(normQ) ||
+                normalizeText(club.shortName).contains(normQ) ||
+                normalizeText(club.leagueName).contains(normQ)
+        }
+
+        if (cleanQ.length < 2) return@withContext localHits
+
+        val encoded = URLEncoder.encode(cleanQ, "UTF-8")
+        val url = "https://site.web.api.espn.com/apis/common/v3/search?query=$encoded&type=team&limit=20"
+        val remoteHits = runCatching {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 DiamondsPlus/2.6")
+                .header("Accept", "application/json")
+                .build()
+            val body = fastProbeClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
+            }
+            if (body.isBlank()) return@runCatching emptyList<SavedFavoriteClub>()
+
+            val root = JSONObject(body)
+            val items = root.optJSONArray("items") ?: return@runCatching emptyList<SavedFavoriteClub>()
+            val parsed = ArrayList<SavedFavoriteClub>()
+            for (i in 0 until items.length()) {
+                val it = items.optJSONObject(i) ?: continue
+                val id = it.optString("id").trim()
+                val displayName = it.optString("displayName").trim()
+                val sport = it.optString("sport").trim().lowercase(Locale.US)
+                val league = it.optString("league").trim().lowercase(Locale.US)
+                if (id.isBlank() || displayName.isBlank() || sport.isBlank() || league.isBlank()) continue
+                if (sport !in setOf("soccer", "basketball", "football", "hockey")) continue
+                if (league.contains(".w.") || league.contains("u19") || league.contains("u20") || league == "club.friendly") continue
+
+                val logo = it.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty()
+                val sportType = when (sport) {
+                    "basketball" -> "NBA"
+                    "football", "hockey" -> "US_PRO"
+                    else -> "FOOTBALL"
+                }
+                val prettyLeague = readableLeagueFromSlug(league)
+                parsed.add(
+                    SavedFavoriteClub(
+                        teamId = id,
+                        name = displayName,
+                        shortName = displayName.take(3).uppercase(Locale.US),
+                        logoUrl = logo,
+                        espnSportPath = "$sport/$league",
+                        leagueName = prettyLeague,
+                        sportType = sportType
+                    )
+                )
+            }
+            parsed
+        }.getOrDefault(emptyList())
+
+        (localHits + remoteHits)
+            .distinctBy { "${it.espnSportPath}:${it.teamId}" }
+            .take(24)
+    }
+
+    private fun readableLeagueFromSlug(slug: String): String = when (slug.lowercase(Locale.US)) {
+        "eng.1" -> "Premier League"
+        "eng.2" -> "EFL Championship"
+        "esp.1" -> "La Liga"
+        "fra.1" -> "Ligue 1"
+        "ita.1" -> "Serie A"
+        "ger.1" -> "Bundesliga"
+        "por.1" -> "Liga Portugal"
+        "ned.1" -> "Eredivisie"
+        "tur.1" -> "Turkish Super Lig"
+        "ksa.1" -> "Saudi Pro League"
+        "usa.1" -> "MLS"
+        "mex.1" -> "Liga MX"
+        "bra.1" -> "Brasileirão"
+        "arg.1" -> "Liga Profesional"
+        "sco.1" -> "Scottish Premiership"
+        "bel.1" -> "Belgian Pro League"
+        "nba" -> "NBA"
+        "nfl" -> "NFL"
+        "nhl" -> "NHL"
+        else -> slug.replace(".", " ").uppercase(Locale.US)
+    }
+
+    /**
+     * Fetches the live or next upcoming match for the user's Favorite Club from ESPN,
+     * retrieves official TV broadcasters, and runs the smart IPTV playlist engine:
+     * 1) Deeply cleans playlist channel names (strips country prefixes, 4K/FHD/HEVC, symbols, case)
+     *    and matches them against official TV broadcasters & EPG guide entries -> `tvChannels`
+     * 2) Searches PPV & Live Event categories/channels whose title or EPG mentions the favorite club
+     *    or its opponent -> `ppvChannels`
+     */
+    suspend fun fetchFavoriteClubMatchAndChannels(
+        club: SavedFavoriteClub,
+        loadedMatches: List<SportsMatchItem>,
+        allChannels: List<ChannelEntity>,
+        categories: List<CategoryEntity>,
+        epgPrograms: List<EpgProgramEntity>,
+        activePlaylist: SavedPlaylistConfig? = null
+    ): FavoriteClubMatchResult = withContext(Dispatchers.IO) {
+        val sportCat = when (club.sportType) {
+            "NBA" -> SportCategory.NBA
+            "US_PRO" -> SportCategory.US_PRO
+            else -> SportCategory.FOOTBALL
+        }
+        val clubTokens = buildTeamTokens(club.name, club.shortName, sportCat)
+
+        // 1. Check already loaded matches for an active LIVE match of this club first
+        val liveFromLoaded = loadedMatches.firstOrNull { m ->
+            m.isLive && (matchesAnyToken(normalizeText(m.homeTeam), clubTokens) || matchesAnyToken(normalizeText(m.awayTeam), clubTokens))
+        }
+
+        // 2. Fetch live or next upcoming fixture directly from ESPN Team API
+        val clubMatch = liveFromLoaded
+            ?: fetchTeamNextFixtureFromEspn(club, sportCat)
+            ?: loadedMatches.firstOrNull { m ->
+                !m.isFinished && (matchesAnyToken(normalizeText(m.homeTeam), clubTokens) || matchesAnyToken(normalizeText(m.awayTeam), clubTokens))
+            }
+            ?: loadedMatches.firstOrNull { m ->
+                matchesAnyToken(normalizeText(m.homeTeam), clubTokens) || matchesAnyToken(normalizeText(m.awayTeam), clubTokens)
+            }
+
+        if (clubMatch == null) {
+            return@withContext FavoriteClubMatchResult(
+                club = club,
+                match = null,
+                detail = null,
+                officialBroadcasters = emptyList(),
+                tvChannels = emptyList(),
+                ppvChannels = emptyList()
+            )
+        }
+
+        // 3. Fetch full match detail (extra broadcasters, venue, stats)
+        val detail = runCatching { fetchMatchDetail(clubMatch) }.getOrNull()
+
+        val apiBroadcasters = (detail?.broadcasters.orEmpty() + clubMatch.listedBroadcasters)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+
+        val competitionBroadcasters = officialDisplayBroadcastersForLeague(
+            cat = clubMatch.sportCategory,
+            slug = clubMatch.leagueSlug,
+            leagueName = clubMatch.leagueName
+        )
+
+        val officialBroadcasters = (apiBroadcasters + competitionBroadcasters)
+            .distinctBy { normalizeText(it) }
+
+        // 4. Smart Playlist Search: Classic TV channels (cleaned name vs official broadcasters + EPG) & PPV streams
+        val (tvChannels, ppvChannels) = findFavoriteClubSmartChannels(
+            match = clubMatch,
+            detail = detail,
+            officialBroadcasters = officialBroadcasters,
+            allChannels = allChannels,
+            categories = categories,
+            epgPrograms = epgPrograms,
+            activePlaylist = activePlaylist
+        )
+
+        FavoriteClubMatchResult(
+            club = club,
+            match = clubMatch,
+            detail = detail,
+            officialBroadcasters = officialBroadcasters,
+            tvChannels = tvChannels,
+            ppvChannels = ppvChannels
+        )
+    }
+
+    private fun fetchTeamNextFixtureFromEspn(
+        club: SavedFavoriteClub,
+        sportCat: SportCategory
+    ): SportsMatchItem? {
+        val sportPath = club.espnSportPath.ifBlank { "soccer/eng.1" }
+        val leagueSlug = sportPath.substringAfter("/", "eng.1")
+        val target = EspnFeedTarget(
+            sportCategory = sportCat,
+            espnPath = sportPath,
+            fallbackLeagueName = club.leagueName.ifBlank { readableLeagueFromSlug(leagueSlug) },
+            leagueSlug = leagueSlug
+        )
+
+        // Attempt 1: Team details endpoint (`team.nextEvent`)
+        val teamUrl = "https://site.api.espn.com/apis/site/v2/sports/$sportPath/teams/${club.teamId}"
+        val fromNextEvent = runCatching {
+            val req = Request.Builder()
+                .url(teamUrl)
+                .header("User-Agent", "Mozilla/5.0 DiamondsPlus/2.6")
+                .header("Accept", "application/json")
+                .build()
+            val body = okHttpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
+            }
+            if (body.isBlank()) return@runCatching null
+            val teamObj = JSONObject(body).optJSONObject("team") ?: return@runCatching null
+            val nextEvents = teamObj.optJSONArray("nextEvent") ?: return@runCatching null
+            val parsed = ArrayList<SportsMatchItem>()
+            for (i in 0 until nextEvents.length()) {
+                val ev = nextEvents.optJSONObject(i) ?: continue
+                parseTeamEventToMatch(ev, target)?.let { parsed.add(it) }
+            }
+            parsed.firstOrNull { it.isLive }
+                ?: parsed.firstOrNull { !it.isFinished }
+                ?: parsed.firstOrNull()
+        }.getOrNull()
+
+        if (fromNextEvent != null) return fromNextEvent
+
+        // Attempt 2: Team schedule fixtures endpoint
+        val schedUrl = "https://site.api.espn.com/apis/site/v2/sports/$sportPath/teams/${club.teamId}/schedule?fixture=true"
+        return runCatching {
+            val req = Request.Builder()
+                .url(schedUrl)
+                .header("User-Agent", "Mozilla/5.0 DiamondsPlus/2.6")
+                .header("Accept", "application/json")
+                .build()
+            val body = okHttpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
+            }
+            if (body.isBlank()) return@runCatching null
+            val events = JSONObject(body).optJSONArray("events") ?: return@runCatching null
+            val parsed = ArrayList<SportsMatchItem>()
+            for (i in 0 until events.length()) {
+                val ev = events.optJSONObject(i) ?: continue
+                parseTeamEventToMatch(ev, target)?.let { parsed.add(it) }
+            }
+            parsed.firstOrNull { it.isLive }
+                ?: parsed.filter { !it.isFinished }.minByOrNull { it.startTimeUtcMs }
+                ?: parsed.lastOrNull()
+        }.getOrNull()
+    }
+
+    private fun parseTeamEventToMatch(ev: JSONObject, target: EspnFeedTarget): SportsMatchItem? {
+        val eventId = ev.optString("id").trim()
+        if (eventId.isBlank()) return null
+        val comp = ev.optJSONArray("competitions")?.optJSONObject(0) ?: return null
+        val startMs = parseIsoDateUtcMs(ev.optString("date"))
+        val leagueObj = ev.optJSONObject("league")
+        val leagueName = leagueObj?.optString("name")?.takeIf { it.isNotBlank() }
+            ?: ev.optJSONObject("seasonType")?.optString("name")?.takeIf { it.isNotBlank() && !it.equals("Regular Season", ignoreCase = true) }
+            ?: target.fallbackLeagueName
+        val leagueSlug = leagueObj?.optString("slug")?.takeIf { it.isNotBlank() } ?: target.leagueSlug
+        val effectiveTarget = if (leagueSlug != target.leagueSlug && target.sportCategory == SportCategory.FOOTBALL) {
+            target.copy(espnPath = "soccer/$leagueSlug", leagueSlug = leagueSlug, fallbackLeagueName = leagueName)
+        } else {
+            target
+        }
+        return parseCompetitionToMatch(
+            comp = comp,
+            eventId = eventId,
+            target = effectiveTarget,
+            leagueName = leagueName,
+            leagueSlug = leagueSlug,
+            fallbackDateMs = startMs
+        )
+    }
+
+    /**
+     * Deeply cleans a raw IPTV playlist channel name so it can be reliably matched against
+     * official TV broadcaster names retrieved from the Internet:
+     * - Removes country/region prefixes (FR|, UK:, [EN], (AR), ES -, US •, etc.)
+     * - Removes quality/codec/FPS/VIP tags (4K, UHD, FHD, HD, SD, HEVC, H265, RAW, 50FPS, VIP, etc.)
+     * - Removes punctuation & symbols, normalizes accents, and converts to lowercase.
+     */
+    fun cleanPlaylistChannelName(rawName: String): String {
+        var s = rawName.trim()
+        // Strip leading country/region/VIP prefix blocks repeatedly (e.g. "FR | VIP | FHD : Canal+ Foot 4K", "[UK] Sky Sports", "(AR) beIN Sports 1")
+        val prefixRegex = Regex(
+            """^\s*(?:[\[\(]\s*(?:EN|ENG|UK|GB|US|USA|CA|CAN|AU|AUS|IE|NZ|ZA|AR|ARB|ARA|MENA|KSA|SA|AE|UAE|QA|EG|MA|DZ|TN|FR|FRA|QC|BE|CH|ES|ESP|SP|LAT|MX|PT|IT|DE|NL|TR|GR|RU|PL|VIP|RAW|4K|UHD|FHD|HD|SD|HEVC)\s*[\]\)]\s*[:|\-/•┃★✦]*\s*|(?:EN|ENG|UK|GB|US|USA|CA|CAN|AU|AUS|IE|NZ|ZA|AR|ARB|ARA|MENA|KSA|SA|AE|UAE|QA|EG|MA|DZ|TN|FR|FRA|QC|BE|CH|ES|ESP|SP|LAT|MX|PT|IT|DE|NL|TR|GR|RU|PL|VIP|RAW|4K|UHD|FHD|HD|SD|HEVC)\s*[:|\-/•┃★✦]+\s*|(?:EN|UK|GB|US|CA|AU|IE|NZ|ZA|AR|SA|AE|QA|EG|MA|DZ|TN|FR|BE|CH|ES|SP|MX|PT|IT|DE|NL|TR|GR|RU|PL|VIP|RAW|4K|UHD|FHD|HD|SD|HEVC)\s+)""",
+            RegexOption.IGNORE_CASE
+        )
+        repeat(3) {
+            s = s.replace(prefixRegex, "")
+        }
+        return normalizeText(s)
+            .replace(
+                Regex("""\b(4k|uhd|fhd|full\s*hd|hd|sd|hevc|h265|h\s*265|h264|h\s*264|raw|vip|backup|bak|50fps|60fps|50f|60f|1080p|720p|2160p|hdr|dolby|atmos|ultra|low|high|hq|direct|live)\b"""),
+                " "
+            )
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+
+    private suspend fun findFavoriteClubSmartChannels(
+        match: SportsMatchItem,
+        detail: SportsMatchDetail?,
+        officialBroadcasters: List<String>,
+        allChannels: List<ChannelEntity>,
+        categories: List<CategoryEntity>,
+        epgPrograms: List<EpgProgramEntity>,
+        activePlaylist: SavedPlaylistConfig?
+    ): Pair<List<MatchedSportsChannel>, List<MatchedSportsChannel>> = withContext(Dispatchers.Default) {
+        if (allChannels.isEmpty()) return@withContext emptyList<MatchedSportsChannel>() to emptyList()
+
+        // Step 1: Run our strict EPG + PPV + Live Xtream EPG probe engine first
+        val verifiedMatches = runCatching {
+            findMatchingChannelsForMatch(
+                match = match,
+                detail = detail,
+                allChannels = allChannels,
+                categories = categories,
+                epgPrograms = epgPrograms,
+                activePlaylist = activePlaylist,
+                allowLiveEpgProbe = true
+            )
+        }.getOrDefault(emptyList())
+
+        val tvMap = LinkedHashMap<String, MatchedSportsChannel>()
+        val ppvMap = LinkedHashMap<String, MatchedSportsChannel>()
+
+        for (vm in verifiedMatches) {
+            if (vm.isPpv) {
+                ppvMap[vm.channel.id] = vm
+            } else {
+                tvMap[vm.channel.id] = vm
+            }
+        }
+
+        val catNameById = categories.associate { it.id to it.name }
+        val normCatById = categories.associate { it.id to normalizeText(it.name) }
+        val teamTokensA = buildTeamTokens(match.homeTeam, match.homeShort, match.sportCategory)
+        val teamTokensB = buildTeamTokens(match.awayTeam, match.awayShort, match.sportCategory)
+
+        val cleanedBroadcasters = officialBroadcasters.mapNotNull { rawB ->
+            val clean = cleanBroadcasterToken(normalizeText(rawB))
+            if (clean.length >= 3) rawB to clean else null
+        }
+
+        // Step 2: Scan full IPTV playlist (M3U / Xtream) with deep name cleaning + PPV club/opponent search
+        for (ch in allChannels) {
+            val rawCat = catNameById[ch.categoryId].orEmpty()
+            val normCat = normCatById[ch.categoryId].orEmpty()
+            val cleanedCh = cleanPlaylistChannelName(ch.name)
+            if (cleanedCh.isBlank()) continue
+
+            val audioLang = detectAudioLanguage(ch.name, rawCat)
+            val isPpv = isPpvOrEventChannel(cleanedCh, normCat)
+            val qualityBonus = resolutionQualityBonus(ch.name)
+
+            // 2a) PPV / Live Event search: if PPV/Event channel title or EPG mentions favorite club OR opponent
+            if (isPpv) {
+                val combinedPpv = "$cleanedCh ${normalizeText(ch.currentProgramTitle)} ${normalizeText(ch.nextProgramTitle)}".trim()
+                val hasA = matchesStrongChannelToken(combinedPpv, teamTokensA)
+                val hasB = matchesStrongChannelToken(combinedPpv, teamTokensB)
+                if (hasA || hasB) {
+                    val ppvScore = when {
+                        hasA && hasB -> 245 + qualityBonus
+                        else -> 185 + qualityBonus
+                    }
+                    val existing = ppvMap[ch.id]
+                    if (existing == null || ppvScore > existing.confidenceScore) {
+                        ppvMap[ch.id] = MatchedSportsChannel(
+                            channel = ch,
+                            matchReason = if (hasA && hasB) "PPV Event · Both Teams" else "PPV / Live Event",
+                            epgProgramTitle = ch.currentProgramTitle,
+                            confidenceScore = ppvScore,
+                            audioLanguage = audioLang,
+                            isPpv = true
+                        )
+                    }
+                }
+                continue
+            }
+
+            // 2b) Non-PPV dedicated event channel carrying both teams in title -> include in PPV/Events bucket
+            val titleHasA = matchesStrongChannelToken(cleanedCh, teamTokensA)
+            val titleHasB = matchesStrongChannelToken(cleanedCh, teamTokensB)
+            if (titleHasA && titleHasB) {
+                val evScore = 230 + qualityBonus
+                val existing = ppvMap[ch.id]
+                if (existing == null || evScore > existing.confidenceScore) {
+                    ppvMap[ch.id] = MatchedSportsChannel(
+                        channel = ch,
+                        matchReason = "Live Event Stream",
+                        epgProgramTitle = ch.currentProgramTitle,
+                        confidenceScore = evScore,
+                        audioLanguage = audioLang,
+                        isPpv = true
+                    )
+                }
+                continue
+            }
+
+            // 2c) Classic TV channel matching against official broadcasters retrieved from Internet
+            if (ch.id !in tvMap && cleanedBroadcasters.isNotEmpty()) {
+                val matchedBroadcaster = matchCleanedChannelToBroadcaster(cleanedCh, normCat, cleanedBroadcasters)
+                if (matchedBroadcaster != null) {
+                    val (officialLabel, matchPoints) = matchedBroadcaster
+                    val isSportsCat = isSportsChannelOrCategory(cleanedCh, normCat)
+                    val score = matchPoints + (if (isSportsCat) 15 else 0) + qualityBonus
+                    tvMap[ch.id] = MatchedSportsChannel(
+                        channel = ch,
+                        matchReason = "Official TV · $officialLabel",
+                        epgProgramTitle = ch.currentProgramTitle,
+                        confidenceScore = score,
+                        audioLanguage = audioLang,
+                        isPpv = false
+                    )
+                }
+            }
+        }
+
+        val comparator = compareBy<MatchedSportsChannel>({ it.audioLanguage.rank })
+            .thenByDescending { it.confidenceScore }
+            .thenBy { it.channel.name }
+
+        val sortedTv = tvMap.values.sortedWith(comparator).take(35)
+        val sortedPpv = ppvMap.values.sortedWith(comparator).take(25)
+        sortedTv to sortedPpv
+    }
+
+    private fun matchCleanedChannelToBroadcaster(
+        cleanedChannelName: String,
+        normCategory: String,
+        officialBroadcasters: List<Pair<String, String>>
+    ): Pair<String, Int>? {
+        var best: Pair<String, Int>? = null
+        for ((displayLabel, cleanB) in officialBroadcasters) {
+            val score = when {
+                cleanedChannelName == cleanB -> 150
+                containsTokenWord(cleanedChannelName, cleanB) -> 135
+                cleanB.length >= 4 && cleanB in cleanedChannelName -> 125
+                matchesBroadcasterAlias(cleanB, cleanedChannelName) -> 110
+                else -> 0
+            }
+            if (score > 0) {
+                // Exclude non-sports news/kids/cinema channels that happen to share "sky" or "canal"
+                if (isNonSportsFalsePositive(cleanedChannelName, normCategory)) continue
+                if (best == null || score > best.second) {
+                    best = displayLabel to score
+                }
+            }
+        }
+        return best
+    }
+
+    private fun isNonSportsFalsePositive(cleanedCh: String, normCat: String): Boolean {
+        val badTokens = listOf(
+            "cinema", "movie", "film", "kids", "junior", "cartoon", "disney", "news", "meteo",
+            "music", "comedy", "crime", "documentary", "nature", "history", "series", "drama", "cooking"
+        )
+        return badTokens.any { it in cleanedCh || it in normCat }
+    }
+
+    private fun officialDisplayBroadcastersForLeague(
+        cat: SportCategory,
+        slug: String,
+        leagueName: String
+    ): List<String> {
+        val normLeague = leagueName.lowercase(Locale.US)
+        return when (cat) {
+            SportCategory.FOOTBALL -> when {
+                slug == "eng.1" || "premier league" in normLeague ->
+                    listOf("Sky Sports", "TNT Sports", "beIN Sports", "Canal+", "Peacock", "USA Network", "SuperSport", "Optus Sport", "DAZN")
+                slug == "esp.1" || "laliga" in normLeague || "la liga" in normLeague ->
+                    listOf("Movistar LaLiga", "DAZN", "beIN Sports", "ESPN+", "ESPN Deportes", "Premier Sports", "Canal+")
+                slug == "ita.1" || "serie a" in normLeague ->
+                    listOf("DAZN", "Sky Sport", "beIN Sports", "TNT Sports", "Paramount+", "Arena Sport")
+                slug == "ger.1" || "bundesliga" in normLeague ->
+                    listOf("Sky Sport", "DAZN", "beIN Sports", "ESPN+")
+                slug == "fra.1" || "ligue 1" in normLeague ->
+                    listOf("DAZN", "beIN Sports", "Ligue 1", "Canal+")
+                slug == "ksa.1" || "saudi" in normLeague ->
+                    listOf("SSC", "Canal+", "DAZN", "Fox Sports")
+                slug == "por.1" || "portugal" in normLeague ->
+                    listOf("Sport TV", "beIN Sports")
+                "champions" in normLeague || "europa" in normLeague || "conference" in normLeague ->
+                    listOf("beIN Sports", "Canal+", "TNT Sports", "Movistar", "DAZN", "Sky Sport", "Paramount+", "RMC Sport")
+                else ->
+                    listOf("beIN Sports", "Sky Sports", "Canal+", "DAZN", "TNT Sports", "ESPN", "SSC")
+            }
+            SportCategory.NBA -> listOf("NBA TV", "ESPN", "TNT", "beIN Sports", "Sky Sports NBA", "Movistar", "ABC")
+            SportCategory.TENNIS -> listOf("Eurosport", "Sky Sports Tennis", "beIN Sports", "ESPN", "Tennis Channel")
+            SportCategory.COMBAT -> listOf("DAZN", "TNT Sports", "ESPN+", "RMC Sport", "Sky Sports", "beIN Sports")
+            SportCategory.US_PRO -> listOf("NFL Network", "NHL Network", "ESPN", "Fox Sports", "CBS Sports", "NBC", "Sky Sports")
         }
     }
 

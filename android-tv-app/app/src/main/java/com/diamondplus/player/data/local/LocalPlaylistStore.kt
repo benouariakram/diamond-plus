@@ -27,6 +27,16 @@ data class SavedPlaylistConfig(
     val isActive: Boolean = false
 )
 
+data class SavedFavoriteClub(
+    val teamId: String,
+    val name: String,
+    val shortName: String = "",
+    val logoUrl: String = "",
+    val espnSportPath: String = "soccer/eng.1",
+    val leagueName: String = "",
+    val sportType: String = "FOOTBALL" // FOOTBALL, NBA, US_PRO
+)
+
 data class PlayerLocalSettings(
     val playlists: List<SavedPlaylistConfig> = emptyList(),
     val autoLoadPlaylist: Boolean = true,
@@ -49,7 +59,8 @@ data class PlayerLocalSettings(
     val cachedPlaylistSignature: String = "",
     val lastCatalogSyncEpochMs: Long = 0L,
     val favoriteSportsTeams: Set<String> = emptySet(),
-    val favoriteSportsLeagues: Set<String> = emptySet()
+    val favoriteSportsLeagues: Set<String> = emptySet(),
+    val favoriteClub: SavedFavoriteClub? = null
 )
 
 @Singleton
@@ -81,6 +92,7 @@ class LocalPlaylistStore @Inject constructor(
         val LAST_CATALOG_SYNC_MS = stringPreferencesKey("last_catalog_sync_epoch_ms")
         val FAVORITE_SPORTS_TEAMS = stringPreferencesKey("favorite_sports_teams_json")
         val FAVORITE_SPORTS_LEAGUES = stringPreferencesKey("favorite_sports_leagues_json")
+        val FAVORITE_CLUB = stringPreferencesKey("favorite_club_json")
     }
 
     suspend fun loadSettings(): PlayerLocalSettings {
@@ -145,6 +157,11 @@ class LocalPlaylistStore @Inject constructor(
             gson.fromJson<Set<String>>(raw, type) ?: emptySet()
         }.getOrDefault(emptySet())
 
+        val favClub: SavedFavoriteClub? = runCatching {
+            val raw = prefs[Keys.FAVORITE_CLUB]?.trim().orEmpty()
+            if (raw.isBlank()) null else gson.fromJson(raw, SavedFavoriteClub::class.java)
+        }.getOrNull()
+
         return PlayerLocalSettings(
             playlists = playlists,
             autoLoadPlaylist = prefs[Keys.AUTO_LOAD] ?: true,
@@ -167,7 +184,8 @@ class LocalPlaylistStore @Inject constructor(
             cachedPlaylistSignature = prefs[Keys.CACHED_PLAYLIST_SIG] ?: "",
             lastCatalogSyncEpochMs = prefs[Keys.LAST_CATALOG_SYNC_MS]?.toLongOrNull() ?: 0L,
             favoriteSportsTeams = favSportsTeams,
-            favoriteSportsLeagues = favSportsLeagues
+            favoriteSportsLeagues = favSportsLeagues,
+            favoriteClub = favClub
         )
     }
 
@@ -195,6 +213,7 @@ class LocalPlaylistStore @Inject constructor(
             prefs[Keys.LAST_CATALOG_SYNC_MS] = settings.lastCatalogSyncEpochMs.toString()
             prefs[Keys.FAVORITE_SPORTS_TEAMS] = gson.toJson(settings.favoriteSportsTeams)
             prefs[Keys.FAVORITE_SPORTS_LEAGUES] = gson.toJson(settings.favoriteSportsLeagues)
+            prefs[Keys.FAVORITE_CLUB] = if (settings.favoriteClub != null) gson.toJson(settings.favoriteClub) else ""
         }
     }
 }

@@ -1537,6 +1537,20 @@ private fun DiamondProRootHost(
                     categories = liveCategories,
                     epgPrograms = sportsEpgPrograms,
                     activePlaylist = activePlaylist,
+                    favoriteClub = localSettings.favoriteClub,
+                    onSaveFavoriteClub = { club ->
+                        val updatedTeams = if (club != null) {
+                            localSettings.favoriteSportsTeams + club.name
+                        } else {
+                            localSettings.favoriteSportsTeams
+                        }
+                        persistSettingsOnly(
+                            localSettings.copy(
+                                favoriteClub = club,
+                                favoriteSportsTeams = updatedTeams
+                            )
+                        )
+                    },
                     favoriteTeams = localSettings.favoriteSportsTeams,
                     favoriteLeagues = localSettings.favoriteSportsLeagues,
                     onToggleFavoriteTeam = { team ->
