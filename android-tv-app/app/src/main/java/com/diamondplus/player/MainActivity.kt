@@ -21,6 +21,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -45,9 +47,13 @@ import com.diamondplus.player.ui.sports.SportsHubScreen
 import com.diamondplus.player.ui.splash.AppStartupState
 import com.diamondplus.player.ui.splash.DiamondMainViewModel
 import com.diamondplus.player.ui.splash.LicenseStatus
+import com.diamondplus.player.ui.theme.DiamondAppearancePrefs
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.LocalAppLanguage
+import com.diamondplus.player.ui.theme.LocalAppearancePrefs
+import com.diamondplus.player.ui.theme.PlaybackDiagnosticsLog
 import com.diamondplus.player.ui.theme.applyImmersiveStickyBars
+import com.diamondplus.player.ui.theme.buildDiamondTypography
 import com.diamondplus.player.ui.theme.isTvDevice
 import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvOverscanSafePadding
@@ -1084,7 +1090,70 @@ private fun DiamondProRootHost(
         }
     }
 
-    CompositionLocalProvider(LocalAppLanguage provides localSettings.language) {
+    // Sync active theme & recording rules whenever local settings load or change
+    LaunchedEffect(localSettings.appThemeId) {
+        DiamondProColors.applyTheme(localSettings.appThemeId)
+    }
+    LaunchedEffect(
+        localSettings.recordingFolderMode,
+        localSettings.exactRecordingAlarms,
+        localSettings.wifiOnlyRecordings,
+        localSettings.recordingPaddingMinutes,
+        localSettings.recordingQuality
+    ) {
+        liveRecordingManager.updateRecordingConfig(
+            folderMode = localSettings.recordingFolderMode,
+            exactAlarms = localSettings.exactRecordingAlarms,
+            wifiOnly = localSettings.wifiOnlyRecordings,
+            paddingMinutes = localSettings.recordingPaddingMinutes,
+            quality = localSettings.recordingQuality
+        )
+    }
+
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, localSettings.textSizeScale) {
+        Density(
+            density = baseDensity.density,
+            fontScale = baseDensity.fontScale * (localSettings.textSizeScale.coerceIn(85, 125) / 100f)
+        )
+    }
+    val dynamicTypography = remember(localSettings.fontFamilyChoice, localSettings.fontWeightChoice) {
+        buildDiamondTypography(localSettings.fontFamilyChoice, localSettings.fontWeightChoice)
+    }
+    val appearancePrefs = remember(
+        localSettings.appThemeId,
+        localSettings.visualProfile,
+        localSettings.fontFamilyChoice,
+        localSettings.fontWeightChoice,
+        localSettings.textSizeScale,
+        localSettings.postersOnly,
+        localSettings.bottomBarItems
+    ) {
+        DiamondAppearancePrefs(
+            themeId = localSettings.appThemeId,
+            visualProfile = localSettings.visualProfile,
+            fontFamilyChoice = localSettings.fontFamilyChoice,
+            fontWeightChoice = localSettings.fontWeightChoice,
+            textSizeScale = localSettings.textSizeScale,
+            postersOnly = localSettings.postersOnly,
+            bottomBarItems = localSettings.bottomBarItems
+        )
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            background = DiamondProColors.BgMidnight,
+            surface = DiamondProColors.SurfaceCard,
+            primary = DiamondProColors.GoldPrimary,
+            secondary = DiamondProColors.NeonIndigo
+        ),
+        typography = dynamicTypography
+    ) {
+    CompositionLocalProvider(
+        LocalAppLanguage provides localSettings.language,
+        LocalAppearancePrefs provides appearancePrefs,
+        LocalDensity provides scaledDensity
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1355,6 +1424,10 @@ private fun DiamondProRootHost(
                             syncUserStateToCloud(settingsOverride = cleared, progressOverride = emptyList(), immediate = true)
                             persistSettingsAndReload(cleared)
                             Toast.makeText(context, trLang(localSettings.language, "All data has been reset", "Toutes les données ont été réinitialisées"), Toast.LENGTH_SHORT).show()
+                        },
+                        onUpdateSettings = { updated ->
+                            DiamondProColors.applyTheme(updated.appThemeId)
+                            persistSettingsOnly(updated)
                         },
                         onClose = {
                             categoryManagerTarget = null
@@ -1714,7 +1787,7 @@ private fun DiamondProRootHost(
                             vod = vod,
                             accountInfo = accountInfo,
                             activePlaylist = activePlaylist,
-                            tmdbApiKey = localSettings.tmdbApiKey
+                            tmdbApiKey = if (localSettings.tmdbMetadataEnabled) localSettings.tmdbApiKey else ""
                         )
                     },
                     onLoadSeriesDetail = { vod ->
@@ -1799,7 +1872,7 @@ private fun DiamondProRootHost(
                     onLoadSeriesDetail = { series ->
                         m3uParser.fetchXtreamSeriesDetail(
                             vod = series,
-                            tmdbApiKey = localSettings.tmdbApiKey
+                            tmdbApiKey = if (localSettings.tmdbMetadataEnabled) localSettings.tmdbApiKey else ""
                         )
                     },
                     onStartDownload = { id, title, subtitle, mediaType, posterUrl, streamUrl ->
@@ -2018,6 +2091,7 @@ private fun DiamondProRootHost(
                 )
             }
         }
+    }
     }
     }
 }

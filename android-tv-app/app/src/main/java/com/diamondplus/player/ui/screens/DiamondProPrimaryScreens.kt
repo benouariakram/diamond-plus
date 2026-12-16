@@ -603,6 +603,7 @@ fun HomeBrowseScreen(
             }
 
             // Bottom Navigation Bar for Portrait Mobile
+            val navItems = LocalAppearancePrefs.current.bottomBarItems
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -615,10 +616,18 @@ fun HomeBrowseScreen(
                 if (!isLifetime) {
                     RailNavItem(icon = Icons.Rounded.Tv, label = tr("Activate", "Activer"), onClick = onOpenDeviceUpgrade, modifier = Modifier.width(68.dp))
                 }
-                RailNavItem(icon = Icons.Rounded.SportsSoccer, label = tr("Sports", "Sports"), onClick = onOpenSports, modifier = Modifier.width(64.dp))
-                RailNavItem(icon = Icons.Rounded.GridView, label = "Multi", onClick = onOpenMultiScreen, modifier = Modifier.width(64.dp))
-                RailNavItem(icon = Icons.Rounded.RadioButtonChecked, label = tr("Recordings", "Enreg."), badgeCount = recordingsCount, onClick = onOpenRecordings, modifier = Modifier.width(64.dp))
-                RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = tr("Downloads", "Téléch."), badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
+                if ("sports" in navItems) {
+                    RailNavItem(icon = Icons.Rounded.SportsSoccer, label = tr("Sports", "Sports"), onClick = onOpenSports, modifier = Modifier.width(64.dp))
+                }
+                if ("multi_screen" in navItems) {
+                    RailNavItem(icon = Icons.Rounded.GridView, label = "Multi", onClick = onOpenMultiScreen, modifier = Modifier.width(64.dp))
+                }
+                if ("recordings" in navItems) {
+                    RailNavItem(icon = Icons.Rounded.RadioButtonChecked, label = tr("Recordings", "Enreg."), badgeCount = recordingsCount, onClick = onOpenRecordings, modifier = Modifier.width(64.dp))
+                }
+                if ("downloads" in navItems) {
+                    RailNavItem(icon = Icons.Rounded.DownloadForOffline, label = tr("Downloads", "Téléch."), badgeCount = downloadsCount, onClick = onOpenDownloads, modifier = Modifier.width(64.dp))
+                }
                 RailNavItem(icon = Icons.Rounded.Menu, label = tr("Playlists", "Playlists"), onClick = onOpenPlaylists, modifier = Modifier.width(64.dp))
                 RailNavItem(icon = Icons.Rounded.AccountCircle, label = tr("Account Info", "Compte"), onClick = onOpenAccountInfo, modifier = Modifier.width(72.dp))
                 RailNavItem(icon = Icons.Rounded.Settings, label = tr("Settings", "Réglages"), onClick = onOpenSettings, modifier = Modifier.width(66.dp))
@@ -626,6 +635,7 @@ fun HomeBrowseScreen(
         }
     } else {
         // TABLET / LANDSCAPE PHONE / ANDROID TV / FIRE TV LAYOUT (Inspired by Reference Screenshot 2)
+        val navItems = LocalAppearancePrefs.current.bottomBarItems
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -660,24 +670,32 @@ fun HomeBrowseScreen(
                     }
                     RailNavItem(icon = Icons.Rounded.Refresh, label = tr("Refresh", "Actualiser"), onClick = onReload)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(icon = Icons.Rounded.SportsSoccer, label = tr("Sports", "Sports"), onClick = onOpenSports)
-                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(icon = Icons.Rounded.GridView, label = tr("Multi-Screen", "Multi-Écran"), onClick = onOpenMultiScreen)
-                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(
-                        icon = Icons.Rounded.RadioButtonChecked,
-                        label = tr("Recordings", "Enreg."),
-                        badgeCount = recordingsCount,
-                        onClick = onOpenRecordings
-                    )
-                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
-                    RailNavItem(
-                        icon = Icons.Rounded.DownloadForOffline,
-                        label = tr("Downloads", "Téléch."),
-                        badgeCount = downloadsCount,
-                        onClick = onOpenDownloads
-                    )
-                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    if ("sports" in navItems) {
+                        RailNavItem(icon = Icons.Rounded.SportsSoccer, label = tr("Sports", "Sports"), onClick = onOpenSports)
+                        HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    }
+                    if ("multi_screen" in navItems) {
+                        RailNavItem(icon = Icons.Rounded.GridView, label = tr("Multi-Screen", "Multi-Écran"), onClick = onOpenMultiScreen)
+                        HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    }
+                    if ("recordings" in navItems) {
+                        RailNavItem(
+                            icon = Icons.Rounded.RadioButtonChecked,
+                            label = tr("Recordings", "Enreg."),
+                            badgeCount = recordingsCount,
+                            onClick = onOpenRecordings
+                        )
+                        HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    }
+                    if ("downloads" in navItems) {
+                        RailNavItem(
+                            icon = Icons.Rounded.DownloadForOffline,
+                            label = tr("Downloads", "Téléch."),
+                            badgeCount = downloadsCount,
+                            onClick = onOpenDownloads
+                        )
+                        HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
+                    }
                     RailNavItem(icon = Icons.Rounded.Menu, label = tr("Playlists", "Playlists"), onClick = onOpenPlaylists)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.AccountCircle, label = tr("Account Info", "Mon Compte"), onClick = onOpenAccountInfo)

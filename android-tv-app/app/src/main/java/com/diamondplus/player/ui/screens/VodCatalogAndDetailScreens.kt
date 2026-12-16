@@ -65,6 +65,7 @@ import com.diamondplus.player.ui.theme.DiamondProLogo
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.LocalAppLanguage
+import com.diamondplus.player.ui.theme.LocalAppearancePrefs
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
@@ -813,46 +814,57 @@ fun VodCatalogProScreen(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
+                                val postersOnly = LocalAppearancePrefs.current.postersOnly
+                                val showPosterText = !postersOnly || item.posterUrl.isBlank()
+
                                 // Bottom gradient + Title + Thin Cyan Progress Bar (when partially watched)
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(Color.Transparent, Color(0xCC05070E), Color(0xF205070E))
+                                if (showPosterText || showPartialBar) {
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .background(
+                                                if (showPosterText) {
+                                                    Brush.verticalGradient(
+                                                        listOf(Color.Transparent, Color(0xCC05070E), Color(0xF205070E))
+                                                    )
+                                                } else {
+                                                    Brush.verticalGradient(listOf(Color.Transparent, Color(0x8805070E)))
+                                                }
                                             )
-                                        )
-                                ) {
-                                    Text(
-                                        text = item.title,
-                                        color = Color.White,
-                                        fontSize = 11.5.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
-                                    )
-                                    if (showPartialBar) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(3.5.dp)
-                                                .background(Color.White.copy(alpha = 0.22f))
-                                        ) {
+                                    ) {
+                                        if (showPosterText) {
+                                            Text(
+                                                text = item.title,
+                                                color = Color.White,
+                                                fontSize = 11.5.sp,
+                                                lineHeight = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                        if (showPartialBar) {
                                             Box(
                                                 modifier = Modifier
-                                                    .fillMaxHeight()
-                                                    .fillMaxWidth(progressFraction)
-                                                    .background(DiamondProColors.NeonCyan)
-                                            )
+                                                    .fillMaxWidth()
+                                                    .height(3.5.dp)
+                                                    .background(Color.White.copy(alpha = 0.22f))
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxHeight()
+                                                        .fillMaxWidth(progressFraction)
+                                                        .background(DiamondProColors.NeonCyan)
+                                                )
+                                            }
                                         }
                                     }
                                 }
 
-                                // Top-left Rating Badge
-                                if (item.rating.isNotBlank() && item.rating != "0") {
+                                // Top-left Rating Badge (hidden in Posters Only mode)
+                                if (!postersOnly && item.rating.isNotBlank() && item.rating != "0") {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)

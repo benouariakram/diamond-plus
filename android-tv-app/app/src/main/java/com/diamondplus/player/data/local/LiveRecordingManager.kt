@@ -1,6 +1,8 @@
 package com.diamondplus.player.data.local
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Environment
 import android.os.PowerManager
 import com.google.gson.Gson
@@ -72,7 +74,49 @@ class LiveRecordingManager @Inject constructor(
 
     private var wakeLock: PowerManager.WakeLock? = null
 
-    private val recordingsDir: File
+    @Volatile
+    private var folderMode: String = "app_storage"
+    @Volatile
+    private var wifiOnlyRecordings: Boolean = false
+    @Volatile
+    private var recordingPaddingMinutes: Int = 0
+    @Volatile
+    private var recordingQuality: String = "original"
+    @Volatile
+    private var exactRecordingAlarms: Boolean = true
+
+    fun updateRecordingConfig(
+        folderMode: String,
+        exactAlarms: Boolean,
+        wifiOnly: Boolean,
+        paddingMinutes: Int,
+        quality: String
+    ) {
+        this.folderMode = folderMode.ifBlank { "app_storage" }
+        this.exactRecordingAlarms = exactAlarms
+        this.wifiOnlyRecordings = wifiOnly
+        this.recordingPaddingMinutes = paddingMinutes.coerceIn(0, 30)
+        this.recordingQuality = quality.ifBlank { "original" }
+    }
+
+    fun currentStorageFolderLabel(): String = when (folderMode) {
+        "movies_public" -> "Movies / DiamondsPlus"
+        "downloads_public" -> "Downloads / DiamondsPlus"
+        else -> "App storage"
+    }
+
+    private fun isOnUnmeteredWifi(): Boolean {
+        return runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        }.getOrDefault(true)
+    }
+
+    private val indexDir: File
         get() {
             val base = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
                 ?: File(context.filesDir, "diamond_recordings")
@@ -81,8 +125,28 @@ class LiveRecordingManager @Inject constructor(
             return dir
         }
 
+    private val recordingsDir: File
+        get() {
+            val preferred = when (folderMode) {
+                "downloads_public" -> {
+                    val base = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                        ?: context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                        ?: File(context.filesDir, "diamond_recordings")
+                    File(base, "DiamondsPlus")
+                }
+                "movies_public" -> {
+                    val base = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                        ?: File(context.filesDir, "diamond_recordings")
+                    File(base, "DiamondsPlus")
+                }
+                else -> indexDir
+            }
+            if (!preferred.exists()) preferred.mkdirs()
+            return preferred
+        }
+
     private val indexFile: File
-        get() = File(recordingsDir, "diamond_recordings_index.json")
+        get() = File(indexDir, "diamond_recordings_index.json")
 
     private val _recordings = MutableStateFlow<List<LiveRecordingItem>>(emptyList())
     val recordings: StateFlow<List<LiveRecordingItem>> = _recordings.asStateFlow()
@@ -185,6 +249,28 @@ class LiveRecordingManager @Inject constructor(
         val safeChannel = channelName.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(32).ifBlank { "Channel" }
         val targetFile = File(recordingsDir, "${safeChannel}_$stamp.ts")
 
+        if (wifiOnlyRecordings && !isOnUnmeteredWifi()) {
+            val blocked = LiveRecordingItem(
+                id = id,
+                channelId = channelId,
+                channelName = channelName.ifBlank { "Live TV" },
+                programTitle = programTitle.ifBlank { "Live recording" },
+                logoUrl = logoUrl,
+                streamUrl = cleanUrl,
+                localFilePath = targetFile.absolutePath,
+                status = RecordingStatus.FAILED,
+                startedAtMs = now,
+                endedAtMs = now,
+                errorMessage = "Wi-Fi only recordings enabled"
+            )
+            upsertItem(blocked)
+            return null
+        }
+
+        val paddedMaxDuration = if (maxDurationMinutes > 0) {
+            maxDurationMinutes + (recordingPaddingMinutes * 2)
+        } else 0
+
         val item = LiveRecordingItem(
             id = id,
             channelId = channelId,
@@ -198,7 +284,7 @@ class LiveRecordingManager @Inject constructor(
             endedAtMs = 0L,
             durationMs = 0L,
             recordedBytes = 0L,
-            maxDurationMinutes = maxDurationMinutes.coerceAtLeast(0),
+            maxDurationMinutes = paddedMaxDuration,
             errorMessage = ""
         )
 
@@ -566,28 +652,48 @@ class LiveRecordingManager @Inject constructor(
         }.getOrNull()
     }
 
+    private data class HlsVariantCandidate(val url: String, val bandwidth: Long, val height: Int)
+
     private fun pickBestHlsVariantUrl(baseUrl: String, playlistText: String): String? {
         val lines = playlistText.lineSequence().map { it.trim() }.toList()
-        var bestBandwidth = -1L
-        var bestUrl: String? = null
+        val maxHeight = when (recordingQuality.lowercase(Locale.US)) {
+            "1080p" -> 1080
+            "720p" -> 720
+            "480p" -> 480
+            else -> Int.MAX_VALUE
+        }
+        val candidates = ArrayList<HlsVariantCandidate>()
         var nextBandwidth = 0L
+        var nextHeight = 0
         var expectUrl = false
 
         for (line in lines) {
             if (line.startsWith("#EXT-X-STREAM-INF", ignoreCase = true)) {
                 val bwMatch = Regex("""BANDWIDTH=(\d+)""", RegexOption.IGNORE_CASE).find(line)
                 nextBandwidth = bwMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                val resMatch = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE).find(line)
+                nextHeight = resMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
                 expectUrl = true
             } else if (expectUrl && line.isNotBlank() && !line.startsWith("#")) {
                 expectUrl = false
                 val resolved = resolveUrl(baseUrl, line)
-                if (resolved != null && nextBandwidth >= bestBandwidth) {
-                    bestBandwidth = nextBandwidth
-                    bestUrl = resolved
+                if (resolved != null) {
+                    candidates.add(HlsVariantCandidate(resolved, nextBandwidth, nextHeight))
                 }
             }
         }
-        return bestUrl
+        if (candidates.isEmpty()) return null
+        val withinCap = if (maxHeight < Int.MAX_VALUE) {
+            candidates.filter { it.height in 1..maxHeight }
+        } else emptyList()
+        val chosen = if (withinCap.isNotEmpty()) {
+            withinCap.maxWithOrNull(compareBy<HlsVariantCandidate> { it.height }.thenBy { it.bandwidth })
+        } else if (maxHeight < Int.MAX_VALUE && candidates.any { it.height > 0 }) {
+            candidates.filter { it.height > 0 }.minByOrNull { it.height }
+        } else {
+            candidates.maxByOrNull { it.bandwidth }
+        }
+        return chosen?.url
     }
 
     private data class HlsSegment(

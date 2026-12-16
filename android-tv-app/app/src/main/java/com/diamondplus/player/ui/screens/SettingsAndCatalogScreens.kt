@@ -58,11 +58,15 @@ import java.util.Locale
 
 private enum class SettingsTab(val titleEn: String, val titleFr: String, val icon: ImageVector) {
     ACCOUNT("Account & License", "Compte & Licence", Icons.Rounded.Person),
+    APPEARANCE("Appearance", "Apparence", Icons.Rounded.Palette),
+    RECORDINGS("Recordings", "Enregistrements", Icons.Rounded.Folder),
+    CONNECTIONS("Connections", "Connexions", Icons.Rounded.Link),
     EPG_TMDB("EPG & TMDB", "EPG & TMDB", Icons.Rounded.Schedule),
     LANGUAGE("Language", "Langue", Icons.Rounded.Language),
     HIDE_CATEGORIES("Categories", "Catégories", Icons.Rounded.VisibilityOff),
     PARENTAL("Parental Control", "Contrôle Parental", Icons.Rounded.Shield),
-    CLEAR_DATA("Data & Cache", "Données & Cache", Icons.Rounded.Delete)
+    CLEAR_DATA("Data & Cache", "Données & Cache", Icons.Rounded.Delete),
+    ABOUT("About", "À propos", Icons.Rounded.Info)
 }
 
 private data class LanguageOption(
@@ -110,6 +114,7 @@ fun SettingsProScreen(
     onClearFavorites: () -> Unit,
     onClearWatchProgress: () -> Unit,
     onClearAllPlaylistsData: () -> Unit,
+    onUpdateSettings: (PlayerLocalSettings) -> Unit = {},
     onClose: () -> Unit
 ) {
     BackHandler { onClose() }
@@ -127,6 +132,23 @@ fun SettingsProScreen(
                 isLifetime = isLifetime,
                 activePlaylist = activePlaylist,
                 accountInfo = accountInfo,
+                onClose = onClose
+            )
+            SettingsTab.APPEARANCE -> AppearanceSettingsPane(
+                settings = settings,
+                onUpdateSettings = onUpdateSettings,
+                onClose = onClose
+            )
+            SettingsTab.RECORDINGS -> RecordingsSettingsPane(
+                settings = settings,
+                onUpdateSettings = onUpdateSettings,
+                onClose = onClose
+            )
+            SettingsTab.CONNECTIONS -> ConnectionsSettingsPane(
+                credentials = credentials,
+                settings = settings,
+                onUpdateSettings = onUpdateSettings,
+                onUpdateTmdbKey = onUpdateTmdbKey,
                 onClose = onClose
             )
             SettingsTab.EPG_TMDB -> EpgAndTmdbSettingsPane(
@@ -167,6 +189,10 @@ fun SettingsProScreen(
                 onClearFavorites = onClearFavorites,
                 onClearProgress = onClearWatchProgress,
                 onClearAll = onClearAllPlaylistsData,
+                onClose = onClose
+            )
+            SettingsTab.ABOUT -> AboutSettingsPane(
+                settings = settings,
                 onClose = onClose
             )
         }

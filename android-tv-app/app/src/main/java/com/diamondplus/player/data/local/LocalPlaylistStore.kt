@@ -37,6 +37,8 @@ data class SavedFavoriteClub(
     val sportType: String = "FOOTBALL" // FOOTBALL, NBA, US_PRO
 )
 
+val DEFAULT_BOTTOM_BAR_ITEMS = listOf("live_tv", "movies", "series", "sports", "multi_screen", "recordings", "downloads")
+
 data class PlayerLocalSettings(
     val playlists: List<SavedPlaylistConfig> = emptyList(),
     val autoLoadPlaylist: Boolean = true,
@@ -47,6 +49,7 @@ data class PlayerLocalSettings(
     val preferredStreamFormat: String = "",
     val preferredDecoder: String = "auto", // "auto", "hw", "sw"
     val tmdbApiKey: String = "",
+    val tmdbMetadataEnabled: Boolean = true,
     val hiddenCategories: Set<String> = emptySet(),
     val lockedCategories: Set<String> = emptySet(),
     val favoriteChannelIds: Set<String> = emptySet(),
@@ -60,7 +63,27 @@ data class PlayerLocalSettings(
     val lastCatalogSyncEpochMs: Long = 0L,
     val favoriteSportsTeams: Set<String> = emptySet(),
     val favoriteSportsLeagues: Set<String> = emptySet(),
-    val favoriteClub: SavedFavoriteClub? = null
+    val favoriteClub: SavedFavoriteClub? = null,
+    // Appearance settings
+    val appThemeId: String = "diamond_neon",
+    val visualProfile: String = "auto", // "auto", "full", "balanced", "minimal"
+    val fontFamilyChoice: String = "theme", // "theme", "sans", "serif", "mono"
+    val fontWeightChoice: String = "regular", // "light", "regular", "bold"
+    val textSizeScale: Int = 100, // 85..125
+    val postersOnly: Boolean = false,
+    val bottomBarItems: List<String> = DEFAULT_BOTTOM_BAR_ITEMS,
+    // Recordings settings
+    val recordingFolderMode: String = "app_storage", // "app_storage", "movies_public", "downloads_public"
+    val exactRecordingAlarms: Boolean = true,
+    val wifiOnlyRecordings: Boolean = false,
+    val recordingPaddingMinutes: Int = 0, // 0, 2, 5, 10, 15
+    val recordingQuality: String = "original", // "original", "1080p", "720p", "480p"
+    // Connections settings
+    val cloudSyncEnabled: Boolean = true,
+    val tvRemoteEnabled: Boolean = true,
+    val traktUsername: String = "",
+    val openSubtitlesUsername: String = "",
+    val openSubtitlesApiKey: String = ""
 )
 
 @Singleton
@@ -79,6 +102,7 @@ class LocalPlaylistStore @Inject constructor(
         val PREFERRED_STREAM_FORMAT = stringPreferencesKey("preferred_stream_format")
         val PREFERRED_DECODER = stringPreferencesKey("preferred_decoder")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
+        val TMDB_METADATA_ENABLED = booleanPreferencesKey("tmdb_metadata_enabled")
         val HIDDEN_CATS = stringPreferencesKey("hidden_categories_json")
         val LOCKED_CATS = stringPreferencesKey("locked_categories_json")
         val FAVORITES = stringPreferencesKey("favorite_channels_json")
@@ -93,6 +117,26 @@ class LocalPlaylistStore @Inject constructor(
         val FAVORITE_SPORTS_TEAMS = stringPreferencesKey("favorite_sports_teams_json")
         val FAVORITE_SPORTS_LEAGUES = stringPreferencesKey("favorite_sports_leagues_json")
         val FAVORITE_CLUB = stringPreferencesKey("favorite_club_json")
+        // Appearance
+        val APP_THEME_ID = stringPreferencesKey("app_theme_id")
+        val VISUAL_PROFILE = stringPreferencesKey("visual_profile")
+        val FONT_FAMILY_CHOICE = stringPreferencesKey("font_family_choice")
+        val FONT_WEIGHT_CHOICE = stringPreferencesKey("font_weight_choice")
+        val TEXT_SIZE_SCALE = intPreferencesKey("text_size_scale")
+        val POSTERS_ONLY = booleanPreferencesKey("posters_only")
+        val BOTTOM_BAR_ITEMS = stringPreferencesKey("bottom_bar_items_json")
+        // Recordings
+        val RECORDING_FOLDER_MODE = stringPreferencesKey("recording_folder_mode")
+        val EXACT_RECORDING_ALARMS = booleanPreferencesKey("exact_recording_alarms")
+        val WIFI_ONLY_RECORDINGS = booleanPreferencesKey("wifi_only_recordings")
+        val RECORDING_PADDING_MIN = intPreferencesKey("recording_padding_minutes")
+        val RECORDING_QUALITY = stringPreferencesKey("recording_quality")
+        // Connections
+        val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
+        val TV_REMOTE_ENABLED = booleanPreferencesKey("tv_remote_enabled")
+        val TRAKT_USERNAME = stringPreferencesKey("trakt_username")
+        val OPENSUBTITLES_USERNAME = stringPreferencesKey("opensubtitles_username")
+        val OPENSUBTITLES_API_KEY = stringPreferencesKey("opensubtitles_api_key")
     }
 
     suspend fun loadSettings(): PlayerLocalSettings {
@@ -162,6 +206,16 @@ class LocalPlaylistStore @Inject constructor(
             if (raw.isBlank()) null else gson.fromJson(raw, SavedFavoriteClub::class.java)
         }.getOrNull()
 
+        val bottomBar: List<String> = runCatching {
+            val raw = prefs[Keys.BOTTOM_BAR_ITEMS]
+            if (raw.isNullOrBlank()) DEFAULT_BOTTOM_BAR_ITEMS
+            else {
+                val type = object : TypeToken<List<String>>() {}.type
+                (gson.fromJson<List<String>>(raw, type) ?: DEFAULT_BOTTOM_BAR_ITEMS)
+                    .ifEmpty { DEFAULT_BOTTOM_BAR_ITEMS }
+            }
+        }.getOrDefault(DEFAULT_BOTTOM_BAR_ITEMS)
+
         return PlayerLocalSettings(
             playlists = playlists,
             autoLoadPlaylist = prefs[Keys.AUTO_LOAD] ?: true,
@@ -172,6 +226,7 @@ class LocalPlaylistStore @Inject constructor(
             preferredStreamFormat = prefs[Keys.PREFERRED_STREAM_FORMAT] ?: "",
             preferredDecoder = prefs[Keys.PREFERRED_DECODER] ?: "auto",
             tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: "",
+            tmdbMetadataEnabled = prefs[Keys.TMDB_METADATA_ENABLED] ?: true,
             hiddenCategories = hidden,
             lockedCategories = locked,
             favoriteChannelIds = favs,
@@ -185,7 +240,24 @@ class LocalPlaylistStore @Inject constructor(
             lastCatalogSyncEpochMs = prefs[Keys.LAST_CATALOG_SYNC_MS]?.toLongOrNull() ?: 0L,
             favoriteSportsTeams = favSportsTeams,
             favoriteSportsLeagues = favSportsLeagues,
-            favoriteClub = favClub
+            favoriteClub = favClub,
+            appThemeId = prefs[Keys.APP_THEME_ID] ?: "diamond_neon",
+            visualProfile = prefs[Keys.VISUAL_PROFILE] ?: "auto",
+            fontFamilyChoice = prefs[Keys.FONT_FAMILY_CHOICE] ?: "theme",
+            fontWeightChoice = prefs[Keys.FONT_WEIGHT_CHOICE] ?: "regular",
+            textSizeScale = (prefs[Keys.TEXT_SIZE_SCALE] ?: 100).coerceIn(85, 125),
+            postersOnly = prefs[Keys.POSTERS_ONLY] ?: false,
+            bottomBarItems = bottomBar,
+            recordingFolderMode = prefs[Keys.RECORDING_FOLDER_MODE] ?: "app_storage",
+            exactRecordingAlarms = prefs[Keys.EXACT_RECORDING_ALARMS] ?: true,
+            wifiOnlyRecordings = prefs[Keys.WIFI_ONLY_RECORDINGS] ?: false,
+            recordingPaddingMinutes = (prefs[Keys.RECORDING_PADDING_MIN] ?: 0).coerceIn(0, 30),
+            recordingQuality = prefs[Keys.RECORDING_QUALITY] ?: "original",
+            cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: true,
+            tvRemoteEnabled = prefs[Keys.TV_REMOTE_ENABLED] ?: true,
+            traktUsername = prefs[Keys.TRAKT_USERNAME] ?: "",
+            openSubtitlesUsername = prefs[Keys.OPENSUBTITLES_USERNAME] ?: "",
+            openSubtitlesApiKey = prefs[Keys.OPENSUBTITLES_API_KEY] ?: ""
         )
     }
 
@@ -200,6 +272,7 @@ class LocalPlaylistStore @Inject constructor(
             prefs[Keys.PREFERRED_STREAM_FORMAT] = settings.preferredStreamFormat
             prefs[Keys.PREFERRED_DECODER] = settings.preferredDecoder
             prefs[Keys.TMDB_API_KEY] = settings.tmdbApiKey
+            prefs[Keys.TMDB_METADATA_ENABLED] = settings.tmdbMetadataEnabled
             prefs[Keys.HIDDEN_CATS] = gson.toJson(settings.hiddenCategories)
             prefs[Keys.LOCKED_CATS] = gson.toJson(settings.lockedCategories)
             prefs[Keys.FAVORITES] = gson.toJson(settings.favoriteChannelIds)
@@ -214,6 +287,26 @@ class LocalPlaylistStore @Inject constructor(
             prefs[Keys.FAVORITE_SPORTS_TEAMS] = gson.toJson(settings.favoriteSportsTeams)
             prefs[Keys.FAVORITE_SPORTS_LEAGUES] = gson.toJson(settings.favoriteSportsLeagues)
             prefs[Keys.FAVORITE_CLUB] = if (settings.favoriteClub != null) gson.toJson(settings.favoriteClub) else ""
+            // Appearance
+            prefs[Keys.APP_THEME_ID] = settings.appThemeId
+            prefs[Keys.VISUAL_PROFILE] = settings.visualProfile
+            prefs[Keys.FONT_FAMILY_CHOICE] = settings.fontFamilyChoice
+            prefs[Keys.FONT_WEIGHT_CHOICE] = settings.fontWeightChoice
+            prefs[Keys.TEXT_SIZE_SCALE] = settings.textSizeScale.coerceIn(85, 125)
+            prefs[Keys.POSTERS_ONLY] = settings.postersOnly
+            prefs[Keys.BOTTOM_BAR_ITEMS] = gson.toJson(settings.bottomBarItems)
+            // Recordings
+            prefs[Keys.RECORDING_FOLDER_MODE] = settings.recordingFolderMode
+            prefs[Keys.EXACT_RECORDING_ALARMS] = settings.exactRecordingAlarms
+            prefs[Keys.WIFI_ONLY_RECORDINGS] = settings.wifiOnlyRecordings
+            prefs[Keys.RECORDING_PADDING_MIN] = settings.recordingPaddingMinutes.coerceIn(0, 30)
+            prefs[Keys.RECORDING_QUALITY] = settings.recordingQuality
+            // Connections
+            prefs[Keys.CLOUD_SYNC_ENABLED] = settings.cloudSyncEnabled
+            prefs[Keys.TV_REMOTE_ENABLED] = settings.tvRemoteEnabled
+            prefs[Keys.TRAKT_USERNAME] = settings.traktUsername
+            prefs[Keys.OPENSUBTITLES_USERNAME] = settings.openSubtitlesUsername
+            prefs[Keys.OPENSUBTITLES_API_KEY] = settings.openSubtitlesApiKey
         }
     }
 }

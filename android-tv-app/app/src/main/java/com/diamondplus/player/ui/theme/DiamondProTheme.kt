@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -79,6 +80,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -297,29 +299,394 @@ fun Modifier.tvFocusableClickable(
         .clickable(onClick = onClick)
 }
 
+data class DiamondThemeSpec(
+    val id: String,
+    val name: String,
+    val descEn: String,
+    val descFr: String,
+    val swatches: List<Color>,
+    val bgMidnight: Color,
+    val bgDeepPanel: Color,
+    val surfaceCard: Color,
+    val surfaceElevated: Color,
+    val borderSubtle: Color,
+    val borderLight: Color,
+    val accentPrimary: Color,
+    val accentIndigo: Color,
+    val accentFuchsia: Color,
+    val accentSecondary: Color,
+    val textSecondary: Color = Color(0xFF94A3B8),
+    val textMuted: Color = Color(0xFF64748B),
+    val isSquareSwatches: Boolean = false
+)
+
+val DIAMOND_THEMES: List<DiamondThemeSpec> = listOf(
+    DiamondThemeSpec(
+        id = "diamond_neon",
+        name = "Diamond Neon",
+        descEn = "Midnight obsidian with neon cyan & violet accents.",
+        descFr = "Noir obsidienne avec accents cyan néon et violet.",
+        swatches = listOf(Color(0xFF070B14), Color(0xFF0F172A), Color(0xFF6366F1), Color(0xFF00E5FF)),
+        bgMidnight = Color(0xFF070B14),
+        bgDeepPanel = Color(0xFF0A1020),
+        surfaceCard = Color(0xCC0F172A),
+        surfaceElevated = Color(0xE6162036),
+        borderSubtle = Color(0xFF1E293B),
+        borderLight = Color(0xFF334155),
+        accentPrimary = Color(0xFF00E5FF),
+        accentIndigo = Color(0xFF6366F1),
+        accentFuchsia = Color(0xFFD946EF),
+        accentSecondary = Color(0xFFEC4899)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_navy",
+        name = "Diamond Navy",
+        descEn = "Deep navy with blue accents.",
+        descFr = "Bleu marine profond avec accents bleus.",
+        swatches = listOf(Color(0xFF081020), Color(0xFF101D36), Color(0xFF1E3A5F), Color(0xFF3B82F6)),
+        bgMidnight = Color(0xFF060C1A),
+        bgDeepPanel = Color(0xFF0B152A),
+        surfaceCard = Color(0xD9111F3C),
+        surfaceElevated = Color(0xEB172A4F),
+        borderSubtle = Color(0xFF1E3257),
+        borderLight = Color(0xFF2D4A7C),
+        accentPrimary = Color(0xFF3B82F6),
+        accentIndigo = Color(0xFF2563EB),
+        accentFuchsia = Color(0xFF60A5FA),
+        accentSecondary = Color(0xFF38BDF8)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_luna",
+        name = "Diamond Luna",
+        descEn = "Indigo surfaces with a pink accent.",
+        descFr = "Surfaces indigo avec accent rose.",
+        swatches = listOf(Color(0xFF15122B), Color(0xFF231D45), Color(0xFF3C2F6B), Color(0xFFF472B6)),
+        bgMidnight = Color(0xFF100E24),
+        bgDeepPanel = Color(0xFF181434),
+        surfaceCard = Color(0xD9221C47),
+        surfaceElevated = Color(0xEB2D255C),
+        borderSubtle = Color(0xFF362D69),
+        borderLight = Color(0xFF4C3F8F),
+        accentPrimary = Color(0xFFF472B6),
+        accentIndigo = Color(0xFF818CF8),
+        accentFuchsia = Color(0xFFEC4899),
+        accentSecondary = Color(0xFFA855F7),
+        textSecondary = Color(0xFFB4AED6)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_buddy",
+        name = "Diamond Buddy",
+        descEn = "Slate blue-grey with a bright blue accent.",
+        descFr = "Gris-bleu ardoise avec accent bleu vif.",
+        swatches = listOf(Color(0xFF121821), Color(0xFF1D2736), Color(0xFF2E4360), Color(0xFF38BDF8)),
+        bgMidnight = Color(0xFF0F141C),
+        bgDeepPanel = Color(0xFF161E2A),
+        surfaceCard = Color(0xD91E293B),
+        surfaceElevated = Color(0xEB27354A),
+        borderSubtle = Color(0xFF2F4059),
+        borderLight = Color(0xFF43597A),
+        accentPrimary = Color(0xFF38BDF8),
+        accentIndigo = Color(0xFF0EA5E9),
+        accentFuchsia = Color(0xFF60A5FA),
+        accentSecondary = Color(0xFF3B82F6)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_oled",
+        name = "Diamond OLED",
+        descEn = "True black and monochrome, made for OLED screens.",
+        descFr = "Noir pur monochrome conçu pour les écrans OLED.",
+        swatches = listOf(Color(0xFF000000), Color(0xFF141414), Color(0xFF3A3A3A), Color(0xFFFFFFFF)),
+        bgMidnight = Color(0xFF000000),
+        bgDeepPanel = Color(0xFF080808),
+        surfaceCard = Color(0xE6111111),
+        surfaceElevated = Color(0xF21B1B1B),
+        borderSubtle = Color(0xFF262626),
+        borderLight = Color(0xFF404040),
+        accentPrimary = Color(0xFFF8FAFC),
+        accentIndigo = Color(0xFFCBD5E1),
+        accentFuchsia = Color(0xFF94A3B8),
+        accentSecondary = Color(0xFFE2E8F0),
+        textSecondary = Color(0xFFA3A3A3),
+        textMuted = Color(0xFF737373)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_marquee",
+        name = "Diamond Marquee",
+        descEn = "Gold on warm charcoal with crisp corners.",
+        descFr = "Or sur charbon chaud avec lignes nettes.",
+        swatches = listOf(Color(0xFF141210), Color(0xFF24201B), Color(0xFF3B332A), Color(0xFFF59E0B)),
+        bgMidnight = Color(0xFF11100E),
+        bgDeepPanel = Color(0xFF1A1714),
+        surfaceCard = Color(0xE024201B),
+        surfaceElevated = Color(0xEB302B24),
+        borderSubtle = Color(0xFF3A3229),
+        borderLight = Color(0xFF54483A),
+        accentPrimary = Color(0xFFF59E0B),
+        accentIndigo = Color(0xFFD97706),
+        accentFuchsia = Color(0xFFFBBF24),
+        accentSecondary = Color(0xFFEA580C),
+        textSecondary = Color(0xFFC2B5A3),
+        isSquareSwatches = true
+    ),
+    DiamondThemeSpec(
+        id = "diamond_pulse",
+        name = "Diamond Pulse",
+        descEn = "Green on soft black with vibrant emerald accents.",
+        descFr = "Vert émeraude sur noir doux.",
+        swatches = listOf(Color(0xFF0A110D), Color(0xFF122118), Color(0xFF1A3A28), Color(0xFF22C55E)),
+        bgMidnight = Color(0xFF080E0B),
+        bgDeepPanel = Color(0xFF0E1812),
+        surfaceCard = Color(0xD914241B),
+        surfaceElevated = Color(0xEB1C3226),
+        borderSubtle = Color(0xFF213E2E),
+        borderLight = Color(0xFF2F5A43),
+        accentPrimary = Color(0xFF22C55E),
+        accentIndigo = Color(0xFF10B981),
+        accentFuchsia = Color(0xFF4ADE80),
+        accentSecondary = Color(0xFF14B8A6),
+        textSecondary = Color(0xFF9AC2AA)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_light",
+        name = "Diamond Light",
+        descEn = "Frosted steel-grey surfaces with a sky-blue accent.",
+        descFr = "Gris clair givré avec accent bleu ciel.",
+        swatches = listOf(Color(0xFFF8FAFC), Color(0xFFCBD5E1), Color(0xFF64748B), Color(0xFF0EA5E9)),
+        bgMidnight = Color(0xFF1E293B),
+        bgDeepPanel = Color(0xFF263449),
+        surfaceCard = Color(0xEB33445E),
+        surfaceElevated = Color(0xF53E5270),
+        borderSubtle = Color(0xFF4B6284),
+        borderLight = Color(0xFF647EA3),
+        accentPrimary = Color(0xFF38BDF8),
+        accentIndigo = Color(0xFF0EA5E9),
+        accentFuchsia = Color(0xFF7DD3FC),
+        accentSecondary = Color(0xFF0284C7),
+        textSecondary = Color(0xFFCBD5E1),
+        textMuted = Color(0xFF94A3B8)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_hula",
+        name = "Diamond Hula",
+        descEn = "Deep teal with ocean-blue and aqua accents.",
+        descFr = "Turquoise profond avec accents bleu océan et aqua.",
+        swatches = listOf(Color(0xFF061B21), Color(0xFF0C2E38), Color(0xFF134B5A), Color(0xFF22D3EE)),
+        bgMidnight = Color(0xFF05151A),
+        bgDeepPanel = Color(0xFF09222A),
+        surfaceCard = Color(0xD90E303B),
+        surfaceElevated = Color(0xEB15404E),
+        borderSubtle = Color(0xFF1B4F5F),
+        borderLight = Color(0xFF286E84),
+        accentPrimary = Color(0xFF22D3EE),
+        accentIndigo = Color(0xFF06B6D4),
+        accentFuchsia = Color(0xFF2DD4BF),
+        accentSecondary = Color(0xFF0EA5E9),
+        textSecondary = Color(0xFF92C5D1)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_mary",
+        name = "Diamond Mary",
+        descEn = "Aubergine with a ruby accent.",
+        descFr = "Aubergine profond avec accent rubis.",
+        swatches = listOf(Color(0xFF190A19), Color(0xFF29132B), Color(0xFF421F44), Color(0xFFF43F5E)),
+        bgMidnight = Color(0xFF140915),
+        bgDeepPanel = Color(0xFF1E0F21),
+        surfaceCard = Color(0xE02A162E),
+        surfaceElevated = Color(0xEB381E3E),
+        borderSubtle = Color(0xFF45244C),
+        borderLight = Color(0xFF63346D),
+        accentPrimary = Color(0xFFF43F5E),
+        accentIndigo = Color(0xFFE11D48),
+        accentFuchsia = Color(0xFFFB7185),
+        accentSecondary = Color(0xFFEC4899),
+        textSecondary = Color(0xFFC8A6CB)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_zone",
+        name = "Diamond Zone",
+        descEn = "Pure black with a bright yellow accent.",
+        descFr = "Noir pur avec accent jaune vif.",
+        swatches = listOf(Color(0xFF000000), Color(0xFF161614), Color(0xFF333126), Color(0xFFFACC15)),
+        bgMidnight = Color(0xFF040403),
+        bgDeepPanel = Color(0xFF0E0E0B),
+        surfaceCard = Color(0xE6181814),
+        surfaceElevated = Color(0xF224241E),
+        borderSubtle = Color(0xFF333126),
+        borderLight = Color(0xFF4D4A36),
+        accentPrimary = Color(0xFFFACC15),
+        accentIndigo = Color(0xFFEAB308),
+        accentFuchsia = Color(0xFFFDE047),
+        accentSecondary = Color(0xFFF59E0B),
+        textSecondary = Color(0xFFB5B29E)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_ember",
+        name = "Diamond Ember",
+        descEn = "Mahogany with a coral accent.",
+        descFr = "Acajou chaleureux avec accent corail.",
+        swatches = listOf(Color(0xFF1B0E0B), Color(0xFF2E1813), Color(0xFF4D281E), Color(0xFFFB7185)),
+        bgMidnight = Color(0xFF160B09),
+        bgDeepPanel = Color(0xFF22120E),
+        surfaceCard = Color(0xE02F1A15),
+        surfaceElevated = Color(0xEB3E231C),
+        borderSubtle = Color(0xFF4F2D24),
+        borderLight = Color(0xFF6E3F33),
+        accentPrimary = Color(0xFFFB923C),
+        accentIndigo = Color(0xFFF97316),
+        accentFuchsia = Color(0xFFFB7185),
+        accentSecondary = Color(0xFFEF4444),
+        textSecondary = Color(0xFFCBB0A8)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_jade",
+        name = "Diamond Jade",
+        descEn = "Deep green with a warm brass accent.",
+        descFr = "Vert profond avec accent laiton doré.",
+        swatches = listOf(Color(0xFF081912), Color(0xFF102A1F), Color(0xFF1B4533), Color(0xFFD6B97B)),
+        bgMidnight = Color(0xFF07140F),
+        bgDeepPanel = Color(0xFF0D2119),
+        surfaceCard = Color(0xE0142F24),
+        surfaceElevated = Color(0xEB1C3F31),
+        borderSubtle = Color(0xFF244E3D),
+        borderLight = Color(0xFF346E57),
+        accentPrimary = Color(0xFFD6B97B),
+        accentIndigo = Color(0xFFBFA05A),
+        accentFuchsia = Color(0xFFE5CFA0),
+        accentSecondary = Color(0xFF34D399),
+        textSecondary = Color(0xFFA0C2B3)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_dusk",
+        name = "Diamond Dusk",
+        descEn = "Smoky violet with a lavender accent.",
+        descFr = "Violet fumé avec accent lavande.",
+        swatches = listOf(Color(0xFF14111E), Color(0xFF231E33), Color(0xFF3A3154), Color(0xFFC4B5FD)),
+        bgMidnight = Color(0xFF110E1A),
+        bgDeepPanel = Color(0xFF1A1628),
+        surfaceCard = Color(0xE0252038),
+        surfaceElevated = Color(0xEB312B4A),
+        borderSubtle = Color(0xFF3F365E),
+        borderLight = Color(0xFF584C82),
+        accentPrimary = Color(0xFFC4B5FD),
+        accentIndigo = Color(0xFFA78BFA),
+        accentFuchsia = Color(0xFFD8B4FE),
+        accentSecondary = Color(0xFF818CF8),
+        textSecondary = Color(0xFFB7B0CC)
+    ),
+    DiamondThemeSpec(
+        id = "diamond_mesa",
+        name = "Diamond Mesa",
+        descEn = "Warm stone with a turquoise accent.",
+        descFr = "Pierre chaude avec accent turquoise.",
+        swatches = listOf(Color(0xFF181613), Color(0xFF28241F), Color(0xFF423B32), Color(0xFF5EEAD4)),
+        bgMidnight = Color(0xFF141210),
+        bgDeepPanel = Color(0xFF1F1C18),
+        surfaceCard = Color(0xE02B2721),
+        surfaceElevated = Color(0xEB38332B),
+        borderSubtle = Color(0xFF474036),
+        borderLight = Color(0xFF63594C),
+        accentPrimary = Color(0xFF5EEAD4),
+        accentIndigo = Color(0xFF2DD4BF),
+        accentFuchsia = Color(0xFF99F6E4),
+        accentSecondary = Color(0xFF14B8A6),
+        textSecondary = Color(0xFFC0B9AE)
+    )
+)
+
+data class DiamondAppearancePrefs(
+    val themeId: String = "diamond_neon",
+    val visualProfile: String = "auto",
+    val fontFamilyChoice: String = "theme",
+    val fontWeightChoice: String = "regular",
+    val textSizeScale: Int = 100,
+    val postersOnly: Boolean = false,
+    val bottomBarItems: List<String> = listOf("live_tv", "movies", "series", "sports", "multi_screen", "recordings", "downloads")
+)
+
+val LocalAppearancePrefs = compositionLocalOf { DiamondAppearancePrefs() }
+
+fun buildDiamondTypography(fontChoice: String, weightChoice: String): Typography {
+    val family = when (fontChoice.lowercase()) {
+        "serif" -> FontFamily.Serif
+        "mono" -> FontFamily.Monospace
+        "sans" -> FontFamily.SansSerif
+        else -> FontFamily.Default
+    }
+    val baseWeight = when (weightChoice.lowercase()) {
+        "light" -> FontWeight.Light
+        "bold" -> FontWeight.Bold
+        else -> FontWeight.Normal
+    }
+    val default = Typography()
+    fun TextStyle.applyPref(): TextStyle = copy(
+        fontFamily = family,
+        fontWeight = if (weightChoice.lowercase() == "regular") this.fontWeight else baseWeight
+    )
+    return Typography(
+        displayLarge = default.displayLarge.applyPref(),
+        displayMedium = default.displayMedium.applyPref(),
+        displaySmall = default.displaySmall.applyPref(),
+        headlineLarge = default.headlineLarge.applyPref(),
+        headlineMedium = default.headlineMedium.applyPref(),
+        headlineSmall = default.headlineSmall.applyPref(),
+        titleLarge = default.titleLarge.applyPref(),
+        titleMedium = default.titleMedium.applyPref(),
+        titleSmall = default.titleSmall.applyPref(),
+        bodyLarge = default.bodyLarge.applyPref(),
+        bodyMedium = default.bodyMedium.applyPref(),
+        bodySmall = default.bodySmall.applyPref(),
+        labelLarge = default.labelLarge.applyPref(),
+        labelMedium = default.labelMedium.applyPref(),
+        labelSmall = default.labelSmall.applyPref()
+    )
+}
+
+object PlaybackDiagnosticsLog {
+    private val entries = ArrayDeque<String>()
+
+    @Synchronized
+    fun record(event: String) {
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        if (entries.size >= 30) entries.removeFirst()
+        entries.addLast("[$stamp] $event")
+    }
+
+    @Synchronized
+    fun snapshot(): List<String> = entries.toList()
+}
+
 object DiamondProColors {
-    // DiamondPlus Neon Dark Palette
-    val BgMidnight = Color(0xFF070B14)          // Deep Midnight Navy (#070B14)
-    val BgDeepPanel = Color(0xFF0A1020)
-    val SurfaceCard = Color(0xCC0F172A)         // Glassmorphism 80% Surface (#0F172A @ 80%)
-    val SurfaceElevated = Color(0xE6162036)
-    val BorderSubtle = Color(0xFF1E293B)        // Thin Glass Border (#1E293B)
-    val BorderLight = Color(0xFF334155)
+    private val activeThemeState = mutableStateOf(DIAMOND_THEMES.first())
 
-    // Primary & Secondary Neon Accents
-    val NeonCyan = Color(0xFF00E5FF)            // Primary Neon Cyan (#00E5FF)
-    val NeonIndigo = Color(0xFF6366F1)          // Gradient Mid Indigo (#6366F1)
-    val NeonPurple = Color(0xFFA855F7)          // Secondary Violet (#A855F7)
-    val NeonFuchsia = Color(0xFFD946EF)         // Signature Gradient End (#D946EF)
-    val NeonMagenta = Color(0xFFEC4899)         // Secondary Magenta (#EC4899)
-    val FocusOverlay = Color.Transparent        // Clean transparent interior on focus (border only)
+    val activeTheme: DiamondThemeSpec
+        get() = activeThemeState.value
 
-    // Semantic aliases preserved for all screens (mapped to Neon Cyan / Signature Gradient)
-    val GoldPrimary = NeonCyan
-    val GoldGradientStart = NeonCyan
-    val GoldGradientEnd = NeonFuchsia
-    val GoldTint = Color.Transparent
-    val GoldBorder = Color(0xB300E5FF)
+    fun applyTheme(themeId: String) {
+        val target = DIAMOND_THEMES.firstOrNull { it.id == themeId } ?: DIAMOND_THEMES.first()
+        if (activeThemeState.value.id != target.id) {
+            activeThemeState.value = target
+        }
+    }
+
+    val BgMidnight: Color get() = activeThemeState.value.bgMidnight
+    val BgDeepPanel: Color get() = activeThemeState.value.bgDeepPanel
+    val SurfaceCard: Color get() = activeThemeState.value.surfaceCard
+    val SurfaceElevated: Color get() = activeThemeState.value.surfaceElevated
+    val BorderSubtle: Color get() = activeThemeState.value.borderSubtle
+    val BorderLight: Color get() = activeThemeState.value.borderLight
+
+    val NeonCyan: Color get() = activeThemeState.value.accentPrimary
+    val NeonIndigo: Color get() = activeThemeState.value.accentIndigo
+    val NeonPurple: Color get() = activeThemeState.value.accentSecondary
+    val NeonFuchsia: Color get() = activeThemeState.value.accentFuchsia
+    val NeonMagenta: Color get() = activeThemeState.value.accentSecondary
+    val FocusOverlay: Color = Color.Transparent
+
+    val GoldPrimary: Color get() = activeThemeState.value.accentPrimary
+    val GoldGradientStart: Color get() = activeThemeState.value.accentPrimary
+    val GoldGradientEnd: Color get() = activeThemeState.value.accentFuchsia
+    val GoldTint: Color get() = activeThemeState.value.accentPrimary.copy(alpha = 0.14f)
+    val GoldBorder: Color get() = activeThemeState.value.accentPrimary.copy(alpha = 0.70f)
 
     val Emerald = Color(0xFF10B981)
     val EmeraldTint = Color(0x1E10B981)
@@ -330,18 +697,20 @@ object DiamondProColors {
     val CrimsonTint = Color(0x26EC4899)
     val CrimsonBorder = Color(0x66EC4899)
 
-    val TextPrimary = Color(0xFFFFFFFF)         // Pure White (#FFFFFF)
-    val TextSecondary = Color(0xFF94A3B8)       // Soft Slate Blue-Gray (#94A3B8)
-    val TextMuted = Color(0xFF64748B)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary: Color get() = activeThemeState.value.textSecondary
+    val TextMuted: Color get() = activeThemeState.value.textMuted
 
-    // Signature Gradient: linear-gradient(135deg, #00E5FF 0%, #6366F1 50%, #D946EF 100%)
-    val SignatureGradientBrush = Brush.linearGradient(
-        colors = listOf(NeonCyan, NeonIndigo, NeonFuchsia)
-    )
-    val SecondaryNeonBrush = Brush.linearGradient(
-        colors = listOf(NeonPurple, NeonMagenta)
-    )
-    val GoldPanelBrush = SignatureGradientBrush
+    val SignatureGradientBrush: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(NeonCyan, NeonIndigo, NeonFuchsia)
+        )
+    val SecondaryNeonBrush: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(NeonPurple, NeonMagenta)
+        )
+    val GoldPanelBrush: Brush
+        get() = SignatureGradientBrush
 }
 
 @Composable
