@@ -1123,7 +1123,7 @@ private fun DiamondTvSearchDialog(
     onQueryChange: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var draft by remember { mutableStateOf(initialQuery) }
+    var draft by remember(initialQuery) { mutableStateOf(initialQuery) }
     var editTextRef by remember { mutableStateOf<EditText?>(null) }
     val context = LocalContext.current
 

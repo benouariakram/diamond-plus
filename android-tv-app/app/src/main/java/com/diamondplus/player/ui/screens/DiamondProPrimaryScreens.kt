@@ -335,6 +335,7 @@ fun HomeBrowseScreen(
     onOpenSports: () -> Unit = {},
     onOpenMovies: () -> Unit,
     onOpenSeries: () -> Unit,
+    onOpenSearch: () -> Unit = {},
     onResumeWatch: (WatchProgressEntity) -> Unit
 ) {
     val context = LocalContext.current
@@ -473,6 +474,17 @@ fun HomeBrowseScreen(
                             ) {
                                 Text(tr("Upgrade", "Activer"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DiamondProColors.SurfaceCard)
+                                .border(1.dp, DiamondProColors.NeonCyan.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onOpenSearch),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = tr("Search", "Rechercher"), tint = DiamondProColors.NeonCyan, modifier = Modifier.size(17.dp))
                         }
                         Box(
                             modifier = Modifier
@@ -668,6 +680,8 @@ fun HomeBrowseScreen(
                         RailNavItem(icon = Icons.Rounded.Tv, label = tr("Activate", "Activer"), onClick = onOpenDeviceUpgrade)
                         HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     }
+                    RailNavItem(icon = Icons.Rounded.Search, label = tr("Search", "Rechercher"), onClick = onOpenSearch)
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     RailNavItem(icon = Icons.Rounded.Refresh, label = tr("Refresh", "Actualiser"), onClick = onReload)
                     HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.7f))
                     if ("sports" in navItems) {
@@ -797,6 +811,25 @@ fun HomeBrowseScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.horizontalScroll(rememberScrollState())
                     ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(DiamondProColors.SurfaceCard)
+                                .border(1.dp, DiamondProColors.NeonCyan.copy(alpha = 0.65f), RoundedCornerShape(99.dp))
+                                .tvFocusableClickable(
+                                    shape = RoundedCornerShape(99.dp),
+                                    focusedOverlayColor = Color.Transparent,
+                                    showFocusGlow = false,
+                                    onClick = onOpenSearch
+                                )
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = tr("Search", "Rechercher"), tint = DiamondProColors.NeonCyan, modifier = Modifier.size(15.dp))
+                            Text(tr("Search", "Rechercher"), color = DiamondProColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(99.dp))

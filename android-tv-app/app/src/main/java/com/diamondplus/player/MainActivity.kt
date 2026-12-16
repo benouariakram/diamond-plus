@@ -62,6 +62,7 @@ import com.diamondplus.player.ui.theme.tvOverscanSafePadding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -74,6 +75,8 @@ import kotlin.math.ceil
 private enum class ProRoute {
     SPLASH_SETUP,
     HOME,
+    SEARCH,
+    VOD_DETAIL,
     PLAYLISTS,
     UPGRADE,
     SETTINGS,
@@ -443,17 +446,36 @@ private fun DiamondProRootHost(
     var lastUserStatePushEpochMs by remember { mutableLongStateOf(0L) }
     var userStateDirtyPending by remember { mutableStateOf(false) }
 
-    // Filter state (Live TV, Movies, Series) pushed directly to Room SQL queries so Mi Box TV never loads 150,000+ rows into heap
+    // Filter state (Live TV, Movies, Series, Universal Search) pushed directly to Room SQL queries so Mi Box TV never loads 150,000+ rows into heap
     var selectedLiveCategoryId by remember { mutableStateOf("ALL") }
     var liveSearchQuery by remember { mutableStateOf("") }
     var selectedMovieCategoryId by remember { mutableStateOf("ALL") }
     var movieSearchQuery by remember { mutableStateOf("") }
     var selectedSeriesCategoryId by remember { mutableStateOf("ALL") }
     var seriesSearchQuery by remember { mutableStateOf("") }
+    var universalSearchQuery by remember { mutableStateOf("") }
+    var activeDetailVod by remember { mutableStateOf<VodEntity?>(null) }
+    var detailReturnRoute by remember { mutableStateOf(ProRoute.HOME) }
     var unlockedCategoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun clearAllSearchQueries() {
+        liveSearchQuery = ""
+        movieSearchQuery = ""
+        seriesSearchQuery = ""
+        universalSearchQuery = ""
+    }
+
+    // Always auto-clear search queries whenever navigating away from a section or returning Home / Fullscreen
+    LaunchedEffect(route) {
+        if (route != ProRoute.LIVE_TV) liveSearchQuery = ""
+        if (route != ProRoute.MOVIES) movieSearchQuery = ""
+        if (route != ProRoute.SERIES) seriesSearchQuery = ""
+        if (route != ProRoute.SEARCH) universalSearchQuery = ""
+    }
 
     // Lightweight Room reactive Flows (SQL-filtered & bounded so Android TV boxes with 1GB-2GB RAM never OOM or freeze)
     val liveCategories by mediaDao.observeCategories("live").collectAsState(initial = emptyList())
+    val totalLiveChannelsCount by mediaDao.observeChannelsCount().collectAsState(initial = 0)
     val liveChannelCountsRows by mediaDao.observeChannelCategoryCounts().collectAsState(initial = emptyList())
     val liveChannelCountsMap = remember(liveChannelCountsRows) {
         liveChannelCountsRows.associate { it.categoryId to it.count }
@@ -493,6 +515,36 @@ private fun DiamondProRootHost(
     }
     val allSeries by remember(selectedSeriesCategoryId, seriesSearchQuery) {
         mediaDao.observeVodItems("series", selectedSeriesCategoryId, seriesSearchQuery.trim(), limit = 2500)
+    }.collectAsState(initial = emptyList())
+
+    // Universal cross-catalog search (searches Live TV + Movies + Series across ALL categories from anywhere)
+    val activeAnySearchQuery = when (route) {
+        ProRoute.LIVE_TV -> liveSearchQuery.trim()
+        ProRoute.MOVIES -> movieSearchQuery.trim()
+        ProRoute.SERIES -> seriesSearchQuery.trim()
+        ProRoute.SEARCH -> universalSearchQuery.trim()
+        else -> ""
+    }
+    val universalLiveResults by remember(activeAnySearchQuery) {
+        if (activeAnySearchQuery.isNotEmpty()) {
+            mediaDao.searchChannelsGlobal(activeAnySearchQuery, limit = 250)
+        } else {
+            flowOf(emptyList())
+        }
+    }.collectAsState(initial = emptyList())
+    val universalMovieResults by remember(activeAnySearchQuery) {
+        if (activeAnySearchQuery.isNotEmpty()) {
+            mediaDao.searchVodGlobal("movie", activeAnySearchQuery, limit = 250)
+        } else {
+            flowOf(emptyList())
+        }
+    }.collectAsState(initial = emptyList())
+    val universalSeriesResults by remember(activeAnySearchQuery) {
+        if (activeAnySearchQuery.isNotEmpty()) {
+            mediaDao.searchVodGlobal("series", activeAnySearchQuery, limit = 250)
+        } else {
+            flowOf(emptyList())
+        }
     }.collectAsState(initial = emptyList())
 
     val continueWatching by mediaDao.observeContinueWatching().collectAsState(initial = emptyList())
@@ -743,6 +795,30 @@ private fun DiamondProRootHost(
             returnRoute = originRoute
             route = ProRoute.FULLSCREEN
         }
+    }
+
+    fun openLiveChannelFromSearch(ch: ChannelEntity, fromRoute: ProRoute) {
+        clearAllSearchQueries()
+        activeChannel = ch
+        recordRecentChannel(ch.id)
+        playingMediaId = ch.id
+        playingTitle = ch.name
+        playingSubtitle = ch.currentProgramTitle
+        playingPosterUrl = ch.logoUrl
+        playingUrl = ch.streamUrl
+        playingIsLive = true
+        playingStartPositionMs = 0L
+        playingEpisodeQueue = emptyList()
+        playingEpisodeIndex = -1
+        returnRoute = if (fromRoute == ProRoute.SEARCH) ProRoute.LIVE_TV else fromRoute
+        route = ProRoute.FULLSCREEN
+    }
+
+    fun openVodDetailFromSearch(vod: VodEntity, fromRoute: ProRoute) {
+        clearAllSearchQueries()
+        activeDetailVod = vod
+        detailReturnRoute = if (fromRoute == ProRoute.SEARCH) ProRoute.HOME else fromRoute
+        route = ProRoute.VOD_DETAIL
     }
 
     // Helper for applying cloud sync state when Web Portal updates playlists or license
@@ -1269,6 +1345,10 @@ private fun DiamondProRootHost(
                     onOpenSports = { route = ProRoute.SPORTS },
                     onOpenMovies = { route = ProRoute.MOVIES },
                     onOpenSeries = { route = ProRoute.SERIES },
+                    onOpenSearch = {
+                        clearAllSearchQueries()
+                        route = ProRoute.SEARCH
+                    },
                     onResumeWatch = { item ->
                         launchVodOrOfflinePlayback(
                             mediaId = item.contentId,
@@ -1283,6 +1363,117 @@ private fun DiamondProRootHost(
                         )
                     }
                 )
+            }
+
+            ProRoute.SEARCH -> {
+                UniversalSearchScreen(
+                    query = universalSearchQuery,
+                    onQueryChange = { universalSearchQuery = it },
+                    liveResults = universalLiveResults,
+                    movieResults = universalMovieResults,
+                    seriesResults = universalSeriesResults,
+                    favoriteChannelIds = localSettings.favoriteChannelIds,
+                    favoriteVodIds = localSettings.favoriteVodIds,
+                    totalLiveCount = totalLiveChannelsCount,
+                    totalMoviesCount = totalMoviesCount,
+                    totalSeriesCount = totalSeriesCount,
+                    onSelectLiveChannel = { ch -> openLiveChannelFromSearch(ch, ProRoute.SEARCH) },
+                    onSelectMovie = { movie -> openVodDetailFromSearch(movie, ProRoute.SEARCH) },
+                    onSelectSeries = { series -> openVodDetailFromSearch(series, ProRoute.SEARCH) },
+                    onBack = {
+                        clearAllSearchQueries()
+                        route = ProRoute.HOME
+                    }
+                )
+            }
+
+            ProRoute.VOD_DETAIL -> {
+                val targetVod = activeDetailVod
+                if (targetVod == null) {
+                    LaunchedEffect(Unit) { route = detailReturnRoute }
+                } else {
+                    val targetIsSeries = targetVod.mediaType.equals("series", ignoreCase = true)
+                    VodFullDetailScreen(
+                        vod = targetVod,
+                        isSeries = targetIsSeries,
+                        isFavorite = targetVod.id in localSettings.favoriteVodIds || targetVod.isFavorite,
+                        watchProgressMs = localSettings.watchProgressMs,
+                        watchProgressMap = watchProgressMap,
+                        downloads = downloads,
+                        onBack = {
+                            activeDetailVod = null
+                            clearAllSearchQueries()
+                            route = detailReturnRoute
+                        },
+                        onToggleFavorite = {
+                            val vodId = targetVod.id
+                            val nextFav = vodId !in localSettings.favoriteVodIds
+                            val updatedFavs = if (nextFav) {
+                                localSettings.favoriteVodIds + vodId
+                            } else {
+                                localSettings.favoriteVodIds - vodId
+                            }
+                            val updated = localSettings.copy(favoriteVodIds = updatedFavs)
+                            persistSettingsOnly(updated)
+                            scope.launch(Dispatchers.IO) { mediaDao.setVodFavorite(vodId, nextFav) }
+                            syncUserStateToCloud(settingsOverride = updated, immediate = true)
+                        },
+                        onOpenDownloads = { route = ProRoute.DOWNLOADS },
+                        onLoadVodDetail = {
+                            if (targetIsSeries) {
+                                VodRichDetail(title = targetVod.title, streamUrl = targetVod.streamUrl)
+                            } else {
+                                m3uParser.fetchXtreamVodDetail(
+                                    vod = targetVod,
+                                    accountInfo = accountInfo,
+                                    activePlaylist = activePlaylist,
+                                    tmdbApiKey = if (localSettings.tmdbMetadataEnabled) localSettings.tmdbApiKey else ""
+                                )
+                            }
+                        },
+                        onLoadSeriesDetail = {
+                            if (targetIsSeries) {
+                                m3uParser.fetchXtreamSeriesDetail(
+                                    vod = targetVod,
+                                    tmdbApiKey = if (localSettings.tmdbMetadataEnabled) localSettings.tmdbApiKey else ""
+                                )
+                            } else {
+                                SeriesRichDetail(title = targetVod.title)
+                            }
+                        },
+                        onStartDownload = { id, title, subtitle, mediaType, posterUrl, streamUrl ->
+                            offlineDownloadManager.startDownload(
+                                id = id,
+                                title = title,
+                                subtitle = subtitle,
+                                mediaType = mediaType,
+                                posterUrl = posterUrl,
+                                streamUrl = streamUrl
+                            )
+                        },
+                        onSetEpisodeQueue = { queue, currentIdx ->
+                            playingEpisodeQueue = queue
+                            playingEpisodeIndex = currentIdx
+                        },
+                        onPlayStream = { title, subtitle, streamUrl, itemId, resumeMs, seriesId, posterUrl ->
+                            if (!targetIsSeries) {
+                                playingEpisodeQueue = emptyList()
+                                playingEpisodeIndex = -1
+                            }
+                            launchVodOrOfflinePlayback(
+                                mediaId = itemId,
+                                title = title,
+                                subtitle = subtitle,
+                                posterUrl = posterUrl.ifBlank { targetVod.posterUrl },
+                                streamUrl = streamUrl,
+                                originRoute = ProRoute.VOD_DETAIL,
+                                explicitStartMs = resumeMs,
+                                contentType = if (targetIsSeries) "EPISODE" else "MOVIE",
+                                seriesId = seriesId
+                            )
+                        }
+                    )
+                }
             }
 
             ProRoute.PLAYLISTS -> {
@@ -1625,6 +1816,7 @@ private fun DiamondProRootHost(
                         recordRecentChannel(ch.id)
                     },
                     onOpenFullscreen = { ch ->
+                        clearAllSearchQueries()
                         activeChannel = ch
                         recordRecentChannel(ch.id)
                         playingMediaId = ch.id
@@ -1656,7 +1848,13 @@ private fun DiamondProRootHost(
                         }
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     },
-                    onOpenRecordings = { route = ProRoute.RECORDINGS }
+                    onOpenRecordings = { route = ProRoute.RECORDINGS },
+                    universalLiveResults = universalLiveResults,
+                    universalMovieResults = universalMovieResults,
+                    universalSeriesResults = universalSeriesResults,
+                    favoriteVodIds = localSettings.favoriteVodIds,
+                    onSelectSearchMovie = { movie -> openVodDetailFromSearch(movie, ProRoute.LIVE_TV) },
+                    onSelectSearchSeries = { series -> openVodDetailFromSearch(series, ProRoute.LIVE_TV) }
                 )
             }
 
@@ -1898,7 +2096,13 @@ private fun DiamondProRootHost(
                             contentType = "MOVIE",
                             seriesId = seriesId
                         )
-                    }
+                    },
+                    universalLiveResults = universalLiveResults,
+                    universalMovieResults = universalMovieResults,
+                    universalSeriesResults = universalSeriesResults,
+                    favoriteChannelIds = localSettings.favoriteChannelIds,
+                    onSelectSearchChannel = { ch -> openLiveChannelFromSearch(ch, ProRoute.MOVIES) },
+                    onSelectSearchOtherVod = { vod -> openVodDetailFromSearch(vod, ProRoute.MOVIES) }
                 )
             }
 
@@ -1978,7 +2182,13 @@ private fun DiamondProRootHost(
                             contentType = "EPISODE",
                             seriesId = seriesId
                         )
-                    }
+                    },
+                    universalLiveResults = universalLiveResults,
+                    universalMovieResults = universalMovieResults,
+                    universalSeriesResults = universalSeriesResults,
+                    favoriteChannelIds = localSettings.favoriteChannelIds,
+                    onSelectSearchChannel = { ch -> openLiveChannelFromSearch(ch, ProRoute.SERIES) },
+                    onSelectSearchOtherVod = { vod -> openVodDetailFromSearch(vod, ProRoute.SERIES) }
                 )
             }
 
@@ -2018,6 +2228,7 @@ private fun DiamondProRootHost(
                     epgNowNext = if (playingIsLive) activeChannelEpg else null,
                     isInPipMode = isInPipMode,
                     onSelectChannelFromDrawer = { ch ->
+                        fullscreenZapSearch = ""
                         activeChannel = ch
                         recordRecentChannel(ch.id)
                         playingMediaId = ch.id

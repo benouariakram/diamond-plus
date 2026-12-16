@@ -51,11 +51,13 @@ import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.LiveRecordingItem
 import com.diamondplus.player.data.local.RecordingStatus
+import com.diamondplus.player.data.local.VodEntity
 import com.diamondplus.player.data.local.formatRecordingDuration
 import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.data.remote.EpgProgramSlot
 import com.diamondplus.player.ui.player.Media3InlineMiniPlayer
 import com.diamondplus.player.ui.screens.CategoryVisibilityEditorScreen
+import com.diamondplus.player.ui.screens.UniversalSearchResultsPanel
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
@@ -115,9 +117,21 @@ fun LiveTvThreeColumnScreen(
     onOpenFullscreen: (ChannelEntity) -> Unit,
     recordings: List<LiveRecordingItem> = emptyList(),
     onToggleRecordChannel: (ChannelEntity, String) -> Unit = { _, _ -> },
-    onOpenRecordings: () -> Unit = {}
+    onOpenRecordings: () -> Unit = {},
+    universalLiveResults: List<ChannelEntity> = emptyList(),
+    universalMovieResults: List<VodEntity> = emptyList(),
+    universalSeriesResults: List<VodEntity> = emptyList(),
+    favoriteVodIds: Set<String> = emptySet(),
+    onSelectSearchMovie: (VodEntity) -> Unit = {},
+    onSelectSearchSeries: (VodEntity) -> Unit = {}
 ) {
-    BackHandler { onBack() }
+    BackHandler {
+        if (searchQuery.isNotBlank()) {
+            onSearchChange("")
+        } else {
+            onBack()
+        }
+    }
 
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
@@ -319,7 +333,10 @@ fun LiveTvThreeColumnScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onBack)
+                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
+                            onSearchChange("")
+                            onBack()
+                        }
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
                     Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Back", "Retour"), tint = Color.White, modifier = Modifier.size(22.dp))
@@ -396,7 +413,7 @@ fun LiveTvThreeColumnScreen(
                     DiamondSearchBar(
                         query = searchQuery,
                         onQueryChange = onSearchChange,
-                        placeholder = tr("Search...", "Rechercher..."),
+                        placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
                         height = if (isShortHeight) 38.dp else 40.dp,
                         modifier = Modifier
                             .weight(1f)
@@ -428,7 +445,7 @@ fun LiveTvThreeColumnScreen(
                     DiamondSearchBar(
                         query = searchQuery,
                         onQueryChange = onSearchChange,
-                        placeholder = tr("Search channel...", "Rechercher une chaîne..."),
+                        placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
                         height = 42.dp,
                         modifier = Modifier.weight(1f)
                     )
@@ -438,7 +455,32 @@ fun LiveTvThreeColumnScreen(
 
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DiamondProColors.BorderSubtle))
 
-        if (isCompact) {
+        if (searchQuery.isNotBlank()) {
+            UniversalSearchResultsPanel(
+                query = searchQuery.trim(),
+                liveResults = universalLiveResults.ifEmpty { filteredChannels },
+                movieResults = universalMovieResults,
+                seriesResults = universalSeriesResults,
+                favoriteChannelIds = favoriteChannelIds,
+                favoriteVodIds = favoriteVodIds,
+                onClearSearch = { onSearchChange("") },
+                onSelectLiveChannel = { ch ->
+                    onSearchChange("")
+                    onOpenFullscreen(ch)
+                },
+                onSelectMovie = { movie ->
+                    onSearchChange("")
+                    onSelectSearchMovie(movie)
+                },
+                onSelectSeries = { series ->
+                    onSearchChange("")
+                    onSelectSearchSeries(series)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        } else if (isCompact) {
             // MOBILE PORTRAIT STACKED LAYOUT: Inline Player + EPG -> Category Strip -> Channels List
             Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 if (previewChannel != null) {

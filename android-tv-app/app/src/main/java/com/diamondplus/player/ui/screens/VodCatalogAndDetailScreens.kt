@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.diamondplus.player.data.local.CategoryEntity
+import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.DownloadStatus
 import com.diamondplus.player.data.local.OfflineDownloadItem
 import com.diamondplus.player.data.local.VodEntity
@@ -124,7 +125,13 @@ fun VodCatalogProScreen(
     onLoadSeriesDetail: suspend (VodEntity) -> SeriesRichDetail,
     onStartDownload: (id: String, title: String, subtitle: String, mediaType: String, posterUrl: String, streamUrl: String) -> Boolean,
     onSetEpisodeQueue: (queue: List<EpisodePlaybackItem>, currentIndex: Int) -> Unit = { _, _ -> },
-    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long, seriesId: String?, posterUrl: String) -> Unit
+    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long, seriesId: String?, posterUrl: String) -> Unit,
+    universalLiveResults: List<ChannelEntity> = emptyList(),
+    universalMovieResults: List<VodEntity> = emptyList(),
+    universalSeriesResults: List<VodEntity> = emptyList(),
+    favoriteChannelIds: Set<String> = emptySet(),
+    onSelectSearchChannel: (ChannelEntity) -> Unit = {},
+    onSelectSearchOtherVod: (VodEntity) -> Unit = {}
 ) {
     val isSeriesScreen = title.equals("Series", ignoreCase = true)
     val layoutClass = rememberDeviceLayoutClass()
@@ -134,6 +141,14 @@ fun VodCatalogProScreen(
     val search = if (onSearchChange != null) searchQuery else localSearch
     val updateSearch: (String) -> Unit = { q ->
         if (onSearchChange != null) onSearchChange(q) else localSearch = q
+    }
+
+    BackHandler {
+        if (search.isNotBlank()) {
+            updateSearch("")
+        } else {
+            onBack()
+        }
     }
 
     var sortMode by remember { mutableStateOf(VodSortMode.DEFAULT) }
@@ -339,7 +354,10 @@ fun VodCatalogProScreen(
                     modifier = Modifier
                         .height(38.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = onBack)
+                        .tvFocusableClickable(RoundedCornerShape(10.dp)) {
+                            updateSearch("")
+                            onBack()
+                        }
                         .padding(horizontal = 6.dp)
                 ) {
                     Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Back", "Retour"), tint = Color.White, modifier = Modifier.size(22.dp))
@@ -374,7 +392,7 @@ fun VodCatalogProScreen(
                     DiamondSearchBar(
                         query = search,
                         onQueryChange = updateSearch,
-                        placeholder = tr("Search...", "Rechercher..."),
+                        placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
                         modifier = Modifier.weight(1f),
                         height = 38.dp
                     )
@@ -402,7 +420,7 @@ fun VodCatalogProScreen(
                     DiamondSearchBar(
                         query = search,
                         onQueryChange = updateSearch,
-                        placeholder = if (isSeriesScreen) tr("Search series...", "Rechercher une série...") else tr("Search movie...", "Rechercher un film..."),
+                        placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
                         modifier = Modifier.weight(1f),
                         height = 40.dp
                     )
@@ -413,7 +431,41 @@ fun VodCatalogProScreen(
 
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DiamondProColors.BorderSubtle))
 
-        if (isCompact) {
+        if (search.isNotBlank()) {
+            UniversalSearchResultsPanel(
+                query = search.trim(),
+                liveResults = universalLiveResults,
+                movieResults = if (!isSeriesScreen) universalMovieResults.ifEmpty { filtered } else universalMovieResults,
+                seriesResults = if (isSeriesScreen) universalSeriesResults.ifEmpty { filtered } else universalSeriesResults,
+                favoriteChannelIds = favoriteChannelIds,
+                favoriteVodIds = favoriteVodIds,
+                onClearSearch = { updateSearch("") },
+                onSelectLiveChannel = { ch ->
+                    updateSearch("")
+                    onSelectSearchChannel(ch)
+                },
+                onSelectMovie = { movie ->
+                    updateSearch("")
+                    if (!isSeriesScreen) {
+                        selectedItemForDetail = movie
+                    } else {
+                        onSelectSearchOtherVod(movie)
+                    }
+                },
+                onSelectSeries = { series ->
+                    updateSearch("")
+                    if (isSeriesScreen) {
+                        selectedItemForDetail = series
+                    } else {
+                        onSelectSearchOtherVod(series)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        } else {
+            if (isCompact) {
             // Compact portrait category chips above poster grid (uniform 34dp height)
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -945,6 +997,7 @@ fun VodCatalogProScreen(
                     }
                 }
             }
+        }
         }
     }
 }

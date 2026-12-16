@@ -928,7 +928,14 @@ object AppTranslations {
             "Recommended lead time" to "المدة الموصى بها",
             "Show an on-screen alert with a Watch button" to "عرض تنبيه على الشاشة مع زر مشاهدة",
             "Auto-tune after a 10-second countdown" to "الانتقال التلقائي بعد عدّ تنازلي لـ 10 ثوانٍ",
-            "Playing on mobile data" to "جارٍ التشغيل عبر بيانات الجوال"
+            "Playing on mobile data" to "جارٍ التشغيل عبر بيانات الجوال",
+        "Search Live TV, Movies & Series..." to "ابحث في القنوات والأفلام والمسلسلات...",
+        "Search Everything" to "البحث الشامل",
+        "Type to search across all Live TV channels, Movies, and Series at once." to "اكتب للبحث في جميع القنوات المباشرة والأفلام والمسلسلات معاً.",
+        "All Results" to "كل النتائج",
+        "No results found" to "لم يتم العثور على نتائج",
+        "Clear Search" to "مسح البحث",
+        "See all" to "عرض الكل"
         )
     }
 
@@ -1565,7 +1572,14 @@ object AppTranslations {
             "Recommended lead time" to "Antelación recomendada",
             "Show an on-screen alert with a Watch button" to "Mostrar alerta en pantalla con botón Ver",
             "Auto-tune after a 10-second countdown" to "Cambiar automáticamente tras 10 segundos",
-            "Playing on mobile data" to "Reproduciendo con datos móviles"
+            "Playing on mobile data" to "Reproduciendo con datos móviles",
+        "Search Live TV, Movies & Series..." to "Buscar TV en vivo, Películas y Series...",
+        "Search Everything" to "Buscar todo",
+        "Type to search across all Live TV channels, Movies, and Series at once." to "Escribe para buscar en todos los canales en vivo, películas y series a la vez.",
+        "All Results" to "Todos los resultados",
+        "No results found" to "No se encontraron resultados",
+        "Clear Search" to "Borrar búsqueda",
+        "See all" to "Ver todo"
         )
     }
 
@@ -2202,7 +2216,14 @@ object AppTranslations {
             "Recommended lead time" to "Antecedência recomendada",
             "Show an on-screen alert with a Watch button" to "Mostrar alerta na tela com botão Assistir",
             "Auto-tune after a 10-second countdown" to "Mudar automaticamente após 10 segundos",
-            "Playing on mobile data" to "Reproduzindo em dados móveis"
+            "Playing on mobile data" to "Reproduzindo em dados móveis",
+        "Search Live TV, Movies & Series..." to "Pesquisar TV ao vivo, Filmes e Séries...",
+        "Search Everything" to "Pesquisar tudo",
+        "Type to search across all Live TV channels, Movies, and Series at once." to "Digite para pesquisar em todos os canais ao vivo, filmes e séries de uma só vez.",
+        "All Results" to "Todos os resultados",
+        "No results found" to "Nenhum resultado encontrado",
+        "Clear Search" to "Limpar pesquisa",
+        "See all" to "Ver tudo"
         )
     }
 
@@ -2839,7 +2860,14 @@ object AppTranslations {
             "Recommended lead time" to "Anticipo consigliato",
             "Show an on-screen alert with a Watch button" to "Mostra un avviso su schermo con tasto Guarda",
             "Auto-tune after a 10-second countdown" to "Cambia automaticamente dopo 10 secondi",
-            "Playing on mobile data" to "Riproduzione su dati mobili"
+            "Playing on mobile data" to "Riproduzione su dati mobili",
+        "Search Live TV, Movies & Series..." to "Cerca Live TV, Film e Serie...",
+        "Search Everything" to "Cerca ovunque",
+        "Type to search across all Live TV channels, Movies, and Series at once." to "Digita per cercare in tutti i canali Live TV, Film e Serie contemporaneamente.",
+        "All Results" to "Tutti i risultati",
+        "No results found" to "Nessun risultato trovato",
+        "Clear Search" to "Cancella ricerca",
+        "See all" to "Vedi tutto"
         )
     }
 
@@ -3476,7 +3504,14 @@ object AppTranslations {
             "Recommended lead time" to "Рекомендуемое время",
             "Show an on-screen alert with a Watch button" to "Показать окно на экране с кнопкой Смотреть",
             "Auto-tune after a 10-second countdown" to "Автопереключение через 10 секунд",
-            "Playing on mobile data" to "Воспроизведение по мобильной сети"
+            "Playing on mobile data" to "Воспроизведение по мобильной сети",
+        "Search Live TV, Movies & Series..." to "Поиск по ТВ, фильмам и сериалам...",
+        "Search Everything" to "Поиск по всему каталогу",
+        "Type to search across all Live TV channels, Movies, and Series at once." to "Введите запрос для одновременного поиска по всем каналам ТВ, фильмам и сериалам.",
+        "All Results" to "Все результаты",
+        "No results found" to "Ничего не найдено",
+        "Clear Search" to "Очистить поиск",
+        "See all" to "Показать все"
         )
     }
 
@@ -4113,7 +4148,14 @@ object AppTranslations {
             "Recommended lead time" to "Προτεινόμενος χρόνος",
             "Show an on-screen alert with a Watch button" to "Εμφάνιση ειδοποίησης στην οθόνη με κουμπί Προβολή",
             "Auto-tune after a 10-second countdown" to "Αυτόματη αλλαγή μετά από 10 δευτερόλεπτα",
-            "Playing on mobile data" to "Αναπαραγωγή με δεδομένα κινητής"
+            "Playing on mobile data" to "Αναπαραγωγή με δεδομένα κινητής",
+        "Search Live TV, Movies & Series..." to "Αναζήτηση σε Live TV, Ταινίες & Σειρές...",
+        "Search Everything" to "Αναζήτηση παντού",
+        "Type to search across all Live TV channels, Movies, and Series at once." to "Πληκτρολογήστε για ταυτόχρονη αναζήτηση σε όλα τα κανάλια Live TV, Ταινίες και Σειρές.",
+        "All Results" to "Όλα τα αποτελέσματα",
+        "No results found" to "Δεν βρέθηκαν αποτελέσματα",
+        "Clear Search" to "Καθαρισμός αναζήτησης",
+        "See all" to "Δείτε όλα"
         )
     }
 }

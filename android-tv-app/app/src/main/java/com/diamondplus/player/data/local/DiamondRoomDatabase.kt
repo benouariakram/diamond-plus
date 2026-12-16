@@ -138,15 +138,25 @@ interface DiamondMediaDao {
         """
         SELECT * FROM channels
         WHERE (
-            :categoryId = 'ALL'
+            :query != ''
+            OR :categoryId = 'ALL'
             OR (:categoryId = 'FAV' AND isFavorite = 1)
             OR categoryId = :categoryId
         )
-        AND (:query = '' OR name LIKE '%' || :query || '%')
+        AND (:query = '' OR name LIKE '%' || :query || '%' OR currentProgramTitle LIKE '%' || :query || '%')
         LIMIT :limit
         """
     )
     fun observeChannels(categoryId: String, query: String, limit: Int = 2500): Flow<List<ChannelEntity>>
+
+    @Query(
+        """
+        SELECT * FROM channels
+        WHERE name LIKE '%' || :query || '%' OR currentProgramTitle LIKE '%' || :query || '%'
+        LIMIT :limit
+        """
+    )
+    fun searchChannelsGlobal(query: String, limit: Int = 250): Flow<List<ChannelEntity>>
 
     @Query("SELECT * FROM channels WHERE id IN (:ids)")
     suspend fun getChannelsByIds(ids: List<String>): List<ChannelEntity>
@@ -187,7 +197,8 @@ interface DiamondMediaDao {
         SELECT * FROM vod_items
         WHERE mediaType = :mediaType
         AND (
-            :categoryId = 'ALL'
+            :query != ''
+            OR :categoryId = 'ALL'
             OR :categoryId = 'VOD_ALL'
             OR :categoryId = 'SER_ALL'
             OR ((:categoryId = 'FAV' OR :categoryId = 'FAVORITES' OR :categoryId = 'VOD_FAV' OR :categoryId = 'SER_FAV') AND isFavorite = 1)
@@ -198,6 +209,16 @@ interface DiamondMediaDao {
         """
     )
     fun observeVodItems(mediaType: String, categoryId: String, query: String, limit: Int = 2500): Flow<List<VodEntity>>
+
+    @Query(
+        """
+        SELECT * FROM vod_items
+        WHERE mediaType = :mediaType
+        AND title LIKE '%' || :query || '%'
+        LIMIT :limit
+        """
+    )
+    fun searchVodGlobal(mediaType: String, query: String, limit: Int = 250): Flow<List<VodEntity>>
 
     @Query("UPDATE vod_items SET isFavorite = :favorite WHERE id = :vodId")
     suspend fun setVodFavorite(vodId: String, favorite: Boolean)
