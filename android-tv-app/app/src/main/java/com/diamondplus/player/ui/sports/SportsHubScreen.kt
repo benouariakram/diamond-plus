@@ -79,6 +79,42 @@ private enum class MatchDetailSubTab(val labelEn: String, val labelFr: String) {
     STATS("Stats", "Statistiques")
 }
 
+/**
+ * Persistent in-memory session state for Sports Hub so navigating to Fullscreen playback
+ * or Multi-Screen and returning Back preserves the selected match, active day/league/tab,
+ * mobile detail view, Favorite Club results, and all discovered TV/PPV channels instantly
+ * without re-searching or resetting to the top.
+ */
+class SportsHubSessionState {
+    var catalogChannels by mutableStateOf<List<ChannelEntity>>(emptyList())
+    var catalogEpgPrograms by mutableStateOf<List<EpgProgramEntity>>(emptyList())
+    var catalogReloadNonce by mutableIntStateOf(-1)
+
+    var selectedDayParam by mutableStateOf<String?>(null)
+    var activeFilterName by mutableStateOf("ALL")
+    var selectedLeagueFilter by mutableStateOf<String?>(null)
+    var refreshNonce by mutableIntStateOf(0)
+    var clubRefreshNonce by mutableIntStateOf(0)
+
+    var loadedDateParam by mutableStateOf<String?>(null)
+    var loadedMatchesRefreshNonce by mutableIntStateOf(-1)
+    var matches by mutableStateOf<List<SportsMatchItem>>(emptyList())
+    var bestChannelByMatchId by mutableStateOf<Map<String, MatchedSportsChannel>>(emptyMap())
+
+    var selectedMatch by mutableStateOf<SportsMatchItem?>(null)
+    var mobileShowDetail by mutableStateOf(false)
+    var detailTabName by mutableStateOf("CHANNELS")
+
+    var matchDetail by mutableStateOf<SportsMatchDetail?>(null)
+    var matchedChannels by mutableStateOf<List<MatchedSportsChannel>>(emptyList())
+    var loadedDetailRefreshNonce by mutableIntStateOf(-1)
+    val matchDetailCache = mutableStateMapOf<String, SportsMatchDetail?>()
+    val matchedChannelsCache = mutableStateMapOf<String, List<MatchedSportsChannel>>()
+
+    var lastClubCacheKey by mutableStateOf<String?>(null)
+    var clubMatchResult by mutableStateOf<FavoriteClubMatchResult?>(null)
+}
+
 @Composable
 fun SportsHubScreen(
     sportsManager: SportsManager,
@@ -94,42 +130,87 @@ fun SportsHubScreen(
     onToggleFavoriteLeague: (String) -> Unit = {},
     onWatchChannel: (ChannelEntity) -> Unit,
     onOpenMultiScreenWithChannels: (List<ChannelEntity>) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    sessionState: SportsHubSessionState = remember { SportsHubSessionState() }
 ) {
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
 
     val calendarDays = remember { sportsManager.buildCalendarDays(daysBefore = 3, daysAfter = 5) }
-    var selectedDay by remember {
-        mutableStateOf(calendarDays.firstOrNull { it.offsetDays == 0 } ?: calendarDays.first())
+    var selectedDay by remember(calendarDays, sessionState) {
+        mutableStateOf(
+            calendarDays.firstOrNull { it.espnDateParam == sessionState.selectedDayParam }
+                ?: calendarDays.firstOrNull { it.offsetDays == 0 }
+                ?: calendarDays.first()
+        )
+    }
+    LaunchedEffect(selectedDay.espnDateParam) {
+        sessionState.selectedDayParam = selectedDay.espnDateParam
     }
 
-    var activeFilter by remember { mutableStateOf(SportsTabFilter.ALL) }
-    var selectedLeagueFilter by remember { mutableStateOf<String?>(null) } // null = All Leagues
+    var activeFilter by remember(sessionState) {
+        mutableStateOf(
+            runCatching { SportsTabFilter.valueOf(sessionState.activeFilterName) }.getOrDefault(SportsTabFilter.ALL)
+        )
+    }
+    LaunchedEffect(activeFilter) {
+        sessionState.activeFilterName = activeFilter.name
+    }
+
+    var selectedLeagueFilter by remember(sessionState) { mutableStateOf(sessionState.selectedLeagueFilter) }
+    LaunchedEffect(selectedLeagueFilter) {
+        sessionState.selectedLeagueFilter = selectedLeagueFilter
+    }
+
     var searchQuery by remember { mutableStateOf("") }
     var leagueSearchQuery by remember { mutableStateOf("") }
     var channelFilterQuery by remember { mutableStateOf("") }
-    var refreshNonce by remember { mutableIntStateOf(0) }
+    var refreshNonce by remember(sessionState) { mutableIntStateOf(sessionState.refreshNonce) }
+    LaunchedEffect(refreshNonce) {
+        sessionState.refreshNonce = refreshNonce
+    }
     var showMobileLeaguesModal by remember { mutableStateOf(false) }
 
-    // My Favorite Club state
+    // My Favorite Club state (persisted via sessionState)
     var showClubPickerDialog by remember { mutableStateOf(false) }
-    var clubRefreshNonce by remember { mutableIntStateOf(0) }
+    var clubRefreshNonce by remember(sessionState) { mutableIntStateOf(sessionState.clubRefreshNonce) }
+    LaunchedEffect(clubRefreshNonce) {
+        sessionState.clubRefreshNonce = clubRefreshNonce
+    }
     var isLoadingClubMatch by remember { mutableStateOf(false) }
-    var clubMatchResult by remember { mutableStateOf<FavoriteClubMatchResult?>(null) }
+    var clubMatchResult by remember(sessionState) { mutableStateOf(sessionState.clubMatchResult) }
     var clubChannelFilterQuery by remember { mutableStateOf("") }
 
-    var isLoadingMatches by remember { mutableStateOf(true) }
-    var matches by remember { mutableStateOf<List<SportsMatchItem>>(emptyList()) }
-    var bestChannelByMatchId by remember { mutableStateOf<Map<String, MatchedSportsChannel>>(emptyMap()) }
-    var selectedMatch by remember { mutableStateOf<SportsMatchItem?>(null) }
-    var mobileShowDetail by remember { mutableStateOf(false) }
+    var isLoadingMatches by remember(sessionState) {
+        mutableStateOf(
+            sessionState.matches.isEmpty() ||
+                sessionState.loadedDateParam != selectedDay.espnDateParam
+        )
+    }
+    var matches by remember(sessionState) { mutableStateOf(sessionState.matches) }
+    var bestChannelByMatchId by remember(sessionState) { mutableStateOf(sessionState.bestChannelByMatchId) }
+    var selectedMatch by remember(sessionState) { mutableStateOf(sessionState.selectedMatch) }
+    LaunchedEffect(selectedMatch) {
+        sessionState.selectedMatch = selectedMatch
+    }
+    var mobileShowDetail by remember(sessionState) { mutableStateOf(sessionState.mobileShowDetail) }
+    LaunchedEffect(mobileShowDetail) {
+        sessionState.mobileShowDetail = mobileShowDetail
+    }
 
-    var detailTab by remember { mutableStateOf(MatchDetailSubTab.CHANNELS) }
+    var detailTab by remember(sessionState) {
+        mutableStateOf(
+            runCatching { MatchDetailSubTab.valueOf(sessionState.detailTabName) }.getOrDefault(MatchDetailSubTab.CHANNELS)
+        )
+    }
+    LaunchedEffect(detailTab) {
+        sessionState.detailTabName = detailTab.name
+    }
+
     var isLoadingDetail by remember { mutableStateOf(false) }
-    var matchDetail by remember { mutableStateOf<SportsMatchDetail?>(null) }
-    var matchedChannels by remember { mutableStateOf<List<MatchedSportsChannel>>(emptyList()) }
+    var matchDetail by remember(sessionState) { mutableStateOf(sessionState.matchDetail) }
+    var matchedChannels by remember(sessionState) { mutableStateOf(sessionState.matchedChannels) }
 
     BackHandler {
         when {
@@ -145,11 +226,19 @@ fun SportsHubScreen(
         val club = favoriteClub
         if (club == null) {
             clubMatchResult = null
+            sessionState.clubMatchResult = null
+            sessionState.lastClubCacheKey = null
+            isLoadingClubMatch = false
+            return@LaunchedEffect
+        }
+        val clubCacheKey = "${club.teamId}|${club.espnSportPath}|${allChannels.size}|${epgPrograms.size}|${activePlaylist?.id.orEmpty()}|$clubRefreshNonce"
+        if (sessionState.lastClubCacheKey == clubCacheKey && sessionState.clubMatchResult != null) {
+            clubMatchResult = sessionState.clubMatchResult
             isLoadingClubMatch = false
             return@LaunchedEffect
         }
         isLoadingClubMatch = true
-        clubMatchResult = runCatching {
+        val res = runCatching {
             sportsManager.fetchFavoriteClubMatchAndChannels(
                 club = club,
                 loadedMatches = matches,
@@ -159,11 +248,24 @@ fun SportsHubScreen(
                 activePlaylist = activePlaylist
             )
         }.getOrNull()
+        clubMatchResult = res
+        sessionState.clubMatchResult = res
+        sessionState.lastClubCacheKey = clubCacheKey
         isLoadingClubMatch = false
     }
 
-    // Fetch ALL matches for the chosen calendar day
+    // Fetch ALL matches for the chosen calendar day (reuses cached matches immediately on Back from player)
     LaunchedEffect(selectedDay.espnDateParam, refreshNonce) {
+        val alreadyLoadedForDay = sessionState.loadedDateParam == selectedDay.espnDateParam &&
+            sessionState.loadedMatchesRefreshNonce == refreshNonce &&
+            sessionState.matches.isNotEmpty()
+        if (alreadyLoadedForDay) {
+            matches = sessionState.matches
+            bestChannelByMatchId = sessionState.bestChannelByMatchId
+            isLoadingMatches = false
+            return@LaunchedEffect
+        }
+
         isLoadingMatches = true
         val loaded = runCatching {
             sportsManager.fetchMatchesForDate(
@@ -172,6 +274,9 @@ fun SportsHubScreen(
             )
         }.getOrDefault(emptyList())
         matches = loaded
+        sessionState.matches = loaded
+        sessionState.loadedDateParam = selectedDay.espnDateParam
+        sessionState.loadedMatchesRefreshNonce = refreshNonce
 
         // Reset league selection if that league has zero matches on the newly picked day
         if (selectedLeagueFilter != null && loaded.none { it.leagueName == selectedLeagueFilter }) {
@@ -200,6 +305,7 @@ fun SportsHubScreen(
             }
         }
         bestChannelByMatchId = previewMap
+        sessionState.bestChannelByMatchId = previewMap
 
         val currentSel = selectedMatch
         if (currentSel == null || loaded.none { it.id == currentSel.id }) {
@@ -210,20 +316,38 @@ fun SportsHubScreen(
         isLoadingMatches = false
     }
 
-    // Fetch rich match stats + strictly verified EPG Guide & PPV channels (sorted EN -> AR -> FR -> ES)
-    LaunchedEffect(selectedMatch?.id, allChannels.size, epgPrograms.size, activePlaylist?.id) {
+    // Fetch rich match stats + strictly verified EPG Guide & PPV channels (instant cache hit on Back from player!)
+    LaunchedEffect(selectedMatch?.id, allChannels.size, epgPrograms.size, activePlaylist?.id, refreshNonce) {
         val target = selectedMatch ?: run {
             matchDetail = null
             matchedChannels = emptyList()
+            sessionState.matchDetail = null
+            sessionState.matchedChannels = emptyList()
             return@LaunchedEffect
         }
+        if (sessionState.loadedDetailRefreshNonce != refreshNonce) {
+            sessionState.matchDetailCache.clear()
+            sessionState.matchedChannelsCache.clear()
+            sessionState.loadedDetailRefreshNonce = refreshNonce
+        }
+        val cacheKey = "${target.id}|${allChannels.size}|${epgPrograms.size}|${activePlaylist?.id.orEmpty()}"
+        if (sessionState.matchedChannelsCache.containsKey(cacheKey)) {
+            val cachedDetail = sessionState.matchDetailCache[cacheKey]
+            val cachedChannels = sessionState.matchedChannelsCache[cacheKey].orEmpty()
+            matchDetail = cachedDetail
+            matchedChannels = cachedChannels
+            sessionState.matchDetail = cachedDetail
+            sessionState.matchedChannels = cachedChannels
+            isLoadingDetail = false
+            return@LaunchedEffect
+        }
+
         isLoadingDetail = true
         channelFilterQuery = ""
         coroutineScope {
             val detailDeferred = async { runCatching { sportsManager.fetchMatchDetail(target) }.getOrNull() }
             val detailRes = detailDeferred.await()
-            matchDetail = detailRes
-            matchedChannels = runCatching {
+            val foundChannels = runCatching {
                 sportsManager.findMatchingChannelsForMatch(
                     match = target,
                     detail = detailRes,
@@ -234,6 +358,12 @@ fun SportsHubScreen(
                     allowLiveEpgProbe = true
                 )
             }.getOrDefault(emptyList())
+            matchDetail = detailRes
+            matchedChannels = foundChannels
+            sessionState.matchDetail = detailRes
+            sessionState.matchedChannels = foundChannels
+            sessionState.matchDetailCache[cacheKey] = detailRes
+            sessionState.matchedChannelsCache[cacheKey] = foundChannels
         }
         isLoadingDetail = false
     }

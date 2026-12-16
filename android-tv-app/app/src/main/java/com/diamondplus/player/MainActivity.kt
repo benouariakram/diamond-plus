@@ -47,6 +47,7 @@ import com.diamondplus.player.ui.livetv.MultiScreenLiveScreen
 import com.diamondplus.player.ui.player.Media3FullscreenPlayer
 import com.diamondplus.player.ui.screens.*
 import com.diamondplus.player.ui.sports.SportsHubScreen
+import com.diamondplus.player.ui.sports.SportsHubSessionState
 import com.diamondplus.player.ui.splash.AppStartupState
 import com.diamondplus.player.ui.splash.DiamondMainViewModel
 import com.diamondplus.player.ui.splash.LicenseStatus
@@ -456,6 +457,7 @@ private fun DiamondProRootHost(
     var universalSearchQuery by remember { mutableStateOf("") }
     var activeDetailVod by remember { mutableStateOf<VodEntity?>(null) }
     var detailReturnRoute by remember { mutableStateOf(ProRoute.HOME) }
+    val sportsSessionState = remember { SportsHubSessionState() }
     var unlockedCategoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     fun clearAllSearchQueries() {
@@ -1859,30 +1861,33 @@ private fun DiamondProRootHost(
             }
 
             ProRoute.SPORTS -> {
-                var sportsCatalogChannels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
-                var sportsEpgPrograms by remember { mutableStateOf<List<EpgProgramEntity>>(emptyList()) }
                 LaunchedEffect(allLiveChannels.size, reloadNonce) {
-                    val (loadedChs, loadedEpg) = withContext(Dispatchers.IO) {
-                        val nowMs = System.currentTimeMillis()
-                        val chs = runCatching { mediaDao.getAllChannels() }.getOrDefault(emptyList())
-                        val epg = runCatching {
-                            mediaDao.getActiveEpgPrograms(
-                                windowStartMs = nowMs - 4 * 3600_000L,
-                                windowEndMs = nowMs + 12 * 3600_000L,
-                                limit = 5000
-                            )
-                        }.getOrDefault(emptyList())
-                        chs to epg
+                    val needsLoad = sportsSessionState.catalogChannels.isEmpty() ||
+                        sportsSessionState.catalogReloadNonce != reloadNonce
+                    if (needsLoad) {
+                        val (loadedChs, loadedEpg) = withContext(Dispatchers.IO) {
+                            val nowMs = System.currentTimeMillis()
+                            val chs = runCatching { mediaDao.getAllChannels() }.getOrDefault(emptyList())
+                            val epg = runCatching {
+                                mediaDao.getActiveEpgPrograms(
+                                    windowStartMs = nowMs - 4 * 3600_000L,
+                                    windowEndMs = nowMs + 12 * 3600_000L,
+                                    limit = 5000
+                                )
+                            }.getOrDefault(emptyList())
+                            chs to epg
+                        }
+                        sportsSessionState.catalogChannels = loadedChs.ifEmpty { allLiveChannels }
+                        sportsSessionState.catalogEpgPrograms = loadedEpg
+                        sportsSessionState.catalogReloadNonce = reloadNonce
                     }
-                    sportsCatalogChannels = loadedChs.ifEmpty { allLiveChannels }
-                    sportsEpgPrograms = loadedEpg
                 }
 
                 SportsHubScreen(
                     sportsManager = sportsManager,
-                    allChannels = sportsCatalogChannels.ifEmpty { allLiveChannels },
+                    allChannels = sportsSessionState.catalogChannels.ifEmpty { allLiveChannels },
                     categories = liveCategories,
-                    epgPrograms = sportsEpgPrograms,
+                    epgPrograms = sportsSessionState.catalogEpgPrograms,
                     activePlaylist = activePlaylist,
                     favoriteClub = localSettings.favoriteClub,
                     onSaveFavoriteClub = { club ->
@@ -1936,7 +1941,8 @@ private fun DiamondProRootHost(
                         multiScreenReturnRoute = ProRoute.SPORTS
                         route = ProRoute.MULTI_SCREEN
                     },
-                    onBack = { route = ProRoute.HOME }
+                    onBack = { route = ProRoute.HOME },
+                    sessionState = sportsSessionState
                 )
             }
 
