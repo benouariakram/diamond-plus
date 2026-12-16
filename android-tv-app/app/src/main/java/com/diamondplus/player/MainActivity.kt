@@ -51,7 +51,6 @@ import com.diamondplus.player.ui.theme.DiamondAppearancePrefs
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.LocalAppLanguage
 import com.diamondplus.player.ui.theme.LocalAppearancePrefs
-import com.diamondplus.player.ui.theme.PlaybackDiagnosticsLog
 import com.diamondplus.player.ui.theme.applyImmersiveStickyBars
 import com.diamondplus.player.ui.theme.buildDiamondTypography
 import com.diamondplus.player.ui.theme.isTvDevice

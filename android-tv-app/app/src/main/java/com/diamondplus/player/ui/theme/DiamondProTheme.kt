@@ -642,13 +642,13 @@ fun buildDiamondTypography(fontChoice: String, weightChoice: String): Typography
 }
 
 object PlaybackDiagnosticsLog {
-    private val entries = ArrayDeque<String>()
+    private val entries = mutableListOf<String>()
 
     @Synchronized
     fun record(event: String) {
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        if (entries.size >= 30) entries.removeFirst()
-        entries.addLast("[$stamp] $event")
+        if (entries.size >= 30) entries.removeAt(0)
+        entries.add("[$stamp] $event")
     }
 
     @Synchronized

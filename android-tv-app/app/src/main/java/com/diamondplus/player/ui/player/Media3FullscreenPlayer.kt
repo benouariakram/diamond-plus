@@ -716,7 +716,7 @@ fun Media3FullscreenPlayer(
                     return
                 }
                 com.diamondplus.player.ui.theme.PlaybackDiagnosticsLog.record(
-                    "PlayerError: ${error.errorCodeName} (sw=$softwareMode, live=$isLive)"
+                    "PlayerError: ${error.errorCodeName} (sw=$softwareMode, live=$isLiveTv)"
                 )
                 playbackError = "${trLang(curLang, "Stream playback error", "Flux indisponible")} (${error.errorCodeName})"
                 controlsVisible = true
