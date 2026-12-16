@@ -53,8 +53,11 @@ class EpgManager @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val mediaDao: DiamondMediaDao
 ) {
-    private val localTimeFormatter: DateTimeFormatter =
+    private val localTime24Formatter: DateTimeFormatter =
         DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+
+    private val localTime12Formatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
     private val xmltvFormatterWithOffset: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMddHHmmss Z", Locale.US)
@@ -62,17 +65,35 @@ class EpgManager @Inject constructor(
     private val xmltvFormatterNoOffset: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMddHHmmss", Locale.US)
 
+    @Volatile
+    private var preferredTimeFormat: String = "auto"
+    @Volatile
+    private var futureGuideDays: Int = 2
+    @Volatile
+    private var guideTimeShiftMinutes: Int = 0
+
+    fun updateEpgPreferences(timeFormat: String, futureDays: Int, timeShiftMinutes: Int) {
+        this.preferredTimeFormat = timeFormat.ifBlank { "auto" }
+        this.futureGuideDays = futureDays.coerceIn(1, 7)
+        this.guideTimeShiftMinutes = timeShiftMinutes.coerceIn(-720, 720)
+    }
+
     private fun formatLocalHm(epochMs: Long): String = runCatching {
-        Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(localTimeFormatter)
+        val formatter = when (preferredTimeFormat.lowercase(Locale.US)) {
+            "12h" -> localTime12Formatter
+            else -> localTime24Formatter
+        }
+        Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(formatter)
     }.getOrElse {
         runCatching {
-            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochMs))
+            val pattern = if (preferredTimeFormat.equals("12h", ignoreCase = true)) "h:mm a" else "HH:mm"
+            SimpleDateFormat(pattern, Locale.getDefault()).format(Date(epochMs))
         }.getOrDefault("--:--")
     }
 
     /**
      * Streams XMLTV (.xml or .xml.gz) into Room in batches of 2,000 programmes,
-     * keeping only programs within [-2h, +48h] around now for ultra-fast local lookups.
+     * keeping programs within [-2h, +futureGuideDays] around now for ultra-fast local lookups.
      */
     suspend fun syncXmltvIntoRoom(xmltvUrl: String): Int = withContext(Dispatchers.IO) {
         val cleanUrl = xmltvUrl.trim()
@@ -85,7 +106,7 @@ class EpgManager @Inject constructor(
 
         val nowMs = System.currentTimeMillis()
         val minKeepMs = nowMs - 2L * 3600L * 1000L
-        val maxKeepMs = nowMs + 48L * 3600L * 1000L
+        val maxKeepMs = nowMs + futureGuideDays.coerceIn(1, 7) * 24L * 3600L * 1000L
 
         var inserted = 0
         runCatching {
@@ -185,7 +206,8 @@ class EpgManager @Inject constructor(
     ): EpgNowNext = withContext(Dispatchers.IO) {
         runCatching {
             val nowMs = System.currentTimeMillis()
-            val shiftMs = timeShiftHours * 3600L * 1000L
+            val effectiveShiftMinutes = if (guideTimeShiftMinutes != 0) guideTimeShiftMinutes else (timeShiftHours * 60)
+            val shiftMs = effectiveShiftMinutes * 60L * 1000L
             val effectiveNowUtc = nowMs - shiftMs
 
             // 1. Query Room XMLTV EPG cache (current + up to 10 upcoming ordered by startUtcMillis ASC)

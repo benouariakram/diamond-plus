@@ -600,7 +600,17 @@ data class DiamondAppearancePrefs(
     val fontWeightChoice: String = "regular",
     val textSizeScale: Int = 100,
     val postersOnly: Boolean = false,
-    val bottomBarItems: List<String> = listOf("live_tv", "movies", "series", "sports", "multi_screen", "recordings", "downloads")
+    val bottomBarItems: List<String> = listOf("live_tv", "movies", "series", "sports", "multi_screen", "recordings", "downloads"),
+    // Live TV & General live-reactive preferences
+    val liveTvLayout: String = "tv_guide",
+    val programArtwork: Boolean = true,
+    val programArtworkBackgrounds: Boolean = true,
+    val groupChannelVersions: Boolean = true,
+    val showVersionCount: Boolean = true,
+    val channelQualityTags: Boolean = true,
+    val backupStreamsEnabled: Boolean = true,
+    val categorySortOrder: String = "provider",
+    val timeFormat: String = "auto"
 )
 
 val LocalAppearancePrefs = compositionLocalOf { DiamondAppearancePrefs() }

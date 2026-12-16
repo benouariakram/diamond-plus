@@ -73,7 +73,13 @@ data class PlayerLocalSettings(
     val postersOnly: Boolean = false,
     val bottomBarItems: List<String> = DEFAULT_BOTTOM_BAR_ITEMS,
     // Recordings settings
-    val recordingFolderMode: String = "app_storage", // "app_storage", "movies_public", "downloads_public"
+    val recordingFolderMode: String = "app_storage", // "app_storage", "internal_storage", "network_folder", "saf_tree"
+    val recordingCustomTreeUri: String = "",
+    val recordingCustomFolderLabel: String = "",
+    val recordingNetworkHost: String = "",
+    val recordingNetworkShare: String = "",
+    val recordingNetworkUser: String = "",
+    val recordingNetworkPass: String = "",
     val exactRecordingAlarms: Boolean = true,
     val wifiOnlyRecordings: Boolean = false,
     val recordingPaddingMinutes: Int = 0, // 0, 2, 5, 10, 15
@@ -83,7 +89,31 @@ data class PlayerLocalSettings(
     val tvRemoteEnabled: Boolean = true,
     val traktUsername: String = "",
     val openSubtitlesUsername: String = "",
-    val openSubtitlesApiKey: String = ""
+    val openSubtitlesApiKey: String = "",
+    // General settings
+    val timeFormat: String = "auto", // "auto", "24h", "12h"
+    val httpProxyHost: String = "",
+    val httpProxyScope: String = "playlists", // "playlists", "all"
+    val dnsOverHttps: String = "off", // "off", "cloudflare", "google", "quad9", "adguard"
+    val mobileDataWarning: Boolean = true,
+    val mobileDataQuality: String = "auto", // "auto", "1080p", "720p", "480p", "lowest"
+    val backgroundRefreshMobileData: Boolean = false,
+    // Live TV settings
+    val liveTvLayout: String = "tv_guide", // "tv_guide", "channel_list"
+    val programArtwork: Boolean = true,
+    val programArtworkBackgrounds: Boolean = true,
+    val groupChannelVersions: Boolean = true,
+    val showVersionCount: Boolean = true,
+    val channelQualityTags: Boolean = true,
+    val playLastChannelOnStart: String = "off", // "off", "live_tv", "fullscreen"
+    val resumeLastChannel: Boolean = true,
+    val backupStreamsEnabled: Boolean = true,
+    val guideTimeShiftMinutes: Int = 0, // -720..+720 in 15m steps
+    val futureGuideDays: Int = 2, // 1, 2, 3, 5, 7
+    val defaultLiveCategory: String = "last_used", // "last_used", "ALL", "FAV", "RECENT"
+    val categorySortOrder: String = "provider", // "provider", "az", "za", "most_items"
+    val reminderLeadMinutes: Int = 5, // 0, 5, 10, 15, 30
+    val reminderDueAction: String = "notify" // "notify", "switch"
 )
 
 @Singleton
@@ -127,6 +157,12 @@ class LocalPlaylistStore @Inject constructor(
         val BOTTOM_BAR_ITEMS = stringPreferencesKey("bottom_bar_items_json")
         // Recordings
         val RECORDING_FOLDER_MODE = stringPreferencesKey("recording_folder_mode")
+        val RECORDING_CUSTOM_TREE_URI = stringPreferencesKey("recording_custom_tree_uri")
+        val RECORDING_CUSTOM_FOLDER_LABEL = stringPreferencesKey("recording_custom_folder_label")
+        val RECORDING_NETWORK_HOST = stringPreferencesKey("recording_network_host")
+        val RECORDING_NETWORK_SHARE = stringPreferencesKey("recording_network_share")
+        val RECORDING_NETWORK_USER = stringPreferencesKey("recording_network_user")
+        val RECORDING_NETWORK_PASS = stringPreferencesKey("recording_network_pass")
         val EXACT_RECORDING_ALARMS = booleanPreferencesKey("exact_recording_alarms")
         val WIFI_ONLY_RECORDINGS = booleanPreferencesKey("wifi_only_recordings")
         val RECORDING_PADDING_MIN = intPreferencesKey("recording_padding_minutes")
@@ -137,6 +173,30 @@ class LocalPlaylistStore @Inject constructor(
         val TRAKT_USERNAME = stringPreferencesKey("trakt_username")
         val OPENSUBTITLES_USERNAME = stringPreferencesKey("opensubtitles_username")
         val OPENSUBTITLES_API_KEY = stringPreferencesKey("opensubtitles_api_key")
+        // General
+        val TIME_FORMAT = stringPreferencesKey("time_format")
+        val HTTP_PROXY_HOST = stringPreferencesKey("http_proxy_host")
+        val HTTP_PROXY_SCOPE = stringPreferencesKey("http_proxy_scope")
+        val DNS_OVER_HTTPS = stringPreferencesKey("dns_over_https")
+        val MOBILE_DATA_WARNING = booleanPreferencesKey("mobile_data_warning")
+        val MOBILE_DATA_QUALITY = stringPreferencesKey("mobile_data_quality")
+        val BG_REFRESH_MOBILE_DATA = booleanPreferencesKey("bg_refresh_mobile_data")
+        // Live TV
+        val LIVE_TV_LAYOUT = stringPreferencesKey("live_tv_layout")
+        val PROGRAM_ARTWORK = booleanPreferencesKey("program_artwork")
+        val PROGRAM_ARTWORK_BG = booleanPreferencesKey("program_artwork_backgrounds")
+        val GROUP_CHANNEL_VERSIONS = booleanPreferencesKey("group_channel_versions")
+        val SHOW_VERSION_COUNT = booleanPreferencesKey("show_version_count")
+        val CHANNEL_QUALITY_TAGS = booleanPreferencesKey("channel_quality_tags")
+        val PLAY_LAST_CHANNEL_START = stringPreferencesKey("play_last_channel_on_start")
+        val RESUME_LAST_CHANNEL = booleanPreferencesKey("resume_last_channel")
+        val BACKUP_STREAMS_ENABLED = booleanPreferencesKey("backup_streams_enabled")
+        val GUIDE_TIME_SHIFT_MIN = intPreferencesKey("guide_time_shift_minutes")
+        val FUTURE_GUIDE_DAYS = intPreferencesKey("future_guide_days")
+        val DEFAULT_LIVE_CATEGORY = stringPreferencesKey("default_live_category")
+        val CATEGORY_SORT_ORDER = stringPreferencesKey("category_sort_order")
+        val REMINDER_LEAD_MIN = intPreferencesKey("reminder_lead_minutes")
+        val REMINDER_DUE_ACTION = stringPreferencesKey("reminder_due_action")
     }
 
     suspend fun loadSettings(): PlayerLocalSettings {
@@ -249,6 +309,12 @@ class LocalPlaylistStore @Inject constructor(
             postersOnly = prefs[Keys.POSTERS_ONLY] ?: false,
             bottomBarItems = bottomBar,
             recordingFolderMode = prefs[Keys.RECORDING_FOLDER_MODE] ?: "app_storage",
+            recordingCustomTreeUri = prefs[Keys.RECORDING_CUSTOM_TREE_URI] ?: "",
+            recordingCustomFolderLabel = prefs[Keys.RECORDING_CUSTOM_FOLDER_LABEL] ?: "",
+            recordingNetworkHost = prefs[Keys.RECORDING_NETWORK_HOST] ?: "",
+            recordingNetworkShare = prefs[Keys.RECORDING_NETWORK_SHARE] ?: "",
+            recordingNetworkUser = prefs[Keys.RECORDING_NETWORK_USER] ?: "",
+            recordingNetworkPass = prefs[Keys.RECORDING_NETWORK_PASS] ?: "",
             exactRecordingAlarms = prefs[Keys.EXACT_RECORDING_ALARMS] ?: true,
             wifiOnlyRecordings = prefs[Keys.WIFI_ONLY_RECORDINGS] ?: false,
             recordingPaddingMinutes = (prefs[Keys.RECORDING_PADDING_MIN] ?: 0).coerceIn(0, 30),
@@ -257,7 +323,29 @@ class LocalPlaylistStore @Inject constructor(
             tvRemoteEnabled = prefs[Keys.TV_REMOTE_ENABLED] ?: true,
             traktUsername = prefs[Keys.TRAKT_USERNAME] ?: "",
             openSubtitlesUsername = prefs[Keys.OPENSUBTITLES_USERNAME] ?: "",
-            openSubtitlesApiKey = prefs[Keys.OPENSUBTITLES_API_KEY] ?: ""
+            openSubtitlesApiKey = prefs[Keys.OPENSUBTITLES_API_KEY] ?: "",
+            timeFormat = prefs[Keys.TIME_FORMAT] ?: "auto",
+            httpProxyHost = prefs[Keys.HTTP_PROXY_HOST] ?: "",
+            httpProxyScope = prefs[Keys.HTTP_PROXY_SCOPE] ?: "playlists",
+            dnsOverHttps = prefs[Keys.DNS_OVER_HTTPS] ?: "off",
+            mobileDataWarning = prefs[Keys.MOBILE_DATA_WARNING] ?: true,
+            mobileDataQuality = prefs[Keys.MOBILE_DATA_QUALITY] ?: "auto",
+            backgroundRefreshMobileData = prefs[Keys.BG_REFRESH_MOBILE_DATA] ?: false,
+            liveTvLayout = prefs[Keys.LIVE_TV_LAYOUT] ?: "tv_guide",
+            programArtwork = prefs[Keys.PROGRAM_ARTWORK] ?: true,
+            programArtworkBackgrounds = prefs[Keys.PROGRAM_ARTWORK_BG] ?: true,
+            groupChannelVersions = prefs[Keys.GROUP_CHANNEL_VERSIONS] ?: true,
+            showVersionCount = prefs[Keys.SHOW_VERSION_COUNT] ?: true,
+            channelQualityTags = prefs[Keys.CHANNEL_QUALITY_TAGS] ?: true,
+            playLastChannelOnStart = prefs[Keys.PLAY_LAST_CHANNEL_START] ?: "off",
+            resumeLastChannel = prefs[Keys.RESUME_LAST_CHANNEL] ?: true,
+            backupStreamsEnabled = prefs[Keys.BACKUP_STREAMS_ENABLED] ?: true,
+            guideTimeShiftMinutes = (prefs[Keys.GUIDE_TIME_SHIFT_MIN] ?: ((prefs[Keys.EPG_TIME_SHIFT] ?: 0) * 60)).coerceIn(-720, 720),
+            futureGuideDays = (prefs[Keys.FUTURE_GUIDE_DAYS] ?: 2).coerceIn(1, 7),
+            defaultLiveCategory = prefs[Keys.DEFAULT_LIVE_CATEGORY] ?: "last_used",
+            categorySortOrder = prefs[Keys.CATEGORY_SORT_ORDER] ?: "provider",
+            reminderLeadMinutes = (prefs[Keys.REMINDER_LEAD_MIN] ?: 5).coerceIn(0, 60),
+            reminderDueAction = prefs[Keys.REMINDER_DUE_ACTION] ?: "notify"
         )
     }
 
@@ -297,6 +385,12 @@ class LocalPlaylistStore @Inject constructor(
             prefs[Keys.BOTTOM_BAR_ITEMS] = gson.toJson(settings.bottomBarItems)
             // Recordings
             prefs[Keys.RECORDING_FOLDER_MODE] = settings.recordingFolderMode
+            prefs[Keys.RECORDING_CUSTOM_TREE_URI] = settings.recordingCustomTreeUri
+            prefs[Keys.RECORDING_CUSTOM_FOLDER_LABEL] = settings.recordingCustomFolderLabel
+            prefs[Keys.RECORDING_NETWORK_HOST] = settings.recordingNetworkHost
+            prefs[Keys.RECORDING_NETWORK_SHARE] = settings.recordingNetworkShare
+            prefs[Keys.RECORDING_NETWORK_USER] = settings.recordingNetworkUser
+            prefs[Keys.RECORDING_NETWORK_PASS] = settings.recordingNetworkPass
             prefs[Keys.EXACT_RECORDING_ALARMS] = settings.exactRecordingAlarms
             prefs[Keys.WIFI_ONLY_RECORDINGS] = settings.wifiOnlyRecordings
             prefs[Keys.RECORDING_PADDING_MIN] = settings.recordingPaddingMinutes.coerceIn(0, 30)
@@ -307,6 +401,30 @@ class LocalPlaylistStore @Inject constructor(
             prefs[Keys.TRAKT_USERNAME] = settings.traktUsername
             prefs[Keys.OPENSUBTITLES_USERNAME] = settings.openSubtitlesUsername
             prefs[Keys.OPENSUBTITLES_API_KEY] = settings.openSubtitlesApiKey
+            // General
+            prefs[Keys.TIME_FORMAT] = settings.timeFormat
+            prefs[Keys.HTTP_PROXY_HOST] = settings.httpProxyHost
+            prefs[Keys.HTTP_PROXY_SCOPE] = settings.httpProxyScope
+            prefs[Keys.DNS_OVER_HTTPS] = settings.dnsOverHttps
+            prefs[Keys.MOBILE_DATA_WARNING] = settings.mobileDataWarning
+            prefs[Keys.MOBILE_DATA_QUALITY] = settings.mobileDataQuality
+            prefs[Keys.BG_REFRESH_MOBILE_DATA] = settings.backgroundRefreshMobileData
+            // Live TV
+            prefs[Keys.LIVE_TV_LAYOUT] = settings.liveTvLayout
+            prefs[Keys.PROGRAM_ARTWORK] = settings.programArtwork
+            prefs[Keys.PROGRAM_ARTWORK_BG] = settings.programArtworkBackgrounds
+            prefs[Keys.GROUP_CHANNEL_VERSIONS] = settings.groupChannelVersions
+            prefs[Keys.SHOW_VERSION_COUNT] = settings.showVersionCount
+            prefs[Keys.CHANNEL_QUALITY_TAGS] = settings.channelQualityTags
+            prefs[Keys.PLAY_LAST_CHANNEL_START] = settings.playLastChannelOnStart
+            prefs[Keys.RESUME_LAST_CHANNEL] = settings.resumeLastChannel
+            prefs[Keys.BACKUP_STREAMS_ENABLED] = settings.backupStreamsEnabled
+            prefs[Keys.GUIDE_TIME_SHIFT_MIN] = settings.guideTimeShiftMinutes.coerceIn(-720, 720)
+            prefs[Keys.FUTURE_GUIDE_DAYS] = settings.futureGuideDays.coerceIn(1, 7)
+            prefs[Keys.DEFAULT_LIVE_CATEGORY] = settings.defaultLiveCategory
+            prefs[Keys.CATEGORY_SORT_ORDER] = settings.categorySortOrder
+            prefs[Keys.REMINDER_LEAD_MIN] = settings.reminderLeadMinutes.coerceIn(0, 60)
+            prefs[Keys.REMINDER_DUE_ACTION] = settings.reminderDueAction
         }
     }
 }

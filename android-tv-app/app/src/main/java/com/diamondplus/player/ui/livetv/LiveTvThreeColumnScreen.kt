@@ -62,6 +62,7 @@ import com.diamondplus.player.ui.theme.DiamondProLogo
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.LocalAppLanguage
+import com.diamondplus.player.ui.theme.LocalAppearancePrefs
 import com.diamondplus.player.ui.theme.diamondFocusable
 import com.diamondplus.player.ui.theme.rememberDeviceLayoutClass
 import com.diamondplus.player.ui.theme.rememberIsShortHeightPhone
@@ -190,30 +191,44 @@ fun LiveTvThreeColumnScreen(
         }
     }
 
+    val livePrefs = LocalAppearancePrefs.current
+
     val visibleCategories = remember(
         categories,
         hiddenCategories,
         showFavoritesPinned,
         showRecentlyWatching,
         favoriteChannelIds,
-        recentChannelIds
+        recentChannelIds,
+        livePrefs.categorySortOrder,
+        channelCountsByCat
     ) {
-        val result = ArrayList<CategoryEntity>(categories.size + 2)
+        val pinned = ArrayList<CategoryEntity>(3)
         if (showRecentlyWatching && recentChannelIds.isNotEmpty()) {
-            result.add(CategoryEntity("RECENT", "⏱ Recently Watching", "live", false))
+            pinned.add(CategoryEntity("RECENT", "⏱ Recently Watching", "live", false))
         }
         if (showFavoritesPinned) {
-            result.add(CategoryEntity("FAV", "★ Favorites (${favoriteChannelIds.size})", "live", false))
+            pinned.add(CategoryEntity("FAV", "★ Favorites (${favoriteChannelIds.size})", "live", false))
         }
-        categories.forEach { cat ->
-            if (cat.id != "FAV" && cat.id != "RECENT" && cat.id !in hiddenCategories) {
-                result.add(cat)
-            }
+        val regular = categories.filter { cat ->
+            cat.id != "FAV" && cat.id != "RECENT" && cat.id !in hiddenCategories
         }
+        val allEntry = regular.firstOrNull { it.id == "ALL" }
+        val sortable = regular.filterNot { it.id == "ALL" }
+        val sortedRegular = when (livePrefs.categorySortOrder) {
+            "az" -> sortable.sortedBy { it.name.lowercase() }
+            "za" -> sortable.sortedByDescending { it.name.lowercase() }
+            "most_items" -> sortable.sortedByDescending { channelCountsByCat[it.id] ?: 0 }
+            else -> sortable
+        }
+        val result = ArrayList<CategoryEntity>(pinned.size + sortedRegular.size + 1)
+        result.addAll(pinned)
+        if (allEntry != null) result.add(allEntry)
+        result.addAll(sortedRegular)
         result.distinctBy { it.id }
     }
 
-    val filteredChannels = remember(
+    val rawFilteredChannels = remember(
         allChannels,
         recentChannelsList,
         selectedCategoryId,
@@ -239,6 +254,34 @@ fun LiveTvThreeColumnScreen(
         }
         base.distinctBy { it.id }
     }
+
+    val groupedResult = remember(rawFilteredChannels, livePrefs.groupChannelVersions) {
+        if (!livePrefs.groupChannelVersions || rawFilteredChannels.size <= 1) {
+            rawFilteredChannels to emptyMap<String, Int>()
+        } else {
+            val grouped = LinkedHashMap<String, MutableList<ChannelEntity>>()
+            for (ch in rawFilteredChannels) {
+                val baseKey = normalizeChannelVersionKey(ch.name)
+                if (baseKey.length < 3) {
+                    grouped[ch.id] = mutableListOf(ch)
+                } else {
+                    grouped.getOrPut(baseKey) { mutableListOf() }.add(ch)
+                }
+            }
+            val reps = ArrayList<ChannelEntity>(grouped.size)
+            val counts = HashMap<String, Int>(grouped.size)
+            for ((_, versions) in grouped) {
+                val best = versions.maxByOrNull { qualityPriorityScore(it.name) } ?: versions.first()
+                reps.add(best)
+                if (versions.size > 1) {
+                    counts[best.id] = versions.size
+                }
+            }
+            reps to counts
+        }
+    }
+    val filteredChannels = groupedResult.first
+    val versionCountByChannelId = groupedResult.second
 
     var lastClickedChannelId by remember { mutableStateOf<String?>(null) }
     var lastClickTimeMs by remember { mutableLongStateOf(0L) }
@@ -487,6 +530,9 @@ fun LiveTvThreeColumnScreen(
                     previewEpg = previewEpg,
                     favoriteChannelIds = favoriteChannelIds,
                     recordingChannelIds = activeRecordingChannelIds,
+                    versionCountByChannelId = versionCountByChannelId,
+                    showVersionCount = livePrefs.showVersionCount,
+                    showQualityTags = livePrefs.channelQualityTags,
                     lastClickedChannelId = lastClickedChannelId,
                     lastClickTimeMs = lastClickTimeMs,
                     onClickStateUpdate = { id, ts ->
@@ -635,6 +681,9 @@ fun LiveTvThreeColumnScreen(
                         previewEpg = previewEpg,
                         favoriteChannelIds = favoriteChannelIds,
                         recordingChannelIds = activeRecordingChannelIds,
+                        versionCountByChannelId = versionCountByChannelId,
+                        showVersionCount = livePrefs.showVersionCount,
+                        showQualityTags = livePrefs.channelQualityTags,
                         lastClickedChannelId = lastClickedChannelId,
                         lastClickTimeMs = lastClickTimeMs,
                         onClickStateUpdate = { id, ts ->
@@ -1324,6 +1373,36 @@ private fun UpcomingEpgProgramRow(
     }
 }
 
+private fun normalizeChannelVersionKey(rawName: String): String {
+    return rawName.lowercase()
+        .replace(Regex("""\b(4k|uhd|fhd|full\s*hd|hd|sd|hevc|h\.?265|h\.?264|raw|vip|backup|bak|low|50fps|60fps|50|60)\b"""), " ")
+        .replace(Regex("""[^a-z0-9\u0600-\u06FF]+"""), " ")
+        .trim()
+}
+
+private fun qualityPriorityScore(rawName: String): Int {
+    val u = rawName.uppercase()
+    return when {
+        "4K" in u || "UHD" in u -> 5
+        "FHD" in u || "1080" in u -> 4
+        "HEVC" in u || "H265" in u -> 3
+        "HD" in u || "720" in u -> 2
+        else -> 1
+    }
+}
+
+private fun extractChannelQualityTag(rawName: String): String? {
+    val u = rawName.uppercase()
+    return when {
+        Regex("""\b(4K|UHD|2160P?)\b""").containsMatchIn(u) -> "4K"
+        Regex("""\b(FHD|1080P?)\b""").containsMatchIn(u) -> if ("50" in u) "FHD 50" else "FHD"
+        Regex("""\b(HEVC|H\.?265)\b""").containsMatchIn(u) -> "HEVC"
+        Regex("""\b(HD|720P?)\b""").containsMatchIn(u) -> "HD"
+        Regex("""\bSD\b""").containsMatchIn(u) -> "SD"
+        else -> null
+    }
+}
+
 @Composable
 private fun ChannelsColumnList(
     channels: List<ChannelEntity>,
@@ -1331,6 +1410,9 @@ private fun ChannelsColumnList(
     previewEpg: EpgNowNext?,
     favoriteChannelIds: Set<String>,
     recordingChannelIds: Set<String> = emptySet(),
+    versionCountByChannelId: Map<String, Int> = emptyMap(),
+    showVersionCount: Boolean = true,
+    showQualityTags: Boolean = true,
     lastClickedChannelId: String?,
     lastClickTimeMs: Long,
     onClickStateUpdate: (String?, Long) -> Unit,
@@ -1431,6 +1513,40 @@ private fun ChannelsColumnList(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
+                                val qTag = if (showQualityTags) extractChannelQualityTag(channel.name) else null
+                                if (qTag != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(DiamondProColors.GoldTint)
+                                            .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = qTag,
+                                            color = DiamondProColors.GoldPrimary,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                                val vCount = versionCountByChannelId[channel.id] ?: 1
+                                if (showVersionCount && vCount > 1) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(DiamondProColors.SurfaceElevated)
+                                            .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = "×$vCount",
+                                            color = DiamondProColors.TextSecondary,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                                 if (isRec) {
                                     Box(
                                         modifier = Modifier

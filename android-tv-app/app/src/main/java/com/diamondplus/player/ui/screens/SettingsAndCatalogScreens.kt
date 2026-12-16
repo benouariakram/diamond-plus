@@ -58,6 +58,8 @@ import java.util.Locale
 
 private enum class SettingsTab(val titleEn: String, val titleFr: String, val icon: ImageVector) {
     ACCOUNT("Account & License", "Compte & Licence", Icons.Rounded.Person),
+    GENERAL("General", "Général", Icons.Rounded.Tune),
+    LIVE_TV("Live TV", "Live TV", Icons.Rounded.LiveTv),
     APPEARANCE("Appearance", "Apparence", Icons.Rounded.Palette),
     RECORDINGS("Recordings", "Enregistrements", Icons.Rounded.Folder),
     CONNECTIONS("Connections", "Connexions", Icons.Rounded.Link),
@@ -115,6 +117,7 @@ fun SettingsProScreen(
     onClearWatchProgress: () -> Unit,
     onClearAllPlaylistsData: () -> Unit,
     onUpdateSettings: (PlayerLocalSettings) -> Unit = {},
+    onRestoreBackup: (PlayerLocalSettings) -> Unit = {},
     onClose: () -> Unit
 ) {
     BackHandler { onClose() }
@@ -132,6 +135,18 @@ fun SettingsProScreen(
                 isLifetime = isLifetime,
                 activePlaylist = activePlaylist,
                 accountInfo = accountInfo,
+                onClose = onClose
+            )
+            SettingsTab.GENERAL -> GeneralSettingsPane(
+                settings = settings,
+                onSelectLanguage = onSelectLanguage,
+                onUpdateSettings = onUpdateSettings,
+                onRestoreBackup = onRestoreBackup,
+                onClose = onClose
+            )
+            SettingsTab.LIVE_TV -> LiveTvSettingsPane(
+                settings = settings,
+                onUpdateSettings = onUpdateSettings,
                 onClose = onClose
             )
             SettingsTab.APPEARANCE -> AppearanceSettingsPane(

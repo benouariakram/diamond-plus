@@ -1,8 +1,13 @@
 package com.diamondplus.player.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +43,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-private fun ExtraPaneHeader(title: String, subtitle: String, onClose: () -> Unit) {
+internal fun ExtraPaneHeader(title: String, subtitle: String, onClose: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -74,7 +79,7 @@ private fun ExtraPaneHeader(title: String, subtitle: String, onClose: () -> Unit
 }
 
 @Composable
-private fun SettingsSectionLabel(text: String) {
+internal fun SettingsSectionLabel(text: String) {
     Text(
         text = text.uppercase(Locale.US),
         color = DiamondProColors.TextMuted,
@@ -86,7 +91,7 @@ private fun SettingsSectionLabel(text: String) {
 }
 
 @Composable
-private fun SettingsActionCardRow(
+internal fun SettingsActionCardRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -180,7 +185,7 @@ private fun SettingsActionCardRow(
 }
 
 @Composable
-private fun SettingsSwitchCardRow(
+internal fun SettingsSwitchCardRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -237,7 +242,7 @@ private fun SettingsSwitchCardRow(
 }
 
 @Composable
-private fun OptionPickerDialog(
+internal fun OptionPickerDialog(
     title: String,
     options: List<Triple<String, String, String>>, // key, label, subtitle
     selectedKey: String,
@@ -730,13 +735,63 @@ fun RecordingsSettingsPane(
     onUpdateSettings: (PlayerLocalSettings) -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     var showFolderDialog by remember { mutableStateOf(false) }
+    var showNetworkFolderDialog by remember { mutableStateOf(false) }
     var showPaddingDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
 
+    val folderSavedToast = tr("Recording folder updated", "Dossier d'enregistrement mis à jour")
+    val pickerUnavailableToast = tr("System folder picker unavailable on this device", "Sélecteur de dossier indisponible sur cet appareil")
+
+    val safFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        if (treeUri != null) {
+            runCatching {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(treeUri, flags)
+            }
+            val niceLabel = runCatching {
+                Uri.decode(treeUri.lastPathSegment.orEmpty())
+                    .substringAfterLast(':')
+                    .ifBlank { treeUri.toString().takeLast(28) }
+            }.getOrDefault("Custom folder")
+            onUpdateSettings(
+                settings.copy(
+                    recordingFolderMode = "saf_tree",
+                    recordingCustomTreeUri = treeUri.toString(),
+                    recordingCustomFolderLabel = niceLabel
+                )
+            )
+            Toast.makeText(context, folderSavedToast, Toast.LENGTH_SHORT).show()
+            showFolderDialog = false
+        }
+    }
+
+    val freeSpaceGb = remember {
+        runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val freeBytes = stat.availableBytes
+            val gb = freeBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+            String.format(Locale.US, "%.1f GB", gb)
+        }.getOrDefault("")
+    }
+    val freeSpaceLabel = if (freeSpaceGb.isNotBlank()) {
+        "$freeSpaceGb ${tr("free", "libre")}"
+    } else {
+        tr("Device internal memory", "Mémoire interne de l'appareil")
+    }
+
     val folderDisplay = when (settings.recordingFolderMode) {
-        "movies_public" -> "Movies / DiamondsPlus"
+        "internal_storage", "movies_public" -> tr("Internal storage", "Stockage interne")
         "downloads_public" -> "Downloads / DiamondsPlus"
+        "network_folder" -> if (settings.recordingNetworkHost.isNotBlank()) {
+            "smb://${settings.recordingNetworkHost}/${settings.recordingNetworkShare.trimStart('/')}"
+        } else {
+            tr("Network folder", "Dossier réseau")
+        }
+        "saf_tree" -> settings.recordingCustomFolderLabel.ifBlank { tr("Custom folder", "Dossier personnalisé") }
         else -> tr("App storage", "Stockage de l'application")
     }
     val paddingDisplay = if (settings.recordingPaddingMinutes <= 0) {
@@ -824,17 +879,214 @@ fun RecordingsSettingsPane(
     }
 
     if (showFolderDialog) {
-        OptionPickerDialog(
-            title = tr("Recording folder", "Dossier d'enregistrement"),
-            options = listOf(
-                Triple("app_storage", tr("App storage", "Stockage de l'application"), "Android/data/.../Movies/LiveRecordings"),
-                Triple("movies_public", "Movies / DiamondsPlus", tr("Dedicated Movies recordings folder", "Dossier dédié dans Vidéos / Movies")),
-                Triple("downloads_public", "Downloads / DiamondsPlus", tr("Dedicated Downloads recordings folder", "Dossier dédié dans Téléchargements"))
-            ),
-            selectedKey = settings.recordingFolderMode,
-            onSelect = { onUpdateSettings(settings.copy(recordingFolderMode = it)) },
-            onDismiss = { showFolderDialog = false }
-        )
+        Dialog(onDismissRequest = { showFolderDialog = false }) {
+            ImmersiveDialogBars()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(DiamondProColors.BgDeepPanel)
+                    .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(18.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(tr("Recording Folder", "Dossier d'enregistrement"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = tr("Choose where recordings are saved.", "Choisissez où enregistrer vos vidéos."),
+                            color = DiamondProColors.TextSecondary,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                    CloseCircleButton(onClick = { showFolderDialog = false })
+                }
+                HorizontalDivider(color = DiamondProColors.BorderSubtle)
+
+                val folderOptions = listOf(
+                    Triple("app_storage", tr("App storage", "Stockage de l'application"), ""),
+                    Triple("internal_storage", tr("Internal storage", "Stockage interne"), freeSpaceLabel),
+                    Triple(
+                        "network_folder",
+                        tr("Network folder...", "Dossier réseau..."),
+                        if (settings.recordingNetworkHost.isNotBlank()) {
+                            "smb://${settings.recordingNetworkHost}/${settings.recordingNetworkShare.trimStart('/')}"
+                        } else {
+                            tr("A shared folder on your NAS, router or computer.", "Un dossier partagé sur votre NAS, routeur ou ordinateur.")
+                        }
+                    ),
+                    Triple(
+                        "saf_tree",
+                        tr("Browse with file manager...", "Parcourir avec le gestionnaire de fichiers..."),
+                        if (settings.recordingCustomFolderLabel.isNotBlank()) {
+                            settings.recordingCustomFolderLabel
+                        } else {
+                            tr("Use the system folder picker.", "Utiliser le sélecteur de dossier système.")
+                        }
+                    )
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(DiamondProColors.SurfaceCard)
+                        .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    folderOptions.forEachIndexed { idx, (key, label, sub) ->
+                        val isSelected = when (key) {
+                            "internal_storage" -> settings.recordingFolderMode == "internal_storage" || settings.recordingFolderMode == "movies_public"
+                            else -> settings.recordingFolderMode == key
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isSelected) DiamondProColors.GoldTint else Color.Transparent)
+                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
+                                    when (key) {
+                                        "network_folder" -> {
+                                            showFolderDialog = false
+                                            showNetworkFolderDialog = true
+                                        }
+                                        "saf_tree" -> {
+                                            runCatching { safFolderLauncher.launch(null) }.onFailure {
+                                                Toast.makeText(context, pickerUnavailableToast, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        else -> {
+                                            onUpdateSettings(settings.copy(recordingFolderMode = key))
+                                            Toast.makeText(context, folderSavedToast, Toast.LENGTH_SHORT).show()
+                                            showFolderDialog = false
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (isSelected) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) Color.White else DiamondProColors.TextPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (sub.isNotBlank()) {
+                                    Text(
+                                        text = sub,
+                                        color = DiamondProColors.TextSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                        if (idx < folderOptions.lastIndex) {
+                            HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.6f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNetworkFolderDialog) {
+        var host by remember(settings.recordingNetworkHost) { mutableStateOf(settings.recordingNetworkHost) }
+        var share by remember(settings.recordingNetworkShare) { mutableStateOf(settings.recordingNetworkShare) }
+        var user by remember(settings.recordingNetworkUser) { mutableStateOf(settings.recordingNetworkUser) }
+        var pass by remember(settings.recordingNetworkPass) { mutableStateOf(settings.recordingNetworkPass) }
+
+        Dialog(onDismissRequest = { showNetworkFolderDialog = false }) {
+            ImmersiveDialogBars()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(DiamondProColors.BgDeepPanel)
+                    .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(18.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(tr("Network folder", "Dossier réseau"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    CloseCircleButton(onClick = { showNetworkFolderDialog = false })
+                }
+                Text(
+                    text = tr("A shared folder on your NAS, router or computer.", "Un dossier partagé sur votre NAS, routeur ou ordinateur."),
+                    color = DiamondProColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    label = { Text(tr("Server IP / Host (e.g. 192.168.1.10)", "IP / Hôte du serveur (ex: 192.168.1.10)")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = share,
+                    onValueChange = { share = it },
+                    label = { Text(tr("Shared folder path (e.g. Recordings)", "Chemin du dossier partagé (ex: Recordings)")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text(tr("Username (optional)", "Nom d'utilisateur (optionnel)")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text(tr("Password (optional)", "Mot de passe (optionnel)")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showNetworkFolderDialog = false }) {
+                        Text(tr("Cancel", "Annuler"), color = DiamondProColors.TextSecondary)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (host.trim().isNotBlank()) {
+                                onUpdateSettings(
+                                    settings.copy(
+                                        recordingFolderMode = "network_folder",
+                                        recordingNetworkHost = host.trim(),
+                                        recordingNetworkShare = share.trim().ifBlank { "Recordings" },
+                                        recordingNetworkUser = user.trim(),
+                                        recordingNetworkPass = pass
+                                    )
+                                )
+                                Toast.makeText(context, folderSavedToast, Toast.LENGTH_SHORT).show()
+                                showNetworkFolderDialog = false
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary)
+                    ) {
+                        Text(tr("Save", "Enregistrer"), color = Color(0xFF0A0D16), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
     }
 
     if (showPaddingDialog) {

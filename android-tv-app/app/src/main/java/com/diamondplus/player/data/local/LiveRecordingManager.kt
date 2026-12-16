@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Environment
 import android.os.PowerManager
+import android.os.StatFs
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -100,8 +101,10 @@ class LiveRecordingManager @Inject constructor(
     }
 
     fun currentStorageFolderLabel(): String = when (folderMode) {
-        "movies_public" -> "Movies / DiamondsPlus"
+        "internal_storage", "movies_public" -> "Internal storage"
         "downloads_public" -> "Downloads / DiamondsPlus"
+        "network_folder" -> "Network folder"
+        "saf_tree" -> "Custom folder"
         else -> "App storage"
     }
 
@@ -134,7 +137,7 @@ class LiveRecordingManager @Inject constructor(
                         ?: File(context.filesDir, "diamond_recordings")
                     File(base, "DiamondsPlus")
                 }
-                "movies_public" -> {
+                "internal_storage", "movies_public" -> {
                     val base = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
                         ?: File(context.filesDir, "diamond_recordings")
                     File(base, "DiamondsPlus")

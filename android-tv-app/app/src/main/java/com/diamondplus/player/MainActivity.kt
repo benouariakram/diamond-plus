@@ -2,8 +2,11 @@ package com.diamondplus.player
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -964,10 +967,17 @@ private fun DiamondProRootHost(
                     progressList = emptyList()
                 )
                 accountInfo = bundle.accountInfo
-                selectedLiveCategoryId = "ALL"
+                selectedLiveCategoryId = when (effectiveSettings.defaultLiveCategory) {
+                    "FAV" -> "FAV"
+                    "RECENT" -> if (effectiveSettings.recentChannelIds.isNotEmpty()) "RECENT" else "ALL"
+                    else -> "ALL"
+                }
                 selectedMovieCategoryId = "ALL"
                 selectedSeriesCategoryId = "ALL"
-                activeChannel = bundle.firstLiveChannel ?: mediaDao.getSampleChannels(1).firstOrNull()
+                val resumedRecent = if (effectiveSettings.resumeLastChannel && effectiveSettings.recentChannelIds.isNotEmpty()) {
+                    mediaDao.getChannelsByIds(listOf(effectiveSettings.recentChannelIds.first())).firstOrNull()
+                } else null
+                activeChannel = resumedRecent ?: bundle.firstLiveChannel ?: mediaDao.getSampleChannels(1).firstOrNull()
                 loadStatusMessage = "${trLang(effectiveSettings.language, "Ready", "Prêt")}: ${bundle.summary}"
                 val updatedWithCache = effectiveSettings.copy(
                     cachedPlaylistSignature = activeSig,
@@ -1029,10 +1039,24 @@ private fun DiamondProRootHost(
         delay(150)
         val latestStartup = viewModel.startupState.value
         val latestLabel = computeRemainingDaysStatusLabel(latestStartup, localSettings.language)
-        route = if (latestStartup is AppStartupState.Expired || latestLabel.equals("Expired", true) || latestLabel.equals("Expiré", true)) {
-            ProRoute.UPGRADE
-        } else {
-            ProRoute.HOME
+        val startChannel = activeChannel
+        route = when {
+            latestStartup is AppStartupState.Expired || latestLabel.equals("Expired", true) || latestLabel.equals("Expiré", true) -> ProRoute.UPGRADE
+            localSettings.playLastChannelOnStart == "fullscreen" && startChannel != null && localSettings.recentChannelIds.isNotEmpty() -> {
+                playingMediaId = startChannel.id
+                playingContentType = "LIVE"
+                playingSeriesId = null
+                playingTitle = startChannel.name
+                playingSubtitle = startChannel.currentProgramTitle
+                playingPosterUrl = startChannel.logoUrl
+                playingUrl = startChannel.streamUrl
+                playingIsLive = true
+                playingStartPositionMs = 0L
+                returnRoute = ProRoute.LIVE_TV
+                ProRoute.FULLSCREEN
+            }
+            localSettings.playLastChannelOnStart == "live_tv" && startChannel != null -> ProRoute.LIVE_TV
+            else -> ProRoute.HOME
         }
     }
 
@@ -1089,9 +1113,40 @@ private fun DiamondProRootHost(
         }
     }
 
-    // Sync active theme & recording rules whenever local settings load or change
+    // Sync active theme, EPG preferences, recording rules, and mobile data notice
+    var mobileDataWarnedThisSession by remember { mutableStateOf(false) }
+    LaunchedEffect(route, localSettings.mobileDataWarning) {
+        if (route == ProRoute.FULLSCREEN && localSettings.mobileDataWarning && !mobileDataWarnedThisSession) {
+            val isCellular = runCatching {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+                caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            }.getOrDefault(false)
+            if (isCellular) {
+                mobileDataWarnedThisSession = true
+                Toast.makeText(
+                    context,
+                    trLang(localSettings.language, "Playing on mobile data", "Lecture sur données mobiles"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
     LaunchedEffect(localSettings.appThemeId) {
         DiamondProColors.applyTheme(localSettings.appThemeId)
+    }
+    LaunchedEffect(
+        localSettings.timeFormat,
+        localSettings.futureGuideDays,
+        localSettings.guideTimeShiftMinutes
+    ) {
+        epgManager.updateEpgPreferences(
+            timeFormat = localSettings.timeFormat,
+            futureDays = localSettings.futureGuideDays,
+            timeShiftMinutes = localSettings.guideTimeShiftMinutes
+        )
     }
     LaunchedEffect(
         localSettings.recordingFolderMode,
@@ -1126,7 +1181,16 @@ private fun DiamondProRootHost(
         localSettings.fontWeightChoice,
         localSettings.textSizeScale,
         localSettings.postersOnly,
-        localSettings.bottomBarItems
+        localSettings.bottomBarItems,
+        localSettings.liveTvLayout,
+        localSettings.programArtwork,
+        localSettings.programArtworkBackgrounds,
+        localSettings.groupChannelVersions,
+        localSettings.showVersionCount,
+        localSettings.channelQualityTags,
+        localSettings.backupStreamsEnabled,
+        localSettings.categorySortOrder,
+        localSettings.timeFormat
     ) {
         DiamondAppearancePrefs(
             themeId = localSettings.appThemeId,
@@ -1135,7 +1199,16 @@ private fun DiamondProRootHost(
             fontWeightChoice = localSettings.fontWeightChoice,
             textSizeScale = localSettings.textSizeScale,
             postersOnly = localSettings.postersOnly,
-            bottomBarItems = localSettings.bottomBarItems
+            bottomBarItems = localSettings.bottomBarItems,
+            liveTvLayout = localSettings.liveTvLayout,
+            programArtwork = localSettings.programArtwork,
+            programArtworkBackgrounds = localSettings.programArtworkBackgrounds,
+            groupChannelVersions = localSettings.groupChannelVersions,
+            showVersionCount = localSettings.showVersionCount,
+            channelQualityTags = localSettings.channelQualityTags,
+            backupStreamsEnabled = localSettings.backupStreamsEnabled,
+            categorySortOrder = localSettings.categorySortOrder,
+            timeFormat = localSettings.timeFormat
         )
     }
 
@@ -1427,6 +1500,10 @@ private fun DiamondProRootHost(
                         onUpdateSettings = { updated ->
                             DiamondProColors.applyTheme(updated.appThemeId)
                             persistSettingsOnly(updated)
+                        },
+                        onRestoreBackup = { restored ->
+                            DiamondProColors.applyTheme(restored.appThemeId)
+                            persistSettingsAndReload(restored.copy(cachedPlaylistSignature = ""))
                         },
                         onClose = {
                             categoryManagerTarget = null

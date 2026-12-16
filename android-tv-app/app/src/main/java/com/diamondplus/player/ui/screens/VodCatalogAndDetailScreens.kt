@@ -178,8 +178,9 @@ fun VodCatalogProScreen(
         }
     }
 
-    val visibleCategories = remember(categories, hiddenCategories, categoryCounts) {
-        categories.filter { cat ->
+    val categorySortOrder = LocalAppearancePrefs.current.categorySortOrder
+    val visibleCategories = remember(categories, hiddenCategories, categoryCounts, categorySortOrder) {
+        val base = categories.filter { cat ->
             cat.id != "ALL" &&
                 cat.id != "VOD_ALL" &&
                 cat.id != "SER_ALL" &&
@@ -188,6 +189,12 @@ fun VodCatalogProScreen(
                 cat.id != "SER_FAV" &&
                 cat.id !in hiddenCategories &&
                 (categoryCounts.isEmpty() || (categoryCounts[cat.id] ?: 0) > 0)
+        }
+        when (categorySortOrder) {
+            "az" -> base.sortedBy { it.name.lowercase() }
+            "za" -> base.sortedByDescending { it.name.lowercase() }
+            "most_items" -> base.sortedByDescending { categoryCounts[it.id] ?: 0 }
+            else -> base
         }
     }
 
