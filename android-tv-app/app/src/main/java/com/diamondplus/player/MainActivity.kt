@@ -458,6 +458,8 @@ private fun DiamondProRootHost(
     var activeDetailVod by remember { mutableStateOf<VodEntity?>(null) }
     var detailReturnRoute by remember { mutableStateOf(ProRoute.HOME) }
     val sportsSessionState = remember { SportsHubSessionState() }
+    val moviesSessionState = remember { VodCatalogSessionState() }
+    val seriesSessionState = remember { VodCatalogSessionState() }
     var unlockedCategoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     fun clearAllSearchQueries() {
@@ -475,20 +477,36 @@ private fun DiamondProRootHost(
         if (route != ProRoute.SEARCH) universalSearchQuery = ""
     }
 
-    // Lightweight Room reactive Flows (SQL-filtered & bounded so Android TV boxes with 1GB-2GB RAM never OOM or freeze)
-    val liveCategories by mediaDao.observeCategories("live").collectAsState(initial = emptyList())
-    val totalLiveChannelsCount by mediaDao.observeChannelsCount().collectAsState(initial = 0)
-    val liveChannelCountsRows by mediaDao.observeChannelCategoryCounts().collectAsState(initial = emptyList())
+    // Pause heavy catalog Room observers during SPLASH_SETUP so parallel bulk imports never contend for SQLite locks
+    val isCatalogReady = route != ProRoute.SPLASH_SETUP
+
+    // Lightweight Room reactive Flows using composite-indexed direct SQL queries for fast TV / Fire Stick loading
+    val liveCategories by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeCategories("live") else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val totalLiveChannelsCount by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeChannelsCount() else flowOf(0)
+    }.collectAsState(initial = 0)
+    val liveChannelCountsRows by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeChannelCategoryCounts() else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
     val liveChannelCountsMap = remember(liveChannelCountsRows) {
         liveChannelCountsRows.associate { it.categoryId to it.count }
     }
     val effectiveLiveSqlCategory = if (selectedLiveCategoryId == "RECENT") "ALL" else selectedLiveCategoryId
-    val allLiveChannels by remember(effectiveLiveSqlCategory, liveSearchQuery) {
-        mediaDao.observeChannels(effectiveLiveSqlCategory, liveSearchQuery.trim(), limit = 2500)
+    val allLiveChannels by remember(isCatalogReady, effectiveLiveSqlCategory, liveSearchQuery) {
+        val q = liveSearchQuery.trim()
+        when {
+            !isCatalogReady -> flowOf(emptyList())
+            q.isNotEmpty() -> mediaDao.searchChannelsGlobal(q, limit = 500)
+            effectiveLiveSqlCategory == "ALL" -> mediaDao.observeAllChannels(limit = 2500)
+            effectiveLiveSqlCategory == "FAV" -> mediaDao.observeFavoriteChannels()
+            else -> mediaDao.observeChannelsByCategory(effectiveLiveSqlCategory, limit = 2500)
+        }
     }.collectAsState(initial = emptyList())
     var recentChannelsList by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
-    LaunchedEffect(localSettings.recentChannelIds, allLiveChannels.size) {
-        recentChannelsList = if (localSettings.recentChannelIds.isNotEmpty()) {
+    LaunchedEffect(isCatalogReady, localSettings.recentChannelIds, allLiveChannels.size) {
+        recentChannelsList = if (isCatalogReady && localSettings.recentChannelIds.isNotEmpty()) {
             runCatching {
                 val byId = mediaDao.getChannelsByIds(localSettings.recentChannelIds.take(50))
                     .associateBy { it.id }
@@ -499,24 +517,54 @@ private fun DiamondProRootHost(
         }
     }
 
-    val movieCategories by mediaDao.observeCategories("vod").collectAsState(initial = emptyList())
-    val totalMoviesCount by mediaDao.observeVodCount("movie").collectAsState(initial = 0)
-    val movieCategoryCountsRows by remember { mediaDao.observeVodCategoryCounts("movie") }.collectAsState(initial = emptyList())
+    val movieCategories by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeCategories("vod") else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val totalMoviesCount by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeVodCount("movie") else flowOf(0)
+    }.collectAsState(initial = 0)
+    val movieCategoryCountsRows by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeVodCategoryCounts("movie") else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
     val movieCategoryCountsMap = remember(movieCategoryCountsRows) {
         movieCategoryCountsRows.associate { it.categoryId to it.count }
     }
-    val allMovies by remember(selectedMovieCategoryId, movieSearchQuery) {
-        mediaDao.observeVodItems("movie", selectedMovieCategoryId, movieSearchQuery.trim(), limit = 2500)
+    val allMovies by remember(isCatalogReady, selectedMovieCategoryId, movieSearchQuery) {
+        val q = movieSearchQuery.trim()
+        when {
+            !isCatalogReady -> flowOf(emptyList())
+            q.isNotEmpty() -> mediaDao.searchVodGlobal("movie", q, limit = 500)
+            selectedMovieCategoryId == "ALL" || selectedMovieCategoryId == "VOD_ALL" ->
+                mediaDao.observeAllVodByType("movie", limit = 1500)
+            selectedMovieCategoryId == "FAVORITES" || selectedMovieCategoryId == "FAV" || selectedMovieCategoryId == "VOD_FAV" ->
+                mediaDao.observeFavoriteVodByType("movie", limit = 1500)
+            else -> mediaDao.observeVodByCategory("movie", selectedMovieCategoryId, limit = 1500)
+        }
     }.collectAsState(initial = emptyList())
 
-    val seriesCategories by mediaDao.observeCategories("series").collectAsState(initial = emptyList())
-    val totalSeriesCount by mediaDao.observeVodCount("series").collectAsState(initial = 0)
-    val seriesCategoryCountsRows by remember { mediaDao.observeVodCategoryCounts("series") }.collectAsState(initial = emptyList())
+    val seriesCategories by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeCategories("series") else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val totalSeriesCount by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeVodCount("series") else flowOf(0)
+    }.collectAsState(initial = 0)
+    val seriesCategoryCountsRows by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeVodCategoryCounts("series") else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
     val seriesCategoryCountsMap = remember(seriesCategoryCountsRows) {
         seriesCategoryCountsRows.associate { it.categoryId to it.count }
     }
-    val allSeries by remember(selectedSeriesCategoryId, seriesSearchQuery) {
-        mediaDao.observeVodItems("series", selectedSeriesCategoryId, seriesSearchQuery.trim(), limit = 2500)
+    val allSeries by remember(isCatalogReady, selectedSeriesCategoryId, seriesSearchQuery) {
+        val q = seriesSearchQuery.trim()
+        when {
+            !isCatalogReady -> flowOf(emptyList())
+            q.isNotEmpty() -> mediaDao.searchVodGlobal("series", q, limit = 500)
+            selectedSeriesCategoryId == "ALL" || selectedSeriesCategoryId == "SER_ALL" ->
+                mediaDao.observeAllVodByType("series", limit = 1500)
+            selectedSeriesCategoryId == "FAVORITES" || selectedSeriesCategoryId == "FAV" || selectedSeriesCategoryId == "SER_FAV" ->
+                mediaDao.observeFavoriteVodByType("series", limit = 1500)
+            else -> mediaDao.observeVodByCategory("series", selectedSeriesCategoryId, limit = 1500)
+        }
     }.collectAsState(initial = emptyList())
 
     // Universal cross-catalog search (searches Live TV + Movies + Series across ALL categories from anywhere)
@@ -697,6 +745,8 @@ private fun DiamondProRootHost(
 
     fun persistSettingsAndReload(updated: PlayerLocalSettings, forceNetwork: Boolean = true) {
         localSettings = updated
+        moviesSessionState.selectedItemForDetail = null
+        seriesSessionState.selectedItemForDetail = null
         scope.launch {
             localPlaylistStore.saveSettings(updated)
             forceFullNetworkReload = forceNetwork
@@ -705,6 +755,8 @@ private fun DiamondProRootHost(
     }
 
     fun triggerManualRefresh() {
+        moviesSessionState.selectedItemForDetail = null
+        seriesSessionState.selectedItemForDetail = null
         forceFullNetworkReload = true
         reloadNonce += 1
     }
@@ -1044,7 +1096,15 @@ private fun DiamondProRootHost(
                     favVodIds = effectiveSettings.favoriteVodIds,
                     progressList = emptyList()
                 )
-                accountInfo = bundle.accountInfo
+                if (bundle.accountInfo != null) {
+                    accountInfo = bundle.accountInfo
+                } else {
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { m3uParser.refreshXtreamAccountInfo(activePl) }
+                            .getOrNull()
+                            ?.let { fresh -> accountInfo = fresh }
+                    }
+                }
                 selectedLiveCategoryId = when (effectiveSettings.defaultLiveCategory) {
                     "FAV" -> "FAV"
                     "RECENT" -> if (effectiveSettings.recentChannelIds.isNotEmpty()) "RECENT" else "ALL"
@@ -2108,7 +2168,8 @@ private fun DiamondProRootHost(
                     universalSeriesResults = universalSeriesResults,
                     favoriteChannelIds = localSettings.favoriteChannelIds,
                     onSelectSearchChannel = { ch -> openLiveChannelFromSearch(ch, ProRoute.MOVIES) },
-                    onSelectSearchOtherVod = { vod -> openVodDetailFromSearch(vod, ProRoute.MOVIES) }
+                    onSelectSearchOtherVod = { vod -> openVodDetailFromSearch(vod, ProRoute.MOVIES) },
+                    sessionState = moviesSessionState
                 )
             }
 
@@ -2194,7 +2255,8 @@ private fun DiamondProRootHost(
                     universalSeriesResults = universalSeriesResults,
                     favoriteChannelIds = localSettings.favoriteChannelIds,
                     onSelectSearchChannel = { ch -> openLiveChannelFromSearch(ch, ProRoute.SERIES) },
-                    onSelectSearchOtherVod = { vod -> openVodDetailFromSearch(vod, ProRoute.SERIES) }
+                    onSelectSearchOtherVod = { vod -> openVodDetailFromSearch(vod, ProRoute.SERIES) },
+                    sessionState = seriesSessionState
                 )
             }
 

@@ -12,8 +12,10 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -50,6 +52,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.DownloadStatus
@@ -74,6 +77,7 @@ import com.diamondplus.player.ui.theme.tr
 import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 data class EpisodePlaybackItem(
@@ -84,6 +88,21 @@ data class EpisodePlaybackItem(
     val posterUrl: String,
     val seriesId: String
 )
+
+/**
+ * Persistent UI state hoisted above route transitions so navigating into a Movie/Series detail
+ * screen, launching Fullscreen playback, or switching tabs NEVER resets the user's category
+ * scroll offset, poster grid scroll position, open detail item, or selected season.
+ */
+@Stable
+class VodCatalogSessionState {
+    val categoryListState = LazyListState()
+    val compactCategoryListState = LazyListState()
+    val posterGridState = LazyGridState()
+    var selectedItemForDetail by mutableStateOf<VodEntity?>(null)
+    var sortModeName by mutableStateOf("DEFAULT")
+    val selectedSeasonBySeriesId = mutableStateMapOf<String, String>()
+}
 
 private enum class VodSortMode(val label: String) {
     DEFAULT("Default"),
@@ -131,9 +150,12 @@ fun VodCatalogProScreen(
     universalSeriesResults: List<VodEntity> = emptyList(),
     favoriteChannelIds: Set<String> = emptySet(),
     onSelectSearchChannel: (ChannelEntity) -> Unit = {},
-    onSelectSearchOtherVod: (VodEntity) -> Unit = {}
+    onSelectSearchOtherVod: (VodEntity) -> Unit = {},
+    sessionState: VodCatalogSessionState = remember { VodCatalogSessionState() }
 ) {
     val isSeriesScreen = title.equals("Series", ignoreCase = true)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
     val isShortHeight = rememberIsShortHeightPhone()
@@ -151,7 +173,12 @@ fun VodCatalogProScreen(
         }
     }
 
-    var sortMode by remember { mutableStateOf(VodSortMode.DEFAULT) }
+    val sortMode = remember(sessionState.sortModeName) {
+        VodSortMode.entries.find { it.name == sessionState.sortModeName } ?: VodSortMode.DEFAULT
+    }
+    val updateSortMode: (VodSortMode) -> Unit = { mode ->
+        sessionState.sortModeName = mode.name
+    }
     var isEditMode by remember { mutableStateOf(false) }
     var localSelectedCatId by remember(categories) {
         mutableStateOf(
@@ -161,12 +188,14 @@ fun VodCatalogProScreen(
     val selectedCatId = if (onSelectCategory != null) selectedCategoryId else localSelectedCatId
     val updateSelectedCat: (String) -> Unit = { catId ->
         if (sortMode == VodSortMode.CONTINUE_WATCHING) {
-            sortMode = VodSortMode.DEFAULT
+            updateSortMode(VodSortMode.DEFAULT)
         }
+        val changed = catId != selectedCatId
         if (onSelectCategory != null) onSelectCategory(catId) else localSelectedCatId = catId
+        if (changed) {
+            scope.launch { sessionState.posterGridState.scrollToItem(0) }
+        }
     }
-
-    var selectedItemForDetail by remember { mutableStateOf<VodEntity?>(null) }
 
     // Map each Series ID to its most recently updated episode progress (for poster progress bar & Continue Watching)
     val latestSeriesProgressMap = remember(watchProgressMap) {
@@ -213,9 +242,13 @@ fun VodCatalogProScreen(
         }
     }
 
-    // Ensure selectedCatId stays valid
+    // Ensure selectedCatId stays valid once categories are loaded (never reset during transient empty remount frame)
     LaunchedEffect(visibleCategories) {
-        if (selectedCatId != "FAVORITES" && selectedCatId != "ALL" && visibleCategories.none { it.id == selectedCatId }) {
+        if (visibleCategories.isNotEmpty() &&
+            selectedCatId != "FAVORITES" &&
+            selectedCatId != "ALL" &&
+            visibleCategories.none { it.id == selectedCatId }
+        ) {
             updateSelectedCat("ALL")
         }
     }
@@ -297,7 +330,7 @@ fun VodCatalogProScreen(
     }
 
     // Full-Screen Whalefall-Style Detail Overlay when an item is clicked!
-    val detailTarget = selectedItemForDetail
+    val detailTarget = sessionState.selectedItemForDetail
     if (detailTarget != null) {
         VodFullDetailScreen(
             vod = detailTarget,
@@ -306,14 +339,16 @@ fun VodCatalogProScreen(
             watchProgressMs = watchProgressMs,
             watchProgressMap = watchProgressMap,
             downloads = downloads,
-            onBack = { selectedItemForDetail = null },
+            onBack = { sessionState.selectedItemForDetail = null },
             onToggleFavorite = { onToggleFavoriteVod(detailTarget.id) },
             onOpenDownloads = onOpenDownloads,
             onLoadVodDetail = { onLoadVodDetail(detailTarget) },
             onLoadSeriesDetail = { onLoadSeriesDetail(detailTarget) },
             onStartDownload = onStartDownload,
             onSetEpisodeQueue = onSetEpisodeQueue,
-            onPlayStream = onPlayStream
+            onPlayStream = onPlayStream,
+            initialSelectedSeason = sessionState.selectedSeasonBySeriesId[detailTarget.id],
+            onSelectedSeasonChange = { s -> sessionState.selectedSeasonBySeriesId[detailTarget.id] = s }
         )
         return
     }
@@ -447,7 +482,7 @@ fun VodCatalogProScreen(
                 onSelectMovie = { movie ->
                     updateSearch("")
                     if (!isSeriesScreen) {
-                        selectedItemForDetail = movie
+                        sessionState.selectedItemForDetail = movie
                     } else {
                         onSelectSearchOtherVod(movie)
                     }
@@ -455,7 +490,7 @@ fun VodCatalogProScreen(
                 onSelectSeries = { series ->
                     updateSearch("")
                     if (isSeriesScreen) {
-                        selectedItemForDetail = series
+                        sessionState.selectedItemForDetail = series
                     } else {
                         onSelectSearchOtherVod(series)
                     }
@@ -468,6 +503,7 @@ fun VodCatalogProScreen(
             if (isCompact) {
             // Compact portrait category chips above poster grid (uniform 34dp height)
             LazyRow(
+                state = sessionState.compactCategoryListState,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -613,8 +649,9 @@ fun VodCatalogProScreen(
                     }
                 }
 
-                // Categories List with exact item counts
+                // Categories List with exact item counts (preserves scroll position on Back)
                 LazyColumn(
+                    state = sessionState.categoryListState,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -726,7 +763,7 @@ fun VodCatalogProScreen(
                                         color = if (active) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
                                         shape = RoundedCornerShape(99.dp)
                                     )
-                                    .tvFocusableClickable(RoundedCornerShape(99.dp)) { sortMode = mode }
+                                    .tvFocusableClickable(RoundedCornerShape(99.dp)) { updateSortMode(mode) }
                                     .padding(horizontal = 12.dp, vertical = 5.dp)
                             ) {
                                 Text(
@@ -806,7 +843,7 @@ fun VodCatalogProScreen(
                         Spacer(Modifier.height(12.dp))
                         if (sortMode == VodSortMode.CONTINUE_WATCHING) {
                             OutlinedButton(
-                                onClick = { sortMode = VodSortMode.DEFAULT },
+                                onClick = { updateSortMode(VodSortMode.DEFAULT) },
                                 colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
                                 border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
                                 modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
@@ -825,6 +862,7 @@ fun VodCatalogProScreen(
                     }
                 } else {
                     LazyVerticalGrid(
+                        state = sessionState.posterGridState,
                         columns = GridCells.Adaptive(if (isCompact) 104.dp else 124.dp),
                         contentPadding = PaddingValues(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -851,6 +889,14 @@ fun VodCatalogProScreen(
 
                             var isPosterFocused by remember { mutableStateOf(false) }
                             val posterShape = RoundedCornerShape(12.dp)
+                            val posterRequest = remember(item.posterUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(item.posterUrl)
+                                    .size(260, 390)
+                                    .allowRgb565(true)
+                                    .crossfade(false)
+                                    .build()
+                            }
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(2f / 3f)
@@ -863,11 +909,11 @@ fun VodCatalogProScreen(
                                         focusedBorderWidth = 3.dp,
                                         focusedBorderColor = DiamondProColors.NeonCyan,
                                         focusedOverlayColor = DiamondProColors.FocusOverlay,
-                                        onClick = { selectedItemForDetail = item }
+                                        onClick = { sessionState.selectedItemForDetail = item }
                                     )
                             ) {
                                 AsyncImage(
-                                    model = item.posterUrl,
+                                    model = posterRequest,
                                     contentDescription = item.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -1031,7 +1077,9 @@ fun VodFullDetailScreen(
     onLoadSeriesDetail: suspend () -> SeriesRichDetail,
     onStartDownload: (id: String, title: String, subtitle: String, mediaType: String, posterUrl: String, streamUrl: String) -> Boolean,
     onSetEpisodeQueue: (queue: List<EpisodePlaybackItem>, currentIndex: Int) -> Unit = { _, _ -> },
-    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long, seriesId: String?, posterUrl: String) -> Unit
+    onPlayStream: (title: String, subtitle: String, streamUrl: String, itemId: String, resumeMs: Long, seriesId: String?, posterUrl: String) -> Unit,
+    initialSelectedSeason: String? = null,
+    onSelectedSeasonChange: (String) -> Unit = {}
 ) {
     var pendingResumeRequest by remember { mutableStateOf<PendingPlayRequest?>(null) }
 
@@ -1050,7 +1098,9 @@ fun VodFullDetailScreen(
     var seriesDetail by remember(vod.id) { mutableStateOf<SeriesRichDetail?>(null) }
     var expandSynopsis by remember(vod.id) { mutableStateOf(false) }
     var synopsisHasOverflow by remember(vod.id) { mutableStateOf(false) }
-    var selectedSeason by remember(vod.id) { mutableStateOf("1") }
+    var selectedSeason by remember(vod.id) {
+        mutableStateOf(initialSelectedSeason?.takeIf { it.isNotBlank() } ?: "1")
+    }
     var visibleEpisodesCap by remember(vod.id, selectedSeason) { mutableIntStateOf(40) }
 
     LaunchedEffect(vod.id) {
@@ -1058,8 +1108,12 @@ fun VodFullDetailScreen(
         if (isSeries) {
             val res = runCatching { onLoadSeriesDetail() }.getOrElse { SeriesRichDetail(title = vod.title) }
             seriesDetail = res
-            val firstSeason = res.episodes.map { it.seasonNumber }.distinct().sortedBy { it.toIntOrNull() ?: 999 }.firstOrNull()
-            if (firstSeason != null) selectedSeason = firstSeason
+            val seasons = res.episodes.map { it.seasonNumber }.distinct().sortedBy { it.toIntOrNull() ?: 999 }
+            val resolvedSeason = initialSelectedSeason?.takeIf { it in seasons } ?: seasons.firstOrNull()
+            if (resolvedSeason != null) {
+                selectedSeason = resolvedSeason
+                onSelectedSeasonChange(resolvedSeason)
+            }
         } else {
             vodDetail = runCatching { onLoadVodDetail() }.getOrElse { VodRichDetail(title = vod.title, streamUrl = vod.streamUrl) }
         }
@@ -1624,7 +1678,10 @@ fun VodFullDetailScreen(
                                     .tvFocusableClickable(
                                         shape = RoundedCornerShape(10.dp),
                                         focusedBorderColor = DiamondProColors.NeonCyan,
-                                        onClick = { selectedSeason = s }
+                                        onClick = {
+                                            selectedSeason = s
+                                            onSelectedSeasonChange(s)
+                                        }
                                     )
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
                             ) {

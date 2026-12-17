@@ -1,6 +1,8 @@
 package com.diamondplus.player.data.local
 
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "categories", indices = [Index("type")])
@@ -11,7 +13,15 @@ data class CategoryEntity(
     val isAdultLocked: Boolean = false
 )
 
-@Entity(tableName = "channels", indices = [Index("categoryId"), Index("isFavorite"), Index("epgChannelId")])
+@Entity(
+    tableName = "channels",
+    indices = [
+        Index("categoryId"),
+        Index("isFavorite"),
+        Index("epgChannelId"),
+        Index(value = ["categoryId", "isFavorite"])
+    ]
+)
 data class ChannelEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -24,7 +34,16 @@ data class ChannelEntity(
     val isFavorite: Boolean = false
 )
 
-@Entity(tableName = "vod_items", indices = [Index("categoryId"), Index("mediaType"), Index("isFavorite")])
+@Entity(
+    tableName = "vod_items",
+    indices = [
+        Index("categoryId"),
+        Index("mediaType"),
+        Index("isFavorite"),
+        Index(value = ["mediaType", "categoryId"]),
+        Index(value = ["mediaType", "isFavorite"])
+    ]
+)
 data class VodEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -149,6 +168,12 @@ interface DiamondMediaDao {
     )
     fun observeChannels(categoryId: String, query: String, limit: Int = 2500): Flow<List<ChannelEntity>>
 
+    @Query("SELECT * FROM channels LIMIT :limit")
+    fun observeAllChannels(limit: Int = 2500): Flow<List<ChannelEntity>>
+
+    @Query("SELECT * FROM channels WHERE categoryId = :categoryId LIMIT :limit")
+    fun observeChannelsByCategory(categoryId: String, limit: Int = 2500): Flow<List<ChannelEntity>>
+
     @Query(
         """
         SELECT * FROM channels
@@ -209,6 +234,15 @@ interface DiamondMediaDao {
         """
     )
     fun observeVodItems(mediaType: String, categoryId: String, query: String, limit: Int = 2500): Flow<List<VodEntity>>
+
+    @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType LIMIT :limit")
+    fun observeAllVodByType(mediaType: String, limit: Int = 1500): Flow<List<VodEntity>>
+
+    @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType AND categoryId = :categoryId LIMIT :limit")
+    fun observeVodByCategory(mediaType: String, categoryId: String, limit: Int = 1500): Flow<List<VodEntity>>
+
+    @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType AND isFavorite = 1 LIMIT :limit")
+    fun observeFavoriteVodByType(mediaType: String, limit: Int = 1500): Flow<List<VodEntity>>
 
     @Query(
         """
@@ -367,9 +401,19 @@ interface DiamondMediaDao {
         WatchProgressEntity::class,
         DownloadItemEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class DiamondRoomDatabase : RoomDatabase() {
     abstract fun mediaDao(): DiamondMediaDao
+
+    companion object {
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_channels_categoryId_isFavorite ON channels(categoryId, isFavorite)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_vod_items_mediaType_categoryId ON vod_items(mediaType, categoryId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_vod_items_mediaType_isFavorite ON vod_items(mediaType, isFavorite)")
+            }
+        }
+    }
 }

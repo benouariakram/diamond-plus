@@ -2,6 +2,8 @@ package com.diamondplus.player.core.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.diamondplus.player.data.local.DiamondMediaDao
 import com.diamondplus.player.data.local.DiamondRoomDatabase
 import com.google.firebase.FirebaseApp
@@ -25,8 +27,8 @@ object AppModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
-        .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
-        .connectTimeout(25, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -42,6 +44,18 @@ object AppModule {
             DiamondRoomDatabase::class.java,
             "diamond_plus_catalog_v2.db"
         )
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .addMigrations(DiamondRoomDatabase.MIGRATION_5_6)
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onOpen(db: SupportSQLiteDatabase) {
+                    super.onOpen(db)
+                    runCatching {
+                        db.execSQL("PRAGMA synchronous = NORMAL")
+                        db.execSQL("PRAGMA temp_store = MEMORY")
+                        db.execSQL("PRAGMA cache_size = -16000")
+                    }
+                }
+            })
             .fallbackToDestructiveMigration()
             .build()
 

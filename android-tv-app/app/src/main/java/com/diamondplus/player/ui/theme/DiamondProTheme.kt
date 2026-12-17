@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Typeface
@@ -15,6 +16,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -129,12 +131,21 @@ fun rememberIsShortHeightPhone(): Boolean {
 
 fun isTvDevice(context: Context): Boolean {
     val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-    return uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
+    val pm = context.packageManager ?: return false
+    return pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
 }
 
 fun applyImmersiveStickyBars(window: Window?) {
     if (window == null) return
     WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    @Suppress("DEPRECATION")
+    window.addFlags(
+        WindowManager.LayoutParams.FLAG_FULLSCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+    )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         val attrs = window.attributes
         if (attrs.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
@@ -157,18 +168,11 @@ fun ImmersiveDialogBars() {
 }
 
 /**
- * Applies standard TV overscan safe margins on Android TV / Fire TV / Firestick devices
- * while preserving full edge-to-edge space on phones and tablets.
+ * Preserves full 100% edge-to-edge screen coverage across all TV sizes (32"–85"+ 1080p/4K),
+ * Fire TV / Fire Stick, Android TV boxes, tablets, and phones (screens already manage
+ * their own internal safe padding).
  */
-fun Modifier.tvOverscanSafePadding(enabled: Boolean = true): Modifier = composed {
-    val context = LocalContext.current
-    val isTv = remember(context) { isTvDevice(context) }
-    if (enabled && isTv) {
-        this.padding(horizontal = 24.dp, vertical = 16.dp)
-    } else {
-        this
-    }
-}
+fun Modifier.tvOverscanSafePadding(enabled: Boolean = true): Modifier = this
 
 /**
  * High-contrast Android TV D-Pad Focus Modifier ("DiamondPlus Neon Dark"):
