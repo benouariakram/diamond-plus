@@ -374,17 +374,25 @@ private fun MultiScreenTile(
                         }
                     }
                     inflated.apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
                         this.player = player
                         useController = false
                         isFocusable = false
                         isFocusableInTouchMode = false
                         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                         keepScreenOn = true
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
                     }
                 },
                 update = { view ->
                     if (view.player !== player) view.player = player
+                    if (view.resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FILL) {
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        view.requestLayout()
+                    }
                     view.useController = false
                     view.isFocusable = false
                     view.isFocusableInTouchMode = false

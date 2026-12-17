@@ -1,5 +1,6 @@
 package com.diamondplus.player.ui.player
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -83,6 +84,7 @@ import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.LocalAppLanguage
+import com.diamondplus.player.ui.theme.applyImmersiveStickyBars
 import com.diamondplus.player.ui.theme.tr
 import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvFocusableClickable
@@ -99,10 +101,10 @@ private fun swapLiveExtension(url: String): String? {
     }
 }
 
-private enum class AspectMode(val label: String, val resizeMode: Int) {
-    FIT("Fit", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    FILL("Fill", AspectRatioFrameLayout.RESIZE_MODE_FILL),
-    ZOOM("Zoom 16:9", AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+private enum class AspectMode(val label: String, val resizeMode: Int, val scalingMode: Int) {
+    FILL("Full Screen", AspectRatioFrameLayout.RESIZE_MODE_FILL, C.VIDEO_SCALING_MODE_SCALE_TO_FIT),
+    ZOOM("Zoom 16:9", AspectRatioFrameLayout.RESIZE_MODE_ZOOM, C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING),
+    FIT("Fit", AspectRatioFrameLayout.RESIZE_MODE_FIT, C.VIDEO_SCALING_MODE_SCALE_TO_FIT)
 }
 
 private data class TrackOption(
@@ -272,13 +274,17 @@ fun Media3InlineMiniPlayer(
                 runCatching {
                     val inflated = LayoutInflater.from(ctx).inflate(R.layout.view_media3_inline_player, null, false) as PlayerView
                     inflated.apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
                         player = miniPlayer
                         useController = false
                         isFocusable = false
                         isFocusableInTouchMode = false
                         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                         keepScreenOn = true
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
                     }
                 }.getOrElse {
                     PlayerView(ctx).apply {
@@ -292,13 +298,17 @@ fun Media3InlineMiniPlayer(
                         isFocusableInTouchMode = false
                         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                         keepScreenOn = true
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
                     }
                 }
             },
             update = { view ->
                 runCatching {
                     if (view.player !== miniPlayer) view.player = miniPlayer
+                    if (view.resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FILL) {
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        view.requestLayout()
+                    }
                     view.useController = false
                     view.isFocusable = false
                     view.isFocusableInTouchMode = false
@@ -402,6 +412,9 @@ fun Media3FullscreenPlayer(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    SideEffect {
+        applyImmersiveStickyBars((context as? Activity)?.window)
+    }
     val curLang = LocalAppLanguage.current
     val preferredIsoLang = AppTranslations.resolveLang(curLang).code
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -437,7 +450,8 @@ fun Media3FullscreenPlayer(
     var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl) }
     var externalSubtitleUri by remember(streamUrl) { mutableStateOf<Uri?>(null) }
     var softwareMode by remember(streamUrl, useSoftwareDecoder) { mutableStateOf(useSoftwareDecoder) }
-    var aspectMode by remember { mutableStateOf(AspectMode.FIT) }
+    var aspectMode by remember { mutableStateOf(AspectMode.FILL) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var autoTriedSwap by remember(streamUrl) { mutableStateOf(false) }
     var autoTriedSw by remember(streamUrl) { mutableStateOf(false) }
     var retryCounter by remember(streamUrl) { mutableIntStateOf(0) }
@@ -686,12 +700,23 @@ fun Media3FullscreenPlayer(
                 }
             }
 
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                playerViewRef?.let { pv ->
+                    pv.resizeMode = aspectMode.resizeMode
+                    pv.requestLayout()
+                }
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 isBuffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_READY) {
                     playbackError = null
                     val d = runCatching { player.duration }.getOrDefault(0L)
                     if (d > 0L) totalDurMs = d
+                    playerViewRef?.let { pv ->
+                        pv.resizeMode = aspectMode.resizeMode
+                        pv.requestLayout()
+                    }
                 } else if (state == Player.STATE_ENDED) {
                     saveProgressNow(forceCompleted = true)
                     if (!latestIsLiveTv && latestOnPlayNextEpisode != null && !episodeAutoNextTriggered) {
@@ -967,20 +992,28 @@ fun Media3FullscreenPlayer(
                 }
             }
     ) {
+        LaunchedEffect(aspectMode, exoPlayer) {
+            runCatching { exoPlayer?.videoScalingMode = aspectMode.scalingMode }
+            playerViewRef?.let { pv ->
+                pv.resizeMode = aspectMode.resizeMode
+                pv.requestLayout()
+            }
+        }
+
         // Video Surface: Completely non-focusable so ExoPlayer / PlayerView NEVER steals D-pad focus
         AndroidView(
             factory = { ctx ->
                 val inflated = runCatching {
                     LayoutInflater.from(ctx).inflate(R.layout.view_media3_player, null, false) as PlayerView
                 }.getOrElse {
-                    PlayerView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                    }
+                    PlayerView(ctx)
                 }
                 inflated.apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(android.graphics.Color.BLACK)
                     player = exoPlayer
                     useController = false
                     isFocusable = false
@@ -988,13 +1021,19 @@ fun Media3FullscreenPlayer(
                     descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                     keepScreenOn = true
                     resizeMode = aspectMode.resizeMode
-                }
+                    subtitleView?.setBottomPaddingFraction(if (controlsVisible) 0.22f else 0.08f)
+                }.also { playerViewRef = it }
             },
             update = { view ->
+                playerViewRef = view
                 if (view.player !== exoPlayer) view.player = exoPlayer
                 if (view.resizeMode != aspectMode.resizeMode) {
                     view.resizeMode = aspectMode.resizeMode
+                    view.requestLayout()
                 }
+                view.subtitleView?.setBottomPaddingFraction(
+                    if (controlsVisible && !isInPipMode) 0.22f else 0.08f
+                )
                 view.useController = false
                 view.isFocusable = false
                 view.isFocusableInTouchMode = false

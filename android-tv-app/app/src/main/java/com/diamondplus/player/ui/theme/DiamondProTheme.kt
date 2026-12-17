@@ -609,7 +609,7 @@ data class DiamondAppearancePrefs(
     val liveTvLayout: String = "tv_guide",
     val programArtwork: Boolean = true,
     val programArtworkBackgrounds: Boolean = true,
-    val groupChannelVersions: Boolean = true,
+    val groupChannelVersions: Boolean = false,
     val showVersionCount: Boolean = true,
     val channelQualityTags: Boolean = true,
     val backupStreamsEnabled: Boolean = true,

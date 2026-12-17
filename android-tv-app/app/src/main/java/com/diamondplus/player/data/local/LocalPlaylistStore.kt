@@ -102,7 +102,7 @@ data class PlayerLocalSettings(
     val liveTvLayout: String = "tv_guide", // "tv_guide", "channel_list"
     val programArtwork: Boolean = true,
     val programArtworkBackgrounds: Boolean = true,
-    val groupChannelVersions: Boolean = true,
+    val groupChannelVersions: Boolean = false,
     val showVersionCount: Boolean = true,
     val channelQualityTags: Boolean = true,
     val playLastChannelOnStart: String = "off", // "off", "live_tv", "fullscreen"
@@ -185,7 +185,7 @@ class LocalPlaylistStore @Inject constructor(
         val LIVE_TV_LAYOUT = stringPreferencesKey("live_tv_layout")
         val PROGRAM_ARTWORK = booleanPreferencesKey("program_artwork")
         val PROGRAM_ARTWORK_BG = booleanPreferencesKey("program_artwork_backgrounds")
-        val GROUP_CHANNEL_VERSIONS = booleanPreferencesKey("group_channel_versions")
+        val GROUP_CHANNEL_VERSIONS = booleanPreferencesKey("group_channel_versions_v2")
         val SHOW_VERSION_COUNT = booleanPreferencesKey("show_version_count")
         val CHANNEL_QUALITY_TAGS = booleanPreferencesKey("channel_quality_tags")
         val PLAY_LAST_CHANNEL_START = stringPreferencesKey("play_last_channel_on_start")
@@ -334,7 +334,7 @@ class LocalPlaylistStore @Inject constructor(
             liveTvLayout = prefs[Keys.LIVE_TV_LAYOUT] ?: "tv_guide",
             programArtwork = prefs[Keys.PROGRAM_ARTWORK] ?: true,
             programArtworkBackgrounds = prefs[Keys.PROGRAM_ARTWORK_BG] ?: true,
-            groupChannelVersions = prefs[Keys.GROUP_CHANNEL_VERSIONS] ?: true,
+            groupChannelVersions = prefs[Keys.GROUP_CHANNEL_VERSIONS] ?: false,
             showVersionCount = prefs[Keys.SHOW_VERSION_COUNT] ?: true,
             channelQualityTags = prefs[Keys.CHANNEL_QUALITY_TAGS] ?: true,
             playLastChannelOnStart = prefs[Keys.PLAY_LAST_CHANNEL_START] ?: "off",
