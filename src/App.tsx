@@ -31,7 +31,6 @@ import {
   savePlaylistFirestore,
   setDefaultPlaylistFirestore,
   subscribeDeviceSyncLive,
-  subscribePortalSettings,
   updateDeviceSettingsFirestore,
   updateDeviceSyncPlaylistsPasswordless,
   updateDeviceSyncSettingsPasswordless,
@@ -131,12 +130,18 @@ function DiamondPlusWorkspace() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Startup Firestore connectivity validation + global portalSettings subscription
+  // Startup Firestore connectivity validation + one-time global portalSettings fetch
   useEffect(() => {
+    let active = true;
     void testFirestoreConnection();
-    void fetchPortalSettings().then((s) => setPortalSettings(s));
-    const unsubSettings = subscribePortalSettings((s) => setPortalSettings(s));
-    return () => unsubSettings();
+    void fetchPortalSettings().then((s) => {
+      if (active) {
+        setPortalSettings(s);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Load authenticated Admin/Reseller Firestore workspace
