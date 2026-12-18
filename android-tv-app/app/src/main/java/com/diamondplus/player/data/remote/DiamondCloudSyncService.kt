@@ -47,13 +47,18 @@ data class CloudSyncResult(
     val synced: Boolean,
     val licenseStatus: LicenseStatus = LicenseStatus.TRIAL_7_DAYS,
     val expiresAt: String = "15-Day Trial",
+    val parentalEnabled: Boolean? = null,
     val parentalPin: String = "0000",
+    val theme: String = "",
+    val language: String = "",
+    val cacheClearedAt: String = "",
     val streamFormat: String = "ts",
     val playerEngine: String = "exoplayer_hw",
     val playlists: List<SavedPlaylistConfig> = emptyList(),
     val userState: CloudUserState? = null,
     val statusNote: String = "",
-    val syncSignature: String = ""
+    val syncSignature: String = "",
+    val playlistOnlySignature: String = ""
 )
 
 @Singleton
@@ -96,6 +101,7 @@ class DiamondCloudSyncService @Inject constructor(
         val fifteenDaysLaterIso = isoFormatter.format(Date(System.currentTimeMillis() + 15L * 24L * 3600L * 1000L))
 
         fun strVal(value: String): JsonObject = JsonObject().apply { addProperty("stringValue", value) }
+        fun boolVal(value: Boolean): JsonObject = JsonObject().apply { addProperty("booleanValue", value) }
 
         val fieldsObj = JsonObject().apply {
             add("deviceId", strVal(credentials.documentId))
@@ -105,11 +111,13 @@ class DiamondCloudSyncService @Inject constructor(
             add("pairedClientUid", strVal(""))
             add("licenseType", strVal("trial_7_days"))
             add("expiresAt", strVal(fifteenDaysLaterIso))
+            add("parentalEnabled", boolVal(false))
             add("parentalPin", strVal("0000"))
-            add("theme", strVal("sapphire_dark"))
+            add("theme", strVal("diamond_neon"))
             add("streamFormat", strVal("ts"))
             add("playerEngine", strVal("exoplayer_hw"))
             add("language", strVal("en"))
+            add("cacheClearedAt", strVal(""))
             add("playlistsJson", strVal(initialPlaylistsJson))
             if (initialUserStateJson.isNotBlank()) {
                 add("userStateJson", strVal(initialUserStateJson.take(MAX_USER_STATE_JSON_LEN)))
@@ -291,6 +299,117 @@ class DiamondCloudSyncService @Inject constructor(
         }.getOrDefault(false)
     }
 
+    /**
+     * Pushes remote-synced settings (parental PIN lock, color theme, language, stream format,
+     * decoder engine, or cache clear timestamp) from the Android TV app back to `/deviceSync/{MAC}_{KEY}`
+     * so the web portal always displays up-to-date TV state.
+     */
+    suspend fun pushRemoteSettingsToCloud(
+        credentials: DeviceCredentials,
+        parentalEnabled: Boolean? = null,
+        parentalPin: String? = null,
+        theme: String? = null,
+        language: String? = null,
+        streamFormat: String? = null,
+        playerEngine: String? = null,
+        cacheClearedAt: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        val syncDocId = "${credentials.documentId}_${credentials.deviceKey}"
+        val documentName =
+            "projects/$FIREBASE_PROJECT_ID/databases/$FIRESTORE_DATABASE_ID/documents/deviceSync/$syncDocId"
+        val commitUrl =
+            "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID" +
+                "/databases/$FIRESTORE_DATABASE_ID/documents:commit?key=$FIREBASE_API_KEY"
+
+        fun strVal(value: String): JsonObject = JsonObject().apply { addProperty("stringValue", value) }
+        fun boolVal(value: Boolean): JsonObject = JsonObject().apply { addProperty("booleanValue", value) }
+
+        val validThemes = setOf(
+            "diamond_neon", "diamond_navy", "diamond_luna", "diamond_buddy", "diamond_oled",
+            "diamond_marquee", "diamond_pulse", "diamond_light", "diamond_hula", "diamond_mary",
+            "diamond_zone", "diamond_ember", "diamond_jade", "diamond_dusk", "diamond_mesa",
+            "sapphire_dark", "obsidian_pro", "midnight_cinema"
+        )
+        val validLanguages = setOf("en", "fr", "ar", "es", "pt", "it", "ru", "el")
+
+        val fieldsObj = JsonObject()
+        val maskPaths = JsonArray()
+
+        if (parentalEnabled != null) {
+            fieldsObj.add("parentalEnabled", boolVal(parentalEnabled))
+            maskPaths.add("parentalEnabled")
+        }
+        if (parentalPin != null && parentalPin.length == 4 && parentalPin.all { it.isDigit() }) {
+            fieldsObj.add("parentalPin", strVal(parentalPin))
+            maskPaths.add("parentalPin")
+        }
+        if (theme != null && theme in validThemes) {
+            fieldsObj.add("theme", strVal(theme))
+            maskPaths.add("theme")
+        }
+        if (language != null && language in validLanguages) {
+            fieldsObj.add("language", strVal(language))
+            maskPaths.add("language")
+        }
+        if (streamFormat != null && (streamFormat == "m3u8" || streamFormat == "ts")) {
+            fieldsObj.add("streamFormat", strVal(streamFormat))
+            maskPaths.add("streamFormat")
+        }
+        if (playerEngine != null && (playerEngine == "exoplayer_hw" || playerEngine == "exoplayer_sw")) {
+            fieldsObj.add("playerEngine", strVal(playerEngine))
+            maskPaths.add("playerEngine")
+        }
+        if (cacheClearedAt != null && cacheClearedAt.length <= 64) {
+            fieldsObj.add("cacheClearedAt", strVal(cacheClearedAt))
+            maskPaths.add("cacheClearedAt")
+        }
+
+        if (maskPaths.size() == 0) return@withContext false
+
+        val updateObj = JsonObject().apply {
+            addProperty("name", documentName)
+            add("fields", fieldsObj)
+        }
+        val updateMaskObj = JsonObject().apply {
+            add("fieldPaths", maskPaths)
+        }
+        val updatedAtTransform = JsonObject().apply {
+            addProperty("fieldPath", "updatedAt")
+            addProperty("setToServerValue", "REQUEST_TIME")
+        }
+        val writeObj = JsonObject().apply {
+            add("update", updateObj)
+            add("updateMask", updateMaskObj)
+            add("updateTransforms", JsonArray().apply { add(updatedAtTransform) })
+            add("currentDocument", JsonObject().apply { addProperty("exists", true) })
+        }
+        val rootBody = JsonObject().apply {
+            add("writes", JsonArray().apply { add(writeObj) })
+        }
+        val request = Request.Builder()
+            .url(commitUrl)
+            .post(rootBody.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .build()
+
+        runCatching {
+            okHttpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    true
+                } else if (response.code == 404 || response.code == 400) {
+                    val (created, _) = registerDeviceIfMissing(credentials)
+                    if (created) {
+                        okHttpClient.newCall(request).execute().use { retry -> retry.isSuccessful }
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+        }.getOrDefault(false)
+    }
+
     suspend fun fetchDeviceSync(credentials: DeviceCredentials): CloudSyncResult =
         withContext(Dispatchers.IO) {
             val syncDocId = "${credentials.documentId}_${credentials.deviceKey}"
@@ -309,17 +428,23 @@ class DiamondCloudSyncService @Inject constructor(
                     if (response.code == 404) {
                         val (registered, expiresIso) = registerDeviceIfMissing(credentials)
                         return@withContext if (registered) {
+                            val plSig = "trial_7_days|$expiresIso|ts|exoplayer_hw|[]"
                             CloudSyncResult(
                                 synced = true,
                                 licenseStatus = LicenseStatus.TRIAL_7_DAYS,
                                 expiresAt = expiresIso,
+                                parentalEnabled = false,
                                 parentalPin = "0000",
+                                theme = "diamond_neon",
+                                language = "en",
+                                cacheClearedAt = "",
                                 streamFormat = "ts",
                                 playerEngine = "exoplayer_hw",
                                 playlists = emptyList(),
                                 userState = null,
                                 statusNote = "Device registered · Ready to add playlist on Web Portal",
-                                syncSignature = "trial_7_days|$expiresIso|0000|ts|exoplayer_hw|[]"
+                                syncSignature = "$plSig|false|0000|diamond_neon|en|",
+                                playlistOnlySignature = plSig
                             )
                         } else {
                             CloudSyncResult(
@@ -349,14 +474,24 @@ class DiamondCloudSyncService @Inject constructor(
                         return node.get("stringValue")?.asString ?: fallback
                     }
 
+                    fun fieldBoolOrNull(key: String): Boolean? {
+                        val node = fields.getAsJsonObject(key) ?: return null
+                        return node.get("booleanValue")?.asBoolean
+                    }
+
                     val licenseStr = fieldString("licenseType", "trial_7_days")
                     val expiresAt = fieldString("expiresAt", "15 days")
+                    val parentalEnabled = fieldBoolOrNull("parentalEnabled")
                     val parentalPin = fieldString("parentalPin", "0000")
+                    val theme = fieldString("theme", "")
+                    val language = fieldString("language", "")
+                    val cacheClearedAt = fieldString("cacheClearedAt", "")
                     val streamFormat = fieldString("streamFormat", "ts").ifBlank { "ts" }
                     val playerEngine = fieldString("playerEngine", "exoplayer_hw").ifBlank { "exoplayer_hw" }
                     val playlistsJson = fieldString("playlistsJson", "[]")
                     val userStateRaw = fieldString("userStateJson", "")
-                    val signature = "$licenseStr|$expiresAt|$parentalPin|$streamFormat|$playerEngine|$playlistsJson"
+                    val playlistSig = "$licenseStr|$expiresAt|$streamFormat|$playerEngine|$playlistsJson"
+                    val signature = "$playlistSig|${parentalEnabled ?: ""}|$parentalPin|$theme|$language|$cacheClearedAt"
 
                     val licenseStatus = when (licenseStr) {
                         "active_yearly" -> LicenseStatus.ACTIVE_YEARLY
@@ -372,13 +507,18 @@ class DiamondCloudSyncService @Inject constructor(
                         synced = true,
                         licenseStatus = licenseStatus,
                         expiresAt = expiresAt,
+                        parentalEnabled = parentalEnabled,
                         parentalPin = parentalPin,
+                        theme = theme,
+                        language = language,
+                        cacheClearedAt = cacheClearedAt,
                         streamFormat = streamFormat,
                         playerEngine = playerEngine,
                         playlists = playlists,
                         userState = parsedUserState,
                         statusNote = "Cloud synced (${playlists.size} playlist(s))",
-                        syncSignature = signature
+                        syncSignature = signature,
+                        playlistOnlySignature = playlistSig
                     )
                 }
             }.getOrElse { err ->

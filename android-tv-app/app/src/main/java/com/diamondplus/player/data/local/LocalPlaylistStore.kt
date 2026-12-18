@@ -61,6 +61,7 @@ data class PlayerLocalSettings(
     val showFavoritesPinned: Boolean = true,
     val cachedPlaylistSignature: String = "",
     val lastCatalogSyncEpochMs: Long = 0L,
+    val lastRemoteCacheClearedAt: String = "",
     val favoriteSportsTeams: Set<String> = emptySet(),
     val favoriteSportsLeagues: Set<String> = emptySet(),
     val favoriteClub: SavedFavoriteClub? = null,
@@ -144,6 +145,7 @@ class LocalPlaylistStore @Inject constructor(
         val SHOW_FAV_PINNED = booleanPreferencesKey("show_favorites_pinned")
         val CACHED_PLAYLIST_SIG = stringPreferencesKey("cached_playlist_signature")
         val LAST_CATALOG_SYNC_MS = stringPreferencesKey("last_catalog_sync_epoch_ms")
+        val LAST_REMOTE_CACHE_CLEARED_AT = stringPreferencesKey("last_remote_cache_cleared_at")
         val FAVORITE_SPORTS_TEAMS = stringPreferencesKey("favorite_sports_teams_json")
         val FAVORITE_SPORTS_LEAGUES = stringPreferencesKey("favorite_sports_leagues_json")
         val FAVORITE_CLUB = stringPreferencesKey("favorite_club_json")
@@ -298,6 +300,7 @@ class LocalPlaylistStore @Inject constructor(
             showFavoritesPinned = prefs[Keys.SHOW_FAV_PINNED] ?: true,
             cachedPlaylistSignature = prefs[Keys.CACHED_PLAYLIST_SIG] ?: "",
             lastCatalogSyncEpochMs = prefs[Keys.LAST_CATALOG_SYNC_MS]?.toLongOrNull() ?: 0L,
+            lastRemoteCacheClearedAt = prefs[Keys.LAST_REMOTE_CACHE_CLEARED_AT] ?: "",
             favoriteSportsTeams = favSportsTeams,
             favoriteSportsLeagues = favSportsLeagues,
             favoriteClub = favClub,
@@ -372,6 +375,7 @@ class LocalPlaylistStore @Inject constructor(
             prefs[Keys.SHOW_FAV_PINNED] = settings.showFavoritesPinned
             prefs[Keys.CACHED_PLAYLIST_SIG] = settings.cachedPlaylistSignature
             prefs[Keys.LAST_CATALOG_SYNC_MS] = settings.lastCatalogSyncEpochMs.toString()
+            prefs[Keys.LAST_REMOTE_CACHE_CLEARED_AT] = settings.lastRemoteCacheClearedAt
             prefs[Keys.FAVORITE_SPORTS_TEAMS] = gson.toJson(settings.favoriteSportsTeams)
             prefs[Keys.FAVORITE_SPORTS_LEAGUES] = gson.toJson(settings.favoriteSportsLeagues)
             prefs[Keys.FAVORITE_CLUB] = if (settings.favoriteClub != null) gson.toJson(settings.favoriteClub) else ""

@@ -74,10 +74,10 @@ const LANGUAGES = [
   { flag: '🇫🇷', name: 'Français', sub: 'French', code: 'fr' as AppLanguage },
   { flag: '🇸🇦', name: 'Arabic', sub: 'Arabic', code: 'ar' as AppLanguage },
   { flag: '🇪🇸', name: 'Español', sub: 'Spanish', code: 'es' as AppLanguage },
-  { flag: '🇵🇹', name: 'Português', sub: 'Portuguese', code: 'en' as AppLanguage },
-  { flag: '🇷🇺', name: 'Russkiy', sub: 'Russian', code: 'en' as AppLanguage },
-  { flag: '🇮🇹', name: 'Italiano', sub: 'Italian', code: 'en' as AppLanguage },
-  { flag: '🇬🇷', name: 'Ellinika', sub: 'Greek', code: 'en' as AppLanguage },
+  { flag: '🇵🇹', name: 'Português', sub: 'Portuguese', code: 'pt' as AppLanguage },
+  { flag: '🇷🇺', name: 'Russkiy', sub: 'Russian', code: 'ru' as AppLanguage },
+  { flag: '🇮🇹', name: 'Italiano', sub: 'Italian', code: 'it' as AppLanguage },
+  { flag: '🇬🇷', name: 'Ellinika', sub: 'Greek', code: 'el' as AppLanguage },
 ];
 
 export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({

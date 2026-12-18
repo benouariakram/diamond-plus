@@ -51,6 +51,8 @@ import com.diamondplus.player.ui.sports.SportsHubSessionState
 import com.diamondplus.player.ui.splash.AppStartupState
 import com.diamondplus.player.ui.splash.DiamondMainViewModel
 import com.diamondplus.player.ui.splash.LicenseStatus
+import coil.Coil
+import com.diamondplus.player.ui.theme.DIAMOND_THEMES
 import com.diamondplus.player.ui.theme.DiamondAppearancePrefs
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.LocalAppLanguage
@@ -236,6 +238,44 @@ private fun mergeCloudAndLocalPlaylists(
 
 private fun playlistListSignature(list: List<SavedPlaylistConfig>): String =
     list.joinToString(";") { "${it.id}:${it.name}:${it.type}:${it.m3uUrl}:${it.serverUrl}:${it.username}:${it.password}:${it.isActive}" }
+
+private fun normalizeCloudThemeId(raw: String): String? {
+    val clean = raw.trim().lowercase()
+    if (clean.isBlank()) return null
+    val mapped = when (clean) {
+        "sapphire_dark" -> "diamond_neon"
+        "obsidian_pro" -> "diamond_oled"
+        "midnight_cinema" -> "diamond_navy"
+        else -> clean
+    }
+    return if (DIAMOND_THEMES.any { it.id == mapped }) mapped else null
+}
+
+private fun cloudLanguageCodeToDisplay(code: String): String? = when (code.trim().lowercase()) {
+    "en" -> "English"
+    "fr" -> "Français"
+    "ar" -> "العربية"
+    "es" -> "Español"
+    "pt" -> "Português"
+    "it" -> "Italiano"
+    "ru" -> "Русский"
+    "el" -> "Ελληνικά"
+    else -> null
+}
+
+private fun displayLanguageToCloudCode(display: String): String = when (display.trim()) {
+    "Français", "French", "fr" -> "fr"
+    "العربية", "Arabic", "ar" -> "ar"
+    "Español", "Spanish", "es" -> "es"
+    "Português", "Portuguese", "pt" -> "pt"
+    "Italiano", "Italian", "it" -> "it"
+    "Русский", "Russian", "ru" -> "ru"
+    "Ελληνικά", "Greek", "el" -> "el"
+    else -> "en"
+}
+
+private fun localDecoderToCloudEngine(decoder: String): String =
+    if (decoder.equals("sw", ignoreCase = true)) "exoplayer_sw" else "exoplayer_hw"
 
 private fun buildCloudUserState(
     settings: PlayerLocalSettings,
@@ -443,6 +483,7 @@ private fun DiamondProRootHost(
     var syncedStreamFormat by remember { mutableStateOf("ts") }
     var syncedUseSwDecoder by remember { mutableStateOf(false) }
     var lastCloudSyncSignature by remember { mutableStateOf("") }
+    var lastCloudPlaylistSignature by remember { mutableStateOf("") }
     var lastSyncedCloudUserStateSig by remember { mutableStateOf("") }
     var lastPushedUserStateJson by remember { mutableStateOf("") }
     var lastUserStatePushEpochMs by remember { mutableLongStateOf(0L) }
@@ -876,15 +917,31 @@ private fun DiamondProRootHost(
         route = ProRoute.VOD_DETAIL
     }
 
-    // Helper for applying cloud sync state when Web Portal updates playlists or license
+    suspend fun clearAppCacheFilesAndEpg() = withContext(Dispatchers.IO) {
+        runCatching {
+            val loader = Coil.imageLoader(context)
+            loader.memoryCache?.clear()
+            loader.diskCache?.clear()
+        }
+        runCatching { okHttpClient.cache?.evictAll() }
+        runCatching {
+            context.cacheDir?.listFiles()?.forEach { file ->
+                runCatching { file.deleteRecursively() }
+            }
+        }
+        runCatching { mediaDao.clearEpg() }
+    }
+
+    // Helper for applying cloud sync state when Web Portal updates playlists, license, PIN, theme, language, or cache clear
     suspend fun applyCloudSyncCheck(showToastOnPlaylistChange: Boolean) {
         val (_, cloudResult) = viewModel.syncNow()
         if (!cloudResult.synced) return
 
         val incomingSig = cloudResult.syncSignature
-        val sigChanged = incomingSig.isNotBlank() &&
-            lastCloudSyncSignature.isNotBlank() &&
-            incomingSig != lastCloudSyncSignature
+        val incomingPlaylistSig = cloudResult.playlistOnlySignature
+        val playlistSigChanged = incomingPlaylistSig.isNotBlank() &&
+            lastCloudPlaylistSignature.isNotBlank() &&
+            incomingPlaylistSig != lastCloudPlaylistSignature
 
         val mergedPlaylists = mergeCloudAndLocalPlaylists(
             local = localSettings.playlists,
@@ -897,9 +954,48 @@ private fun DiamondProRootHost(
         syncedStreamFormat = cloudResult.streamFormat
         syncedUseSwDecoder = cloudResult.playerEngine.equals("exoplayer_sw", ignoreCase = true)
 
+        val resolvedParentalEnabled = cloudResult.parentalEnabled ?: localSettings.parentalEnabled
+        val resolvedParentalPin = if (cloudResult.parentalPin.length == 4 && cloudResult.parentalPin.all { it.isDigit() }) {
+            cloudResult.parentalPin
+        } else {
+            localSettings.parentalPin
+        }
+        val resolvedThemeId = normalizeCloudThemeId(cloudResult.theme) ?: localSettings.appThemeId
+        val resolvedLanguage = cloudLanguageCodeToDisplay(cloudResult.language) ?: localSettings.language
+        val resolvedStreamFormat = if (
+            playlistSigChanged &&
+            (cloudResult.streamFormat == "m3u8" || cloudResult.streamFormat == "ts")
+        ) {
+            cloudResult.streamFormat
+        } else {
+            localSettings.preferredStreamFormat
+        }
+
+        val remoteCacheClearTriggered = cloudResult.cacheClearedAt.isNotBlank() &&
+            cloudResult.cacheClearedAt != localSettings.lastRemoteCacheClearedAt
+        val parentalChanged = resolvedParentalEnabled != localSettings.parentalEnabled ||
+            resolvedParentalPin != localSettings.parentalPin
+        val themeChanged = resolvedThemeId != localSettings.appThemeId
+        val languageChanged = resolvedLanguage != localSettings.language
+        val uiRemoteChanged = parentalChanged || themeChanged || languageChanged
+
+        if (parentalChanged) {
+            unlockedCategoryIds = emptySet()
+        }
+        if (themeChanged) {
+            DiamondProColors.applyTheme(resolvedThemeId)
+        }
+
         var updatedSettings = localSettings.copy(
             playlists = mergedPlaylists,
-            parentalPin = if (cloudResult.parentalPin.length == 4) cloudResult.parentalPin else localSettings.parentalPin
+            parentalEnabled = resolvedParentalEnabled,
+            parentalPin = resolvedParentalPin,
+            appThemeId = resolvedThemeId,
+            language = resolvedLanguage,
+            preferredStreamFormat = resolvedStreamFormat,
+            cachedPlaylistSignature = if (remoteCacheClearTriggered) "" else localSettings.cachedPlaylistSignature,
+            lastCatalogSyncEpochMs = if (remoteCacheClearTriggered) 0L else localSettings.lastCatalogSyncEpochMs,
+            lastRemoteCacheClearedAt = if (remoteCacheClearTriggered) cloudResult.cacheClearedAt else localSettings.lastRemoteCacheClearedAt
         )
 
         // Restore or merge favorites, recents & watch progress from cloud if not mid-clear
@@ -944,17 +1040,47 @@ private fun DiamondProRootHost(
         if (incomingSig.isNotBlank()) {
             lastCloudSyncSignature = incomingSig
         }
+        if (incomingPlaylistSig.isNotBlank()) {
+            lastCloudPlaylistSignature = incomingPlaylistSig
+        }
 
-        if ((sigChanged || playlistsChanged) && route != ProRoute.SPLASH_SETUP && route != ProRoute.FULLSCREEN) {
+        if (remoteCacheClearTriggered) {
+            clearAppCacheFilesAndEpg()
+            Toast.makeText(
+                context,
+                trLang(
+                    updatedSettings.language,
+                    "TV cache cleared from web portal — refreshing...",
+                    "Cache TV vidé depuis le portail web — actualisation..."
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+            if (route != ProRoute.SPLASH_SETUP) {
+                forceFullNetworkReload = true
+                reloadNonce += 1
+            }
+        } else if ((playlistSigChanged || playlistsChanged) && route != ProRoute.SPLASH_SETUP && route != ProRoute.FULLSCREEN) {
             if (showToastOnPlaylistChange) {
                 Toast.makeText(
                     context,
-                    trLang(localSettings.language, "Web portal update detected — syncing...", "Mise à jour détectée depuis le portail web — synchronisation..."),
+                    trLang(updatedSettings.language, "Web portal update detected — syncing...", "Mise à jour détectée depuis le portail web — synchronisation..."),
                     Toast.LENGTH_SHORT
                 ).show()
             }
             forceFullNetworkReload = true
             reloadNonce += 1
+        } else if (uiRemoteChanged && showToastOnPlaylistChange && route != ProRoute.SPLASH_SETUP) {
+            val msg = when {
+                themeChanged -> trLang(updatedSettings.language, "Appearance theme synced from web portal", "Apparence synchronisée depuis le portail web")
+                languageChanged -> trLang(updatedSettings.language, "Language synced from web portal", "Langue synchronisée depuis le portail web")
+                parentalChanged -> trLang(
+                    updatedSettings.language,
+                    if (resolvedParentalEnabled) "Parental PIN activated & synced" else "Parental PIN updated & synced",
+                    if (resolvedParentalEnabled) "Code PIN parental activé et synchronisé" else "Code PIN parental mis à jour"
+                )
+                else -> trLang(updatedSettings.language, "Remote TV settings synced", "Réglages TV synchronisés")
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1006,15 +1132,52 @@ private fun DiamondProRootHost(
             if (cloudResult.syncSignature.isNotBlank()) {
                 lastCloudSyncSignature = cloudResult.syncSignature
             }
+            if (cloudResult.playlistOnlySignature.isNotBlank()) {
+                lastCloudPlaylistSignature = cloudResult.playlistOnlySignature
+            }
+        }
+
+        val remoteCacheClearOnBoot = cloudResult.synced &&
+            cloudResult.cacheClearedAt.isNotBlank() &&
+            cloudResult.cacheClearedAt != localLoaded.lastRemoteCacheClearedAt
+        if (remoteCacheClearOnBoot) {
+            clearAppCacheFilesAndEpg()
+        }
+
+        val bootThemeId = if (cloudResult.synced) {
+            normalizeCloudThemeId(cloudResult.theme) ?: localLoaded.appThemeId
+        } else {
+            localLoaded.appThemeId
+        }
+        val bootLanguage = if (cloudResult.synced) {
+            cloudLanguageCodeToDisplay(cloudResult.language) ?: localLoaded.language
+        } else {
+            localLoaded.language
+        }
+        val bootParentalEnabled = if (cloudResult.synced && cloudResult.parentalEnabled != null) {
+            cloudResult.parentalEnabled
+        } else {
+            localLoaded.parentalEnabled
+        }
+        val bootParentalPin = if (
+            cloudResult.synced &&
+            cloudResult.parentalPin.length == 4 &&
+            cloudResult.parentalPin.all { it.isDigit() }
+        ) {
+            cloudResult.parentalPin
+        } else {
+            localLoaded.parentalPin
         }
 
         val baseSettings = localLoaded.copy(
             playlists = mergedPlaylists,
-            parentalPin = if (cloudResult.synced && cloudResult.parentalPin.length == 4) {
-                cloudResult.parentalPin
-            } else {
-                localLoaded.parentalPin
-            }
+            parentalEnabled = bootParentalEnabled,
+            parentalPin = bootParentalPin,
+            appThemeId = bootThemeId,
+            language = bootLanguage,
+            cachedPlaylistSignature = if (remoteCacheClearOnBoot) "" else localLoaded.cachedPlaylistSignature,
+            lastCatalogSyncEpochMs = if (remoteCacheClearOnBoot) 0L else localLoaded.lastCatalogSyncEpochMs,
+            lastRemoteCacheClearedAt = if (remoteCacheClearOnBoot) cloudResult.cacheClearedAt else localLoaded.lastRemoteCacheClearedAt
         )
 
         // Restore or merge cloud favorites, recents & watch progress across updates / reinstalls
@@ -1029,6 +1192,7 @@ private fun DiamondProRootHost(
             )
         }
         val effectiveSettings = mergedUser.settings
+        DiamondProColors.applyTheme(effectiveSettings.appThemeId)
         localSettings = effectiveSettings
         localPlaylistStore.saveSettings(effectiveSettings)
 
@@ -1672,6 +1836,13 @@ private fun DiamondProRootHost(
                         watchProgressCount = allWatchProgress.size,
                         onSelectLanguage = { lang ->
                             persistSettingsOnly(localSettings.copy(language = lang))
+                            scope.launch {
+                                runCatching {
+                                    viewModel.pushRemoteSettingsToCloud(
+                                        language = displayLanguageToCloudCode(lang)
+                                    )
+                                }
+                            }
                         },
                         onOpenCategoryManager = { target ->
                             categoryManagerTarget = target
@@ -1685,9 +1856,23 @@ private fun DiamondProRootHost(
                         },
                         onUpdateDecoder = { decoder ->
                             persistSettingsOnly(localSettings.copy(preferredDecoder = decoder))
+                            scope.launch {
+                                runCatching {
+                                    viewModel.pushRemoteSettingsToCloud(
+                                        playerEngine = localDecoderToCloudEngine(decoder)
+                                    )
+                                }
+                            }
                         },
                         onUpdateStreamFormat = { fmt ->
                             persistSettingsAndReload(localSettings.copy(preferredStreamFormat = fmt))
+                            if (fmt == "m3u8" || fmt == "ts") {
+                                scope.launch {
+                                    runCatching {
+                                        viewModel.pushRemoteSettingsToCloud(streamFormat = fmt)
+                                    }
+                                }
+                            }
                         },
                         onTestServerSpeed = {
                             val targetUrl = activePlaylist?.let { it.serverUrl.ifBlank { it.m3uUrl } }.orEmpty()
@@ -1697,7 +1882,16 @@ private fun DiamondProRootHost(
                             persistSettingsOnly(localSettings.copy(tmdbApiKey = key.trim()))
                         },
                         onUpdateParental = { enabled, pin ->
+                            unlockedCategoryIds = emptySet()
                             persistSettingsOnly(localSettings.copy(parentalEnabled = enabled, parentalPin = pin))
+                            scope.launch {
+                                runCatching {
+                                    viewModel.pushRemoteSettingsToCloud(
+                                        parentalEnabled = enabled,
+                                        parentalPin = pin
+                                    )
+                                }
+                            }
                         },
                         onClearRecentlyWatched = {
                             val cleared = localSettings.copy(
@@ -1752,8 +1946,16 @@ private fun DiamondProRootHost(
                             Toast.makeText(context, trLang(localSettings.language, "All data has been reset", "Toutes les données ont été réinitialisées"), Toast.LENGTH_SHORT).show()
                         },
                         onUpdateSettings = { updated ->
+                            val themeChanged = updated.appThemeId != localSettings.appThemeId
                             DiamondProColors.applyTheme(updated.appThemeId)
                             persistSettingsOnly(updated)
+                            if (themeChanged) {
+                                scope.launch {
+                                    runCatching {
+                                        viewModel.pushRemoteSettingsToCloud(theme = updated.appThemeId)
+                                    }
+                                }
+                            }
                         },
                         onRestoreBackup = { restored ->
                             DiamondProColors.applyTheme(restored.appThemeId)

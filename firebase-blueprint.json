@@ -46,6 +46,10 @@
           "maxLength": 64,
           "description": "ISO 8601 expiration timestamp or LIFETIME."
         },
+        "parentalEnabled": {
+          "type": "boolean",
+          "description": "Whether parental control PIN protection is active on the Android TV client."
+        },
         "parentalPin": {
           "type": "string",
           "minLength": 4,
@@ -55,8 +59,27 @@
         },
         "theme": {
           "type": "string",
-          "enum": ["sapphire_dark", "obsidian_pro", "midnight_cinema"],
-          "description": "Remote default theme applied on the Android TV client."
+          "enum": [
+            "diamond_neon",
+            "diamond_navy",
+            "diamond_luna",
+            "diamond_buddy",
+            "diamond_oled",
+            "diamond_marquee",
+            "diamond_pulse",
+            "diamond_light",
+            "diamond_hula",
+            "diamond_mary",
+            "diamond_zone",
+            "diamond_ember",
+            "diamond_jade",
+            "diamond_dusk",
+            "diamond_mesa",
+            "sapphire_dark",
+            "obsidian_pro",
+            "midnight_cinema"
+          ],
+          "description": "Remote color appearance theme applied on the Android TV client."
         },
         "streamFormat": {
           "type": "string",
@@ -70,7 +93,7 @@
         },
         "language": {
           "type": "string",
-          "enum": ["fr", "en", "ar", "es"],
+          "enum": ["en", "fr", "ar", "es", "pt", "it", "ru", "el"],
           "description": "Preferred application display language."
         },
         "cacheClearedAt": {
@@ -589,6 +612,10 @@
           "minLength": 4,
           "maxLength": 64
         },
+        "parentalEnabled": {
+          "type": "boolean",
+          "description": "Whether parental control PIN protection is active on the Android TV client."
+        },
         "parentalPin": {
           "type": "string",
           "minLength": 4,
@@ -597,7 +624,26 @@
         },
         "theme": {
           "type": "string",
-          "enum": ["sapphire_dark", "obsidian_pro", "midnight_cinema"]
+          "enum": [
+            "diamond_neon",
+            "diamond_navy",
+            "diamond_luna",
+            "diamond_buddy",
+            "diamond_oled",
+            "diamond_marquee",
+            "diamond_pulse",
+            "diamond_light",
+            "diamond_hula",
+            "diamond_mary",
+            "diamond_zone",
+            "diamond_ember",
+            "diamond_jade",
+            "diamond_dusk",
+            "diamond_mesa",
+            "sapphire_dark",
+            "obsidian_pro",
+            "midnight_cinema"
+          ]
         },
         "streamFormat": {
           "type": "string",
@@ -609,7 +655,12 @@
         },
         "language": {
           "type": "string",
-          "enum": ["fr", "en", "ar", "es"]
+          "enum": ["en", "fr", "ar", "es", "pt", "it", "ru", "el"]
+        },
+        "cacheClearedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 timestamp of the most recent remote cache clear command."
         },
         "playlistsJson": {
           "type": "string",

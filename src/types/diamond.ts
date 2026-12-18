@@ -4,10 +4,164 @@
  */
 
 export type LicenseType = 'trial_7_days' | 'active_yearly' | 'active_lifetime' | 'expired';
-export type AppTheme = 'sapphire_dark' | 'obsidian_pro' | 'midnight_cinema';
+export type AppTheme =
+  | 'diamond_neon'
+  | 'diamond_navy'
+  | 'diamond_luna'
+  | 'diamond_buddy'
+  | 'diamond_oled'
+  | 'diamond_marquee'
+  | 'diamond_pulse'
+  | 'diamond_light'
+  | 'diamond_hula'
+  | 'diamond_mary'
+  | 'diamond_zone'
+  | 'diamond_ember'
+  | 'diamond_jade'
+  | 'diamond_dusk'
+  | 'diamond_mesa'
+  | 'sapphire_dark'
+  | 'obsidian_pro'
+  | 'midnight_cinema';
 export type StreamFormat = 'm3u8' | 'ts';
 export type PlayerEngine = 'exoplayer_hw' | 'exoplayer_sw';
-export type AppLanguage = 'fr' | 'en' | 'ar' | 'es';
+export type AppLanguage = 'en' | 'fr' | 'ar' | 'es' | 'pt' | 'it' | 'ru' | 'el';
+
+export interface DiamondAppThemeOption {
+  id: AppTheme;
+  name: string;
+  descEn: string;
+  descFr: string;
+  swatches: [string, string, string, string];
+}
+
+export const DIAMOND_APP_THEMES: DiamondAppThemeOption[] = [
+  {
+    id: 'diamond_neon',
+    name: 'Diamond Neon',
+    descEn: 'Signature sapphire dark + electric cyan',
+    descFr: 'Saphir sombre signature + cyan électrique',
+    swatches: ['#070B14', '#0F172A', '#6366F1', '#00E5FF'],
+  },
+  {
+    id: 'diamond_navy',
+    name: 'Diamond Navy',
+    descEn: 'Deep midnight slate & cobalt blue',
+    descFr: 'Ardoise de minuit et bleu cobalt',
+    swatches: ['#081020', '#101D36', '#1E3A5F', '#3B82F6'],
+  },
+  {
+    id: 'diamond_luna',
+    name: 'Diamond Luna',
+    descEn: 'Cosmic twilight purple & rose pink',
+    descFr: 'Violet cosmique et rose éclatant',
+    swatches: ['#15122B', '#231D45', '#3C2F6B', '#F472B6'],
+  },
+  {
+    id: 'diamond_buddy',
+    name: 'Diamond Buddy',
+    descEn: 'Cool steel navy & sky blue focus',
+    descFr: 'Bleu acier froid et focus bleu ciel',
+    swatches: ['#121821', '#1D2736', '#2E4360', '#38BDF8'],
+  },
+  {
+    id: 'diamond_oled',
+    name: 'Diamond OLED',
+    descEn: 'Pure #000000 black & crisp white focus',
+    descFr: 'Noir pur #000000 et focus blanc net',
+    swatches: ['#000000', '#141414', '#3A3A3A', '#FFFFFF'],
+  },
+  {
+    id: 'diamond_marquee',
+    name: 'Diamond Marquee',
+    descEn: 'Warm cinema espresso & amber gold',
+    descFr: 'Expresso cinéma chaud et or ambré',
+    swatches: ['#141210', '#24201B', '#3B332A', '#F59E0B'],
+  },
+  {
+    id: 'diamond_pulse',
+    name: 'Diamond Pulse',
+    descEn: 'Deep forest emerald & vibrant green',
+    descFr: 'Émeraude forêt et vert vibrant',
+    swatches: ['#0A110D', '#122118', '#1A3A28', '#22C55E'],
+  },
+  {
+    id: 'diamond_light',
+    name: 'Diamond Light',
+    descEn: 'Crisp studio daylight & sky cyan',
+    descFr: 'Jour studio clair et cyan ciel',
+    swatches: ['#F8FAFC', '#CBD5E1', '#64748B', '#0EA5E9'],
+  },
+  {
+    id: 'diamond_hula',
+    name: 'Diamond Hula',
+    descEn: 'Deep ocean teal & bright aqua',
+    descFr: 'Océan sarcelle profond et aqua vif',
+    swatches: ['#061B21', '#0C2E38', '#134B5A', '#22D3EE'],
+  },
+  {
+    id: 'diamond_mary',
+    name: 'Diamond Mary',
+    descEn: 'Velvet plum dark & crimson rose',
+    descFr: 'Prune velours sombre et rose cramoisi',
+    swatches: ['#190A19', '#29132B', '#421F44', '#F43F5E'],
+  },
+  {
+    id: 'diamond_zone',
+    name: 'Diamond Zone',
+    descEn: 'OLED carbon black & high-visibility gold',
+    descFr: 'Noir carbone OLED et or haute visibilité',
+    swatches: ['#000000', '#161614', '#333126', '#FACC15'],
+  },
+  {
+    id: 'diamond_ember',
+    name: 'Diamond Ember',
+    descEn: 'Warm obsidian ember & coral blush',
+    descFr: 'Braise obsidienne chaude et corail',
+    swatches: ['#1B0E0B', '#2E1813', '#4D281E', '#FB7185'],
+  },
+  {
+    id: 'diamond_jade',
+    name: 'Diamond Jade',
+    descEn: 'Luxury dark jade & champagne gold',
+    descFr: 'Jade sombre luxe et or champagne',
+    swatches: ['#081912', '#102A1F', '#1B4533', '#D6B97B'],
+  },
+  {
+    id: 'diamond_dusk',
+    name: 'Diamond Dusk',
+    descEn: 'Soft indigo twilight & lavender glow',
+    descFr: 'Crépuscule indigo doux et lueur lavande',
+    swatches: ['#14111E', '#231E33', '#3A3154', '#C4B5FD'],
+  },
+  {
+    id: 'diamond_mesa',
+    name: 'Diamond Mesa',
+    descEn: 'Warm sandstone charcoal & desert mint',
+    descFr: 'Charbon grès chaud et menthe désert',
+    swatches: ['#181613', '#28241F', '#423B32', '#5EEAD4'],
+  },
+];
+
+export const DIAMOND_TV_LANGUAGES: Array<{ code: AppLanguage; label: string }> = [
+  { code: 'en', label: 'English (Default)' },
+  { code: 'fr', label: 'Français (FR)' },
+  { code: 'ar', label: 'العربية (AR)' },
+  { code: 'es', label: 'Español (ES)' },
+  { code: 'pt', label: 'Português (PT)' },
+  { code: 'it', label: 'Italiano (IT)' },
+  { code: 'ru', label: 'Русский (RU)' },
+  { code: 'el', label: 'Ελληνικά (EL)' },
+];
+
+export function normalizeAppThemeId(raw: string | undefined | null): AppTheme {
+  const val = (raw || '').trim().toLowerCase();
+  if (val === 'sapphire_dark') return 'diamond_neon';
+  if (val === 'obsidian_pro') return 'diamond_oled';
+  if (val === 'midnight_cinema') return 'diamond_navy';
+  const match = DIAMOND_APP_THEMES.find((t) => t.id === val);
+  return match ? match.id : 'diamond_neon';
+}
 export type DevicePlatform =
   | 'android_tv'
   | 'google_tv'
@@ -99,6 +253,7 @@ export interface DiamondDevice {
   pairedClientUid?: string;
   licenseType: LicenseType;
   expiresAt: string; // ISO date string or 'LIFETIME'
+  parentalEnabled?: boolean;
   parentalPin: string;
   theme: AppTheme;
   streamFormat: StreamFormat;

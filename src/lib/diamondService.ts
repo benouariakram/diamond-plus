@@ -93,11 +93,12 @@ function mapDeviceDoc(id: string, data: DocumentData): DiamondDevice {
     pairedClientUid: data.pairedClientUid ? String(data.pairedClientUid) : undefined,
     licenseType: (data.licenseType ?? 'trial_7_days') as LicenseType,
     expiresAt: String(data.expiresAt ?? ''),
+    parentalEnabled: Boolean(data.parentalEnabled ?? false),
     parentalPin: String(data.parentalPin ?? '0000'),
-    theme: (data.theme ?? 'sapphire_dark') as AppTheme,
+    theme: (data.theme ?? 'diamond_neon') as AppTheme,
     streamFormat: (data.streamFormat ?? 'm3u8') as StreamFormat,
     playerEngine: (data.playerEngine ?? 'exoplayer_hw') as PlayerEngine,
-    language: (data.language ?? 'fr') as AppLanguage,
+    language: (data.language ?? 'en') as AppLanguage,
     cacheClearedAt: String(data.cacheClearedAt ?? ''),
     platform: (data.platform ?? 'android_tv') as DevicePlatform,
     createdAt: data.createdAt ? toIsoString(data.createdAt) : undefined,
@@ -537,12 +538,13 @@ function mapDeviceSyncDocToState(
     pairedClientUid: syncData.pairedClientUid ? String(syncData.pairedClientUid) : undefined,
     licenseType: (syncData.licenseType ?? 'trial_7_days') as LicenseType,
     expiresAt: String(syncData.expiresAt ?? addDaysIso(15)),
+    parentalEnabled: Boolean(syncData.parentalEnabled ?? false),
     parentalPin: String(syncData.parentalPin ?? '0000'),
-    theme: (syncData.theme ?? 'sapphire_dark') as AppTheme,
+    theme: (syncData.theme ?? 'diamond_neon') as AppTheme,
     streamFormat: (syncData.streamFormat ?? 'm3u8') as StreamFormat,
     playerEngine: (syncData.playerEngine ?? 'exoplayer_hw') as PlayerEngine,
-    language: (syncData.language ?? 'fr') as AppLanguage,
-    cacheClearedAt: '',
+    language: (syncData.language ?? 'en') as AppLanguage,
+    cacheClearedAt: String(syncData.cacheClearedAt ?? ''),
     platform: platformFallback,
     updatedAt: syncData.updatedAt ? toIsoString(syncData.updatedAt) : new Date().toISOString(),
   };
@@ -588,11 +590,13 @@ export async function connectDeviceByMacAndKeyPasswordless(params: {
       pairedClientUid: '',
       licenseType: 'trial_7_days',
       expiresAt,
+      parentalEnabled: false,
       parentalPin: '0000',
-      theme: 'sapphire_dark',
+      theme: 'diamond_neon',
       streamFormat: 'm3u8',
       playerEngine: 'exoplayer_hw',
-      language: 'fr',
+      language: 'en',
+      cacheClearedAt: '',
       playlistsJson: '[]',
       updatedAt: serverTimestamp(),
     });
@@ -604,11 +608,12 @@ export async function connectDeviceByMacAndKeyPasswordless(params: {
       ownerId: 'device_self',
       licenseType: 'trial_7_days',
       expiresAt,
+      parentalEnabled: false,
       parentalPin: '0000',
-      theme: 'sapphire_dark',
+      theme: 'diamond_neon',
       streamFormat: 'm3u8',
       playerEngine: 'exoplayer_hw',
-      language: 'fr',
+      language: 'en',
       cacheClearedAt: '',
       platform: params.platform || 'android_tv',
       createdAt: new Date().toISOString(),
@@ -675,21 +680,25 @@ export async function updateDeviceSyncPlaylistsPasswordless(
 export async function updateDeviceSyncSettingsPasswordless(
   device: DiamondDevice,
   updates: Partial<{
+    parentalEnabled: boolean;
     parentalPin: string;
     theme: AppTheme;
     streamFormat: StreamFormat;
     playerEngine: PlayerEngine;
     language: AppLanguage;
+    cacheClearedAt: string;
   }>
 ): Promise<void> {
   const syncId = buildSyncId(device.id, device.deviceKey);
   const path = `deviceSync/${syncId}`;
   const allowed: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if (updates.parentalEnabled !== undefined) allowed.parentalEnabled = updates.parentalEnabled;
   if (updates.parentalPin !== undefined) allowed.parentalPin = updates.parentalPin;
   if (updates.theme !== undefined) allowed.theme = updates.theme;
   if (updates.streamFormat !== undefined) allowed.streamFormat = updates.streamFormat;
   if (updates.playerEngine !== undefined) allowed.playerEngine = updates.playerEngine;
   if (updates.language !== undefined) allowed.language = updates.language;
+  if (updates.cacheClearedAt !== undefined) allowed.cacheClearedAt = updates.cacheClearedAt;
   try {
     await updateDoc(doc(db, 'deviceSync', syncId), allowed);
   } catch (error) {
@@ -848,11 +857,13 @@ export async function publishDeviceSyncFirestore(
         pairedClientUid: device.pairedClientUid || '',
         licenseType: device.licenseType,
         expiresAt: device.expiresAt,
+        parentalEnabled: Boolean(device.parentalEnabled ?? false),
         parentalPin: device.parentalPin,
         theme: device.theme,
         streamFormat: device.streamFormat,
         playerEngine: device.playerEngine || 'exoplayer_hw',
         language: device.language,
+        cacheClearedAt: device.cacheClearedAt || '',
         playlistsJson,
         updatedAt: serverTimestamp(),
       },
@@ -1044,6 +1055,7 @@ export async function registerDeviceFirestore(
 export async function updateDeviceSettingsFirestore(
   deviceId: string,
   updates: Partial<{
+    parentalEnabled: boolean;
     parentalPin: string;
     theme: AppTheme;
     streamFormat: StreamFormat;

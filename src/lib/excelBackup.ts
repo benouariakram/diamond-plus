@@ -196,9 +196,28 @@ function normalizePlatform(raw: string): DevicePlatform {
 
 function normalizeTheme(raw: string): AppTheme {
   const val = raw.toLowerCase().trim();
-  if (val === 'obsidian_pro') return 'obsidian_pro';
-  if (val === 'midnight_cinema') return 'midnight_cinema';
-  return 'sapphire_dark';
+  const validThemes: AppTheme[] = [
+    'diamond_neon',
+    'diamond_navy',
+    'diamond_luna',
+    'diamond_buddy',
+    'diamond_oled',
+    'diamond_marquee',
+    'diamond_pulse',
+    'diamond_light',
+    'diamond_hula',
+    'diamond_mary',
+    'diamond_zone',
+    'diamond_ember',
+    'diamond_jade',
+    'diamond_dusk',
+    'diamond_mesa',
+    'sapphire_dark',
+    'obsidian_pro',
+    'midnight_cinema',
+  ];
+  if (validThemes.includes(val as AppTheme)) return val as AppTheme;
+  return 'diamond_neon';
 }
 
 function normalizeStreamFormat(raw: string): StreamFormat {
@@ -211,8 +230,19 @@ function normalizePlayerEngine(raw: string): PlayerEngine {
 
 function normalizeLanguage(raw: string): AppLanguage {
   const val = raw.toLowerCase().trim();
-  if (val === 'en' || val === 'ar' || val === 'es' || val === 'fr') return val;
-  return 'fr';
+  if (
+    val === 'en' ||
+    val === 'fr' ||
+    val === 'ar' ||
+    val === 'es' ||
+    val === 'pt' ||
+    val === 'it' ||
+    val === 'ru' ||
+    val === 'el'
+  ) {
+    return val;
+  }
+  return 'en';
 }
 
 function normalizeBoolean(raw: unknown): boolean {

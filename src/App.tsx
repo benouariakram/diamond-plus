@@ -443,6 +443,7 @@ function DiamondPlusWorkspace() {
 
   const handleUpdateDeviceSettings = async (
     updates: Partial<{
+      parentalEnabled: boolean;
       parentalPin: string;
       theme: AppTheme;
       streamFormat: StreamFormat;
@@ -456,17 +457,23 @@ function DiamondPlusWorkspace() {
 
     if (connectedDevice) {
       const syncableUpdates: Partial<{
+        parentalEnabled: boolean;
         parentalPin: string;
         theme: AppTheme;
         streamFormat: StreamFormat;
         playerEngine: PlayerEngine;
         language: AppLanguage;
+        cacheClearedAt: string;
       }> = {};
+      if (updates.parentalEnabled !== undefined)
+        syncableUpdates.parentalEnabled = updates.parentalEnabled;
       if (updates.parentalPin !== undefined) syncableUpdates.parentalPin = updates.parentalPin;
       if (updates.theme !== undefined) syncableUpdates.theme = updates.theme;
       if (updates.streamFormat !== undefined) syncableUpdates.streamFormat = updates.streamFormat;
       if (updates.playerEngine !== undefined) syncableUpdates.playerEngine = updates.playerEngine;
       if (updates.language !== undefined) syncableUpdates.language = updates.language;
+      if (updates.cacheClearedAt !== undefined)
+        syncableUpdates.cacheClearedAt = updates.cacheClearedAt;
 
       if (Object.keys(syncableUpdates).length > 0) {
         await updateDeviceSyncSettingsPasswordless(connectedDevice, syncableUpdates);

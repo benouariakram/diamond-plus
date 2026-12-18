@@ -22,6 +22,8 @@ import {
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_PORTAL_SETTINGS,
+  DIAMOND_APP_THEMES,
+  DIAMOND_TV_LANGUAGES,
   formatMacInput,
   generateRandomDeviceKey,
   getLicenseLabel,
@@ -29,6 +31,7 @@ import {
   isValidDeviceKey,
   isValidMac,
   isValidPin,
+  normalizeAppThemeId,
   type AppLanguage,
   type AppSection,
   type AppTheme,
@@ -68,6 +71,7 @@ interface ManagePlaylistPortalProps {
   onSetDefaultPlaylist: (playlistId: string) => Promise<void>;
   onUpdateDeviceSettings: (
     updates: Partial<{
+      parentalEnabled: boolean;
       parentalPin: string;
       theme: AppTheme;
       streamFormat: StreamFormat;
@@ -951,7 +955,7 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
 
           {/* Parental PIN Control */}
           <div className="space-y-3 pt-4 border-t border-[#1E293B]">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-base font-bold text-white flex items-center gap-2">
                 <Shield className="w-4 h-4 text-[#00E5FF]" />
                 {t(lang, 'Parental PIN Code', 'Code PIN parental')}
@@ -960,6 +964,55 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 {t(lang, 'Current:', 'Actuel :')} {connectedDevice.parentalPin}
               </span>
             </div>
+
+            {/* Activate / Deactivate Parental PIN Toggle */}
+            <button
+              type="button"
+              onClick={async () => {
+                const nextEnabled = !Boolean(connectedDevice.parentalEnabled);
+                await onUpdateDeviceSettings({ parentalEnabled: nextEnabled });
+                showFeedback(
+                  nextEnabled
+                    ? t(
+                        lang,
+                        `Parental PIN activated (PIN: ${connectedDevice.parentalPin}). Synced to TV app.`,
+                        `Contrôle parental activé (PIN : ${connectedDevice.parentalPin}). Synchronisé sur la TV.`
+                      )
+                    : t(
+                        lang,
+                        'Parental PIN deactivated. Synced to TV app.',
+                        'Contrôle parental désactivé. Synchronisé sur la TV.'
+                      )
+                );
+              }}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                connectedDevice.parentalEnabled
+                  ? 'bg-emerald-500/12 border-emerald-400/45 text-emerald-200'
+                  : 'bg-[#070B14] border-[#1E293B] hover:border-[#00E5FF]/40 text-[#94A3B8]'
+              }`}
+            >
+              <span className="flex items-center gap-2 text-sm font-bold">
+                <Lock
+                  className={`w-4 h-4 ${
+                    connectedDevice.parentalEnabled ? 'text-emerald-400' : 'text-slate-500'
+                  }`}
+                />
+                {connectedDevice.parentalEnabled
+                  ? t(lang, 'Parental Lock: Active', 'Verrouillage parental : Activé')
+                  : t(lang, 'Parental Lock: Inactive', 'Verrouillage parental : Désactivé')}
+              </span>
+              <span
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                  connectedDevice.parentalEnabled ? 'bg-emerald-400' : 'bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#070B14] transition-transform ${
+                    connectedDevice.parentalEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </span>
+            </button>
 
             <div className="flex items-center gap-2">
               <input
@@ -976,13 +1029,16 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 disabled={!isValidPin(customPin)}
                 onClick={async () => {
                   if (!isValidPin(customPin)) return;
-                  await onUpdateDeviceSettings({ parentalPin: customPin });
+                  await onUpdateDeviceSettings({
+                    parentalPin: customPin,
+                    parentalEnabled: true,
+                  });
                   setCustomPin('');
                   showFeedback(
                     t(
                       lang,
-                      `Parental PIN updated (${customPin}).`,
-                      `Code PIN parental mis à jour (${customPin}).`
+                      `Parental PIN updated (${customPin}) and activated on your TV.`,
+                      `Code PIN parental mis à jour (${customPin}) et activé sur votre TV.`
                     )
                   );
                 }}
@@ -1011,30 +1067,93 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
             </button>
           </div>
 
-          {/* TV Theme */}
-          <div className="space-y-2.5 pt-4 border-t border-[#1E293B]">
-            <label className="text-base font-bold text-white flex items-center gap-2">
-              <Palette className="w-4 h-4 text-[#00E5FF]" />
-              {t(lang, 'Default TV App Theme', 'Thème par défaut de l’app TV')}
-            </label>
+          {/* TV Color Appearance (All 15 Android App Themes) */}
+          <div className="space-y-3 pt-4 border-t border-[#1E293B]">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-base font-bold text-white flex items-center gap-2">
+                <Palette className="w-4 h-4 text-[#00E5FF]" />
+                {t(lang, 'Color Appearance', 'Apparence & Couleurs TV')}
+              </label>
+              <span className="text-xs font-bold text-[#00E5FF]">
+                {DIAMOND_APP_THEMES.find(
+                  (item) => item.id === normalizeAppThemeId(connectedDevice.theme)
+                )?.name || 'Diamond Neon'}
+              </span>
+            </div>
+
             <select
-              value={connectedDevice.theme}
+              value={normalizeAppThemeId(connectedDevice.theme)}
               onChange={async (e) => {
                 const theme = e.target.value as AppTheme;
                 await onUpdateDeviceSettings({ theme });
+                const picked = DIAMOND_APP_THEMES.find((item) => item.id === theme);
                 showFeedback(
-                  t(lang, 'TV theme updated remotely.', 'Thème TV mis à jour à distance.')
+                  t(
+                    lang,
+                    `TV appearance switched to ${picked?.name || theme}.`,
+                    `Apparence TV changée vers ${picked?.name || theme}.`
+                  )
                 );
               }}
               className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm font-semibold text-white"
             >
-              <option value="sapphire_dark">DIAMONDPlus Neon Dark (Default)</option>
-              <option value="obsidian_pro">Obsidian Pro OLED</option>
-              <option value="midnight_cinema">Midnight Cinema</option>
+              {DIAMOND_APP_THEMES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} — {lang === 'fr' ? item.descFr : item.descEn}
+                </option>
+              ))}
             </select>
+
+            <div className="grid grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-0.5">
+              {DIAMOND_APP_THEMES.map((item) => {
+                const isSelected = normalizeAppThemeId(connectedDevice.theme) === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={async () => {
+                      await onUpdateDeviceSettings({ theme: item.id });
+                      showFeedback(
+                        t(
+                          lang,
+                          `TV appearance switched to ${item.name}.`,
+                          `Apparence TV changée vers ${item.name}.`
+                        )
+                      );
+                    }}
+                    title={`${item.name} — ${lang === 'fr' ? item.descFr : item.descEn}`}
+                    className={`flex flex-col items-start gap-1.5 p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#0F1B33] border-[#00E5FF] shadow-[0_0_12px_rgba(0,229,255,0.22)]'
+                        : 'bg-[#070B14] border-[#1E293B] hover:border-[#00E5FF]/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <div className="flex items-center gap-1">
+                        {item.swatches.map((hex, idx) => (
+                          <span
+                            key={`${item.id}-${idx}`}
+                            style={{ backgroundColor: hex }}
+                            className="w-3 h-3 rounded-full border border-white/25 shrink-0"
+                          />
+                        ))}
+                      </div>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-[#00E5FF] shrink-0" />}
+                    </div>
+                    <span
+                      className={`text-[11px] font-bold leading-tight truncate w-full ${
+                        isSelected ? 'text-[#00E5FF]' : 'text-slate-200'
+                      }`}
+                    >
+                      {item.name.replace('Diamond ', '')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Stream Format & Language (Default English first) */}
+          {/* Stream Format & Language (All 8 TV Languages) */}
           <div className="grid grid-cols-2 gap-3 pt-4 border-t border-[#1E293B]">
             <div className="space-y-1.5">
               <label className="text-sm font-bold text-[#94A3B8]">
@@ -1061,21 +1180,24 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               <select
                 value={connectedDevice.language || 'en'}
                 onChange={async (e) => {
-                  await onUpdateDeviceSettings({ language: e.target.value as AppLanguage });
+                  const nextLang = e.target.value as AppLanguage;
+                  await onUpdateDeviceSettings({ language: nextLang });
+                  const picked = DIAMOND_TV_LANGUAGES.find((l) => l.code === nextLang);
                   showFeedback(
                     t(
                       lang,
-                      'TV application language saved.',
-                      'Langue de l’application TV enregistrée.'
+                      `TV language updated to ${picked?.label || nextLang} and synced.`,
+                      `Langue TV changée vers ${picked?.label || nextLang} et synchronisée.`
                     )
                   );
                 }}
                 className="w-full px-3 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] text-sm font-semibold text-white"
               >
-                <option value="en">English (Default)</option>
-                <option value="fr">Français (FR)</option>
-                <option value="ar">العربية (AR)</option>
-                <option value="es">Español (ES)</option>
+                {DIAMOND_TV_LANGUAGES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -1089,8 +1211,8 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
                 showFeedback(
                   t(
                     lang,
-                    'Room / EPG cache clear command sent to device.',
-                    'Commande de vidage du cache Room / EPG envoyée à l’appareil.'
+                    'Cache clear command synced — your TV app will clear cache & refresh automatically.',
+                    'Commande de vidage du cache synchronisée — votre app TV va vider le cache et actualiser automatiquement.'
                   )
                 );
               }}
@@ -1099,6 +1221,14 @@ export const ManagePlaylistPortal: React.FC<ManagePlaylistPortalProps> = ({
               <RefreshCw className="w-4 h-4 text-[#00E5FF]" />
               {t(lang, 'Clear TV App Cache', 'Vider le cache de l’application TV')}
             </button>
+            {connectedDevice.cacheClearedAt && (
+              <p className="text-[11px] text-[#94A3B8] text-center">
+                {t(lang, 'Last cache clear synced:', 'Dernier vidage synchronisé :')}{' '}
+                <span className="font-mono text-slate-300">
+                  {new Date(connectedDevice.cacheClearedAt).toLocaleString()}
+                </span>
+              </p>
+            )}
           </div>
         </div>
       </div>

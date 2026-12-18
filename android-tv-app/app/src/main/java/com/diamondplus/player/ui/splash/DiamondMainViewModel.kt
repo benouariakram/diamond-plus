@@ -95,4 +95,26 @@ class DiamondMainViewModel @Inject constructor(
         val credentials = identityManager.getOrCreateCredentials()
         return cloudSyncService.pushUserStateToCloud(credentials, userState)
     }
+
+    suspend fun pushRemoteSettingsToCloud(
+        parentalEnabled: Boolean? = null,
+        parentalPin: String? = null,
+        theme: String? = null,
+        language: String? = null,
+        streamFormat: String? = null,
+        playerEngine: String? = null,
+        cacheClearedAt: String? = null
+    ): Boolean {
+        val credentials = identityManager.getOrCreateCredentials()
+        return cloudSyncService.pushRemoteSettingsToCloud(
+            credentials = credentials,
+            parentalEnabled = parentalEnabled,
+            parentalPin = parentalPin,
+            theme = theme,
+            language = language,
+            streamFormat = streamFormat,
+            playerEngine = playerEngine,
+            cacheClearedAt = cacheClearedAt
+        )
+    }
 }
