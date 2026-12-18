@@ -57,6 +57,7 @@ import com.diamondplus.player.ui.theme.LocalAppLanguage
 import com.diamondplus.player.ui.theme.LocalAppearancePrefs
 import com.diamondplus.player.ui.theme.applyImmersiveStickyBars
 import com.diamondplus.player.ui.theme.buildDiamondTypography
+import com.diamondplus.player.ui.theme.isCarDevice
 import com.diamondplus.player.ui.theme.isTvDevice
 import com.diamondplus.player.ui.theme.trLang
 import com.diamondplus.player.ui.theme.tvOverscanSafePadding
@@ -175,7 +176,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyImmersiveStickyBars(window)
-        if (isTvDevice(this)) {
+        if (isTvDevice(this) || isCarDevice(this)) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
         setContent {

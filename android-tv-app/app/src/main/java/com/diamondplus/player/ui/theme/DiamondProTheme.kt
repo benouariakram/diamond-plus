@@ -113,7 +113,11 @@ fun rememberDeviceLayoutClass(): DeviceLayoutClass {
     val config = LocalConfiguration.current
     val context = LocalContext.current
     val isTv = remember(context) { isTvDevice(context) }
+    val isCar = remember(context) { isCarDevice(context) }
     if (isTv) return DeviceLayoutClass.TV_EXPANDED
+    if (isCar) {
+        return if (config.screenWidthDp >= 900) DeviceLayoutClass.TV_EXPANDED else DeviceLayoutClass.TABLET_MEDIUM
+    }
     return when {
         config.screenWidthDp < 600 -> DeviceLayoutClass.COMPACT_PORTRAIT
         config.screenWidthDp < 900 -> DeviceLayoutClass.TABLET_MEDIUM
@@ -126,13 +130,23 @@ fun rememberIsShortHeightPhone(): Boolean {
     val config = LocalConfiguration.current
     val context = LocalContext.current
     val isTv = remember(context) { isTvDevice(context) }
+    val isCar = remember(context) { isCarDevice(context) }
+    if (isCar) return config.screenHeightDp < 540
     return !isTv && config.screenHeightDp < 500
+}
+
+fun isCarDevice(context: Context): Boolean {
+    val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_CAR) return true
+    val pm = context.packageManager ?: return false
+    return pm.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
 }
 
 fun isTvDevice(context: Context): Boolean {
     val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
     if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
     val pm = context.packageManager ?: return false
+    if (pm.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) return false
     return pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
         !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
 }

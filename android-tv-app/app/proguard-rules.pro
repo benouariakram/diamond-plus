@@ -5,3 +5,4 @@
 -keep class com.diamondplus.player.core.identity.** { *; }
 -keep class com.diamondplus.player.ui.splash.RemotePlaylistDto { *; }
 -keep class androidx.media3.** { *; }
+-keep class com.diamondplus.player.auto.** { *; }

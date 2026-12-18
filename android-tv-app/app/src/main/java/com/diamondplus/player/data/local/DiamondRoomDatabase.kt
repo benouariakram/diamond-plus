@@ -183,11 +183,29 @@ interface DiamondMediaDao {
     )
     fun searchChannelsGlobal(query: String, limit: Int = 250): Flow<List<ChannelEntity>>
 
+    @Query("SELECT * FROM channels WHERE id = :id LIMIT 1")
+    suspend fun getChannelById(id: String): ChannelEntity?
+
     @Query("SELECT * FROM channels WHERE id IN (:ids)")
     suspend fun getChannelsByIds(ids: List<String>): List<ChannelEntity>
 
     @Query("SELECT * FROM channels WHERE isFavorite = 1 ORDER BY name ASC")
     fun observeFavoriteChannels(): Flow<List<ChannelEntity>>
+
+    @Query("SELECT * FROM channels WHERE isFavorite = 1 ORDER BY name ASC LIMIT :limit")
+    suspend fun getFavoriteChannelsOnce(limit: Int = 200): List<ChannelEntity>
+
+    @Query("SELECT * FROM channels WHERE categoryId = :categoryId LIMIT :limit")
+    suspend fun getChannelsByCategoryOnce(categoryId: String, limit: Int = 250): List<ChannelEntity>
+
+    @Query(
+        """
+        SELECT * FROM channels
+        WHERE name LIKE '%' || :query || '%' OR currentProgramTitle LIKE '%' || :query || '%'
+        LIMIT :limit
+        """
+    )
+    suspend fun searchChannelsOnce(query: String, limit: Int = 60): List<ChannelEntity>
 
     @Query("SELECT * FROM channels LIMIT :limit")
     suspend fun getSampleChannels(limit: Int): List<ChannelEntity>
@@ -253,6 +271,18 @@ interface DiamondMediaDao {
         """
     )
     fun searchVodGlobal(mediaType: String, query: String, limit: Int = 250): Flow<List<VodEntity>>
+
+    @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType AND categoryId = :categoryId LIMIT :limit")
+    suspend fun getVodByCategoryOnce(mediaType: String, categoryId: String, limit: Int = 200): List<VodEntity>
+
+    @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType LIMIT :limit")
+    suspend fun getSampleVodByType(mediaType: String, limit: Int = 100): List<VodEntity>
+
+    @Query("SELECT * FROM vod_items WHERE isFavorite = 1 LIMIT :limit")
+    suspend fun getFavoriteVodOnce(limit: Int = 100): List<VodEntity>
+
+    @Query("SELECT * FROM vod_items WHERE title LIKE '%' || :query || '%' LIMIT :limit")
+    suspend fun searchVodOnce(query: String, limit: Int = 60): List<VodEntity>
 
     @Query("UPDATE vod_items SET isFavorite = :favorite WHERE id = :vodId")
     suspend fun setVodFavorite(vodId: String, favorite: Boolean)
