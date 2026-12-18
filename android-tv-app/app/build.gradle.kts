@@ -21,8 +21,8 @@ android {
         applicationId = "com.diamondplus.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 271
-        versionName = "2.7.1"
+        versionCode = 272
+        versionName = "2.7.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -135,6 +135,11 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3Version")
     implementation("androidx.media3:media3-common:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
+
+    // Android Auto Car App Library (Full-Screen Surface Video + Browse Templates)
+    val carAppVersion = "1.7.0"
+    implementation("androidx.car.app:app:$carAppVersion")
+    implementation("androidx.car.app:app-projected:$carAppVersion")
 
     // WorkManager for Background Offline Downloads (Pause / Resume / Progress)
     implementation("androidx.work:work-runtime-ktx:2.10.0")

@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
 
     <!-- Compatibilité hybride : Android TV (Leanback), Fire TV, Box Android, Android Auto, Tablettes & Mobiles -->
     <supports-screens
@@ -47,10 +49,13 @@
             android:name="android.max_aspect"
             android:value="3.0" />
 
-        <!-- Android Auto & Android Automotive OS Media App Descriptor -->
+        <!-- Android Auto Car App Library Descriptor (Full-Screen Video Surface + Templates) -->
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
         <meta-data
             android:name="com.google.android.gms.car.notification.SmallIcon"
             android:resource="@mipmap/ic_launcher" />
@@ -78,14 +83,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Android Auto & Car Head Unit MediaLibraryService (works while driving and parked) -->
+        <!-- Android Auto Full-Screen Video CarAppService (Live TV, Movies & Series) -->
         <service
-            android:name=".auto.DiamondAutoMediaService"
+            android:name=".auto.DiamondAutoCarAppService"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
+            android:label="@string/app_name">
             <intent-filter>
-                <action android:name="androidx.media3.session.MediaLibraryService" />
-                <action android:name="android.media.browse.MediaBrowserService" />
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
         </service>
 
