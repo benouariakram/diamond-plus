@@ -50,14 +50,14 @@ internal fun ExtraPaneHeader(title: String, subtitle: String, onClose: () -> Uni
         verticalAlignment = Alignment.Top
     ) {
         Column(
-            modifier = Modifier.weight(1f).padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 text = title,
                 color = Color.White,
-                fontSize = 19.sp,
-                lineHeight = 23.sp,
+                fontSize = 25.sp,
+                lineHeight = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -65,17 +65,17 @@ internal fun ExtraPaneHeader(title: String, subtitle: String, onClose: () -> Uni
             Text(
                 text = subtitle,
                 color = DiamondProColors.TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
         CloseCircleButton(onClick = onClose)
     }
-    Spacer(Modifier.height(10.dp))
-    HorizontalDivider(color = DiamondProColors.BorderSubtle)
     Spacer(Modifier.height(14.dp))
+    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.65f))
+    Spacer(Modifier.height(18.dp))
 }
 
 @Composable
@@ -83,10 +83,10 @@ internal fun SettingsSectionLabel(text: String) {
     Text(
         text = text.uppercase(Locale.US),
         color = DiamondProColors.TextMuted,
-        fontSize = 10.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = 1.2.sp,
-        modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 6.dp)
+        modifier = Modifier.padding(start = 2.dp, top = 10.dp, bottom = 8.dp)
     )
 }
 
@@ -107,21 +107,21 @@ internal fun SettingsActionCardRow(
             .background(DiamondProColors.SurfaceCard)
             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
             .tvFocusableClickable(shape = RoundedCornerShape(14.dp), onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .size(40.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(DiamondProColors.SurfaceElevated),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(20.dp))
         }
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -129,7 +129,7 @@ internal fun SettingsActionCardRow(
                 Text(
                     text = title,
                     color = Color.White,
-                    fontSize = 13.5.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -140,12 +140,12 @@ internal fun SettingsActionCardRow(
                             .clip(RoundedCornerShape(6.dp))
                             .background(DiamondProColors.GoldTint)
                             .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = badgeText,
                             color = DiamondProColors.GoldPrimary,
-                            fontSize = 9.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -155,22 +155,22 @@ internal fun SettingsActionCardRow(
                 Text(
                     text = subtitle,
                     color = DiamondProColors.TextSecondary,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
                 )
             }
         }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (valueText.isNotBlank()) {
                 Text(
                     text = valueText,
                     color = DiamondProColors.GoldPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
             }
@@ -178,7 +178,7 @@ internal fun SettingsActionCardRow(
                 imageVector = trailingIcon,
                 contentDescription = null,
                 tint = DiamondProColors.TextSecondary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -199,32 +199,32 @@ internal fun SettingsSwitchCardRow(
             .background(DiamondProColors.SurfaceCard)
             .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
             .tvFocusableClickable(shape = RoundedCornerShape(14.dp)) { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .size(40.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(DiamondProColors.SurfaceElevated),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = DiamondProColors.TextSecondary, modifier = Modifier.size(20.dp))
         }
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = title,
                 color = Color.White,
-                fontSize = 13.5.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = subtitle,
                 color = DiamondProColors.TextSecondary,
-                fontSize = 11.5.sp,
-                lineHeight = 15.sp
+                fontSize = 13.sp,
+                lineHeight = 18.sp
             )
         }
 
@@ -254,57 +254,58 @@ internal fun OptionPickerDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(DiamondProColors.BgDeepPanel)
-                .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(18.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(20.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                 CloseCircleButton(onClick = onDismiss)
             }
             HorizontalDivider(color = DiamondProColors.BorderSubtle)
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 options.forEach { (key, label, sub) ->
                     val isSelected = key.equals(selectedKey, ignoreCase = true)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(13.dp))
                             .background(if (isSelected) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
                             .border(
                                 1.dp,
                                 if (isSelected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
-                                RoundedCornerShape(12.dp)
+                                RoundedCornerShape(13.dp)
                             )
-                            .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) {
+                            .tvFocusableClickable(shape = RoundedCornerShape(13.dp)) {
                                 onSelect(key)
                                 onDismiss()
                             }
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = label,
                                 color = if (isSelected) Color.White else DiamondProColors.TextPrimary,
-                                fontSize = 13.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             if (sub.isNotBlank()) {
                                 Text(
                                     text = sub,
                                     color = DiamondProColors.TextSecondary,
-                                    fontSize = 11.sp
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp
                                 )
                             }
                         }
@@ -312,7 +313,7 @@ internal fun OptionPickerDialog(
                             imageVector = if (isSelected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
                             contentDescription = null,
                             tint = if (isSelected) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }

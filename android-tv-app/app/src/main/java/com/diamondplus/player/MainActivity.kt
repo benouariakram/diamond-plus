@@ -23,6 +23,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -607,6 +608,14 @@ private fun DiamondProRootHost(
                 mediaDao.observeFavoriteVodByType("series", limit = 1500)
             else -> mediaDao.observeVodByCategory("series", selectedSeriesCategoryId, limit = 1500)
         }
+    }.collectAsState(initial = emptyList())
+
+    // Lightweight shelves for Home Featured Hero + Latest Movies + Latest Series (fast query, max 24 items each)
+    val homeLatestMovies by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeAllVodByType("movie", limit = 24) else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val homeLatestSeries by remember(isCatalogReady) {
+        if (isCatalogReady) mediaDao.observeAllVodByType("series", limit = 24) else flowOf(emptyList())
     }.collectAsState(initial = emptyList())
 
     // Universal cross-catalog search (searches Live TV + Movies + Series across ALL categories from anywhere)
@@ -1468,10 +1477,18 @@ private fun DiamondProRootHost(
     }
 
     val baseDensity = LocalDensity.current
-    val scaledDensity = remember(baseDensity, localSettings.textSizeScale) {
+    val screenConfig = LocalConfiguration.current
+    val isTvHost = remember(context) { isTvDevice(context) }
+    val scaledDensity = remember(baseDensity, screenConfig.screenWidthDp, isTvHost, localSettings.textSizeScale) {
+        val tabletDensityBoost = if (!isTvHost && screenConfig.screenWidthDp >= 900) {
+            (screenConfig.screenWidthDp / 980f).coerceIn(1.06f, 1.32f)
+        } else {
+            1.0f
+        }
+        val tabletFontBoost = if (!isTvHost && screenConfig.screenWidthDp >= 600) 1.04f else 1.0f
         Density(
-            density = baseDensity.density,
-            fontScale = baseDensity.fontScale * (localSettings.textSizeScale.coerceIn(85, 125) / 100f)
+            density = baseDensity.density * tabletDensityBoost,
+            fontScale = baseDensity.fontScale * tabletFontBoost * (localSettings.textSizeScale.coerceIn(85, 125) / 100f)
         )
     }
     val dynamicTypography = remember(localSettings.fontFamilyChoice, localSettings.fontWeightChoice) {
@@ -1555,6 +1572,10 @@ private fun DiamondProRootHost(
                     downloadsCount = downloads.size,
                     recordingsCount = recordings.size,
                     continueWatching = continueWatching,
+                    latestMovies = homeLatestMovies,
+                    latestSeries = homeLatestSeries,
+                    movieCategories = movieCategories,
+                    seriesCategories = seriesCategories,
                     loadStatusMessage = loadStatusMessage,
                     onOpenDeviceUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
                     onReload = { triggerManualRefresh() },
@@ -1575,6 +1596,31 @@ private fun DiamondProRootHost(
                     onOpenSearch = {
                         clearAllSearchQueries()
                         route = ProRoute.SEARCH
+                    },
+                    onOpenVodDetail = { vod ->
+                        activeDetailVod = vod
+                        detailReturnRoute = ProRoute.HOME
+                        route = ProRoute.VOD_DETAIL
+                    },
+                    onPlayFeaturedVod = { vod ->
+                        if (vod.mediaType.equals("series", ignoreCase = true)) {
+                            activeDetailVod = vod
+                            detailReturnRoute = ProRoute.HOME
+                            route = ProRoute.VOD_DETAIL
+                        } else {
+                            playingEpisodeQueue = emptyList()
+                            playingEpisodeIndex = -1
+                            launchVodOrOfflinePlayback(
+                                mediaId = vod.id,
+                                title = vod.title,
+                                subtitle = vod.year.ifBlank { vod.genre },
+                                posterUrl = vod.posterUrl,
+                                streamUrl = vod.streamUrl,
+                                originRoute = ProRoute.HOME,
+                                contentType = "MOVIE",
+                                seriesId = null
+                            )
+                        }
                     },
                     onResumeWatch = { item ->
                         launchVodOrOfflinePlayback(
@@ -2114,6 +2160,18 @@ private fun DiamondProRootHost(
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     },
                     onOpenRecordings = { route = ProRoute.RECORDINGS },
+                    onOpenSearch = {
+                        clearAllSearchQueries()
+                        route = ProRoute.SEARCH
+                    },
+                    onOpenPlaylists = { route = ProRoute.PLAYLISTS },
+                    onOpenSettings = { route = ProRoute.SETTINGS },
+                    onOpenAccountInfo = { route = ProRoute.ACCOUNT_INFO },
+                    onOpenDownloads = { route = ProRoute.DOWNLOADS },
+                    onOpenUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
+                    remainingDaysStatusLabel = remainingDaysStatusLabel,
+                    isLifetime = isLifetime,
+                    downloadsCount = downloads.size,
                     universalLiveResults = universalLiveResults,
                     universalMovieResults = universalMovieResults,
                     universalSeriesResults = universalSeriesResults,
@@ -2372,6 +2430,23 @@ private fun DiamondProRootHost(
                     favoriteChannelIds = localSettings.favoriteChannelIds,
                     onSelectSearchChannel = { ch -> openLiveChannelFromSearch(ch, ProRoute.MOVIES) },
                     onSelectSearchOtherVod = { vod -> openVodDetailFromSearch(vod, ProRoute.MOVIES) },
+                    onOpenSports = { route = ProRoute.SPORTS },
+                    onOpenSearch = {
+                        clearAllSearchQueries()
+                        route = ProRoute.SEARCH
+                    },
+                    onOpenSettings = { route = ProRoute.SETTINGS },
+                    onOpenAccountInfo = { route = ProRoute.ACCOUNT_INFO },
+                    onOpenMultiScreen = {
+                        multiScreenSeedChannels = emptyList()
+                        multiScreenReturnRoute = ProRoute.MOVIES
+                        route = ProRoute.MULTI_SCREEN
+                    },
+                    onOpenRecordings = { route = ProRoute.RECORDINGS },
+                    onOpenUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
+                    remainingDaysStatusLabel = remainingDaysStatusLabel,
+                    isLifetime = isLifetime,
+                    recordingsCount = recordings.size,
                     sessionState = moviesSessionState
                 )
             }
@@ -2459,6 +2534,23 @@ private fun DiamondProRootHost(
                     favoriteChannelIds = localSettings.favoriteChannelIds,
                     onSelectSearchChannel = { ch -> openLiveChannelFromSearch(ch, ProRoute.SERIES) },
                     onSelectSearchOtherVod = { vod -> openVodDetailFromSearch(vod, ProRoute.SERIES) },
+                    onOpenSports = { route = ProRoute.SPORTS },
+                    onOpenSearch = {
+                        clearAllSearchQueries()
+                        route = ProRoute.SEARCH
+                    },
+                    onOpenSettings = { route = ProRoute.SETTINGS },
+                    onOpenAccountInfo = { route = ProRoute.ACCOUNT_INFO },
+                    onOpenMultiScreen = {
+                        multiScreenSeedChannels = emptyList()
+                        multiScreenReturnRoute = ProRoute.SERIES
+                        route = ProRoute.MULTI_SCREEN
+                    },
+                    onOpenRecordings = { route = ProRoute.RECORDINGS },
+                    onOpenUpgrade = { if (!isLifetime) route = ProRoute.UPGRADE },
+                    remainingDaysStatusLabel = remainingDaysStatusLabel,
+                    isLifetime = isLifetime,
+                    recordingsCount = recordings.size,
                     sessionState = seriesSessionState
                 )
             }

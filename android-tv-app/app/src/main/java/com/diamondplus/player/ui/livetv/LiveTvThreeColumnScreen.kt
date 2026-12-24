@@ -55,6 +55,8 @@ import com.diamondplus.player.data.local.VodEntity
 import com.diamondplus.player.data.local.formatRecordingDuration
 import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.data.remote.EpgProgramSlot
+import com.diamondplus.player.ui.components.DiamondTopNavBar
+import com.diamondplus.player.ui.components.DiamondTopNavTab
 import com.diamondplus.player.ui.player.Media3InlineMiniPlayer
 import com.diamondplus.player.ui.screens.CategoryVisibilityEditorScreen
 import com.diamondplus.player.ui.screens.UniversalSearchResultsPanel
@@ -118,6 +120,15 @@ fun LiveTvThreeColumnScreen(
     recordings: List<LiveRecordingItem> = emptyList(),
     onToggleRecordChannel: (ChannelEntity, String) -> Unit = { _, _ -> },
     onOpenRecordings: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenPlaylists: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenAccountInfo: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    onOpenUpgrade: () -> Unit = {},
+    remainingDaysStatusLabel: String = "",
+    isLifetime: Boolean = false,
+    downloadsCount: Int = 0,
     universalLiveResults: List<ChannelEntity> = emptyList(),
     universalMovieResults: List<VodEntity> = emptyList(),
     universalSeriesResults: List<VodEntity> = emptyList(),
@@ -317,143 +328,58 @@ fun LiveTvThreeColumnScreen(
             .background(DiamondProColors.BgMidnight)
     ) {
         // Header Bar (Responsive: aligns navigation pills & DiamondSearchBar cleanly without clipping)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(DiamondProColors.BgDeepPanel)
-                .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = if (isShortHeight) 8.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        DiamondTopNavBar(
+            activeTab = DiamondTopNavTab.LIVE_TV,
+            onSelectHome = {
+                onSearchChange("")
+                onBack()
+            },
+            onSelectLiveTv = {},
+            onSelectMovies = {
+                onSearchChange("")
+                onSwitchToMovies()
+            },
+            onSelectSeries = {
+                onSearchChange("")
+                onSwitchToSeries()
+            },
+            onSelectSports = {
+                onSearchChange("")
+                onOpenSports()
+            },
+            onOpenSearch = onOpenSearch,
+            onOpenPlaylists = onOpenPlaylists,
+            onOpenSettings = onOpenSettings,
+            onOpenAccountInfo = onOpenAccountInfo,
+            onOpenMultiScreen = onOpenMultiScreen,
+            onOpenRecordings = onOpenRecordings,
+            onOpenDownloads = onOpenDownloads,
+            onReload = onReload,
+            onOpenUpgrade = onOpenUpgrade,
+            statusLabel = remainingDaysStatusLabel,
+            isLifetime = isLifetime,
+            downloadsCount = downloadsCount,
+            recordingsCount = recordings.size
+        )
+
+        if (isCompact) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 8.dp else 10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(DiamondProColors.BgDeepPanel)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
-                            onSearchChange("")
-                            onBack()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Back", "Retour"), tint = Color.White, modifier = Modifier.size(22.dp))
-                    Text(
-                        text = tr("Live TV", "Live TV"),
-                        color = Color.White,
-                        fontSize = if (isCompact) 16.sp else 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1
-                    )
-                }
-
-                if (!isCompact) {
-                    DiamondProLogo(compact = true, showProBadge = !isShortHeight)
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-
-                // Order: Movies -> Series -> Sports -> Multi-Screen -> Rec -> Reload -> Search
-                HeaderPillBtn(
-                    icon = Icons.Rounded.Movie,
-                    label = tr("Movies", "Films"),
-                    tint = Color.White,
-                    onClick = onSwitchToMovies
+                DiamondSearchBar(
+                    query = searchQuery,
+                    onQueryChange = onSearchChange,
+                    placeholder = tr("Search...", "Rechercher..."),
+                    height = 42.dp,
+                    modifier = Modifier.weight(1f)
                 )
-                HeaderPillBtn(
-                    icon = Icons.Rounded.VideoLibrary,
-                    label = tr("Series", "Séries"),
-                    tint = Color.White,
-                    onClick = onSwitchToSeries
-                )
-                if (!isCompact) {
-                    HeaderPillBtn(
-                        icon = Icons.Rounded.SportsSoccer,
-                        label = tr("Sports", "Sports"),
-                        tint = DiamondProColors.NeonCyan,
-                        onClick = onOpenSports
-                    )
-                    HeaderPillBtn(
-                        icon = Icons.Rounded.GridView,
-                        label = if (isShortHeight) "Multi" else tr("Multi-Screen", "Multi-Écran"),
-                        tint = Color(0xFF38BDF8),
-                        onClick = onOpenMultiScreen
-                    )
-                    val recCountLabel = when {
-                        activeRecordings.isNotEmpty() -> "REC (${activeRecordings.size})"
-                        recordings.isNotEmpty() -> if (isShortHeight) "Rec (${recordings.size})" else "${tr("Rec", "Enreg.")} (${recordings.size})"
-                        else -> if (isShortHeight) "Rec" else tr("Rec", "Enreg.")
-                    }
-                    HeaderPillBtn(
-                        icon = Icons.Rounded.RadioButtonChecked,
-                        label = recCountLabel,
-                        tint = if (activeRecordings.isNotEmpty()) Color(0xFFEF4444) else DiamondProColors.GoldPrimary,
-                        onClick = onOpenRecordings
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(DiamondProColors.GoldTint)
-                        .border(1.dp, DiamondProColors.GoldPrimary, RoundedCornerShape(10.dp))
-                        .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onReload)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = tr("Refresh", "Actualiser"), tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(16.dp))
-                    if (!isCompact && !isShortHeight) {
-                        Text(tr("Refresh", "Actualiser"), color = DiamondProColors.GoldPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-                if (!isCompact) {
-                    DiamondSearchBar(
-                        query = searchQuery,
-                        onQueryChange = onSearchChange,
-                        placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
-                        height = if (isShortHeight) 38.dp else 40.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .widthIn(min = 140.dp)
-                    )
-                }
-            }
-
-            if (isCompact) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HeaderPillBtn(
-                        icon = Icons.Rounded.GridView,
-                        label = "Multi",
-                        tint = Color(0xFF38BDF8),
-                        onClick = onOpenMultiScreen,
-                        height = 42.dp
-                    )
-                    HeaderPillBtn(
-                        icon = Icons.Rounded.RadioButtonChecked,
-                        label = if (activeRecordings.isNotEmpty()) "REC" else tr("Rec", "Enreg."),
-                        tint = if (activeRecordings.isNotEmpty()) Color(0xFFEF4444) else DiamondProColors.GoldPrimary,
-                        onClick = onOpenRecordings,
-                        height = 42.dp
-                    )
-                    DiamondSearchBar(
-                        query = searchQuery,
-                        onQueryChange = onSearchChange,
-                        placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
-                        height = 42.dp,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
             }
         }
-
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DiamondProColors.BorderSubtle))
 
         if (searchQuery.isNotBlank()) {
             UniversalSearchResultsPanel(
@@ -594,53 +520,52 @@ fun LiveTvThreeColumnScreen(
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                // Column 1: CATEGORIES + Group / Edit controls
+                // Column 1: SEARCH + CATEGORIES (Clean Reference Sidebar)
                 Column(
                     modifier = Modifier
-                        .weight(0.25f)
+                        .weight(0.24f)
                         .fillMaxHeight()
-                        .background(DiamondProColors.BgMidnight)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .background(DiamondProColors.BgDeepSlate.copy(alpha = 0.55f))
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
+                        DiamondSearchBar(
+                            query = searchQuery,
+                            onQueryChange = onSearchChange,
+                            placeholder = tr("Search", "Rechercher"),
+                            height = 44.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(DiamondProColors.GoldTint)
-                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
-                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { onSelectCategory("ALL") }
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Layers, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Group", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(44.dp)
+                                .clip(CircleShape)
                                 .background(DiamondProColors.SurfaceCard)
-                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                                .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) { isEditCategories = true }
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
+                                .border(1.dp, DiamondProColors.BorderLight.copy(alpha = 0.5f), CircleShape)
+                                .tvFocusableClickable(shape = CircleShape) { isEditCategories = true },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(tr("Edit", "Éditer"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = tr("Edit categories", "Gérer les catégories"),
+                                tint = DiamondProColors.TextSecondary,
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
                     }
 
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                         items(visibleCategories, key = { it.id }) { category ->
+                            val isSelected = category.id == selectedCategoryId
                             val isLocked = parentalEnabled && category.isAdultLocked && category.id !in unlockedCategoryIds
                             val countLabel = when (category.id) {
                                 "ALL" -> allChannels.size.toString()
@@ -648,37 +573,61 @@ fun LiveTvThreeColumnScreen(
                                 "RECENT" -> recentChannelIds.size.toString()
                                 else -> (channelCountsByCat[category.id] ?: 0).toString()
                             }
-                            DiamondTvFocusableRow(
-                                isSelected = category.id == selectedCategoryId,
-                                onClick = { handleCategoryTap(category) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = category.name,
-                                        color = if (category.id == selectedCategoryId) DiamondProColors.GoldPrimary else Color.White,
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.sp,
-                                        fontWeight = if (category.id == selectedCategoryId) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (isSelected) DiamondProColors.GoldPrimary.copy(alpha = 0.14f)
+                                        else Color.Transparent
                                     )
-                                    if (isLocked) {
-                                        Icon(
-                                            Icons.Rounded.Lock,
-                                            contentDescription = tr("Locked", "Verrouillé"),
-                                            tint = DiamondProColors.Crimson,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    } else {
+                                    .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) {
+                                        handleCategoryTap(category)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.5.dp)
+                                            .height(20.dp)
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(DiamondProColors.GoldPrimary)
+                                    )
+                                }
+                                Text(
+                                    text = category.name,
+                                    color = if (isSelected) DiamondProColors.GoldPrimary else Color.White.copy(alpha = 0.90f),
+                                    fontSize = 14.5.sp,
+                                    lineHeight = 19.sp,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isLocked) {
+                                    Icon(
+                                        Icons.Rounded.Lock,
+                                        contentDescription = tr("Locked", "Verrouillé"),
+                                        tint = DiamondProColors.Crimson,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) DiamondProColors.GoldPrimary.copy(alpha = 0.22f)
+                                                else DiamondProColors.SurfaceCard
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
                                         Text(
                                             text = countLabel,
-                                            color = if (category.id == selectedCategoryId) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
-                                            fontSize = 11.sp,
+                                            color = if (isSelected) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -691,29 +640,38 @@ fun LiveTvThreeColumnScreen(
                 Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(DiamondProColors.BorderSubtle))
 
                 // Column 2: CHANNELS
+                val activeCatName = visibleCategories.firstOrNull { it.id == selectedCategoryId }?.name
+                    ?: tr("All channels", "Toutes les chaînes")
+                val currentIdxInList = remember(filteredChannels, previewChannel?.id) {
+                    val idx = filteredChannels.indexOfFirst { it.id == previewChannel?.id }
+                    if (idx >= 0) idx + 1 else if (filteredChannels.isNotEmpty()) 1 else 0
+                }
                 Column(
                     modifier = Modifier
                         .weight(0.36f)
                         .fillMaxHeight()
                         .background(DiamondProColors.BgMidnight)
-                        .padding(12.dp)
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 4.dp, end = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = tr("CHANNELS (${filteredChannels.size})", "CHAÎNES (${filteredChannels.size})"),
-                            color = DiamondProColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
+                            text = activeCatName,
+                            color = Color.White,
+                            fontSize = 17.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
                         Text(
-                            text = tr("1x Preview · 2x Fullscreen", "1x Aperçu · 2x Plein écran"),
-                            color = DiamondProColors.TextMuted,
-                            fontSize = 10.sp
+                            text = "$currentIdxInList / ${filteredChannels.size}",
+                            color = DiamondProColors.TextSecondary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -744,12 +702,12 @@ fun LiveTvThreeColumnScreen(
                 // Column 3: LIVE INLINE MINI-PLAYER + LOCALIZED EPG GUIDE
                 Column(
                     modifier = Modifier
-                        .weight(0.39f)
+                        .weight(0.40f)
                         .fillMaxHeight()
                         .background(DiamondProColors.BgMidnight)
                         .then(if (isShortHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                        .padding(if (isShortHeight) 10.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(if (isShortHeight) 10.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (previewChannel == null) {
                         Column(
@@ -761,12 +719,12 @@ fun LiveTvThreeColumnScreen(
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(38.dp))
-                            Spacer(Modifier.height(10.dp))
+                            Icon(Icons.Rounded.Tv, contentDescription = null, tint = DiamondProColors.TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(44.dp))
+                            Spacer(Modifier.height(12.dp))
                             Text(
                                 text = tr("Select a channel to play", "Sélectionnez une chaîne pour lire"),
                                 color = DiamondProColors.TextMuted,
-                                fontSize = 14.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -775,13 +733,13 @@ fun LiveTvThreeColumnScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(16f / 9f)
-                                .heightIn(max = 220.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .heightIn(max = 248.dp)
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(Color.Black)
                                 .border(
-                                    width = if (activePreviewRecording != null) 1.5.dp else 1.dp,
-                                    color = if (activePreviewRecording != null) Color(0xFFEF4444) else DiamondProColors.GoldBorder.copy(alpha = 0.55f),
-                                    shape = RoundedCornerShape(14.dp)
+                                    width = if (activePreviewRecording != null) 2.dp else 1.dp,
+                                    color = if (activePreviewRecording != null) Color(0xFFEF4444) else DiamondProColors.BorderLight.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(16.dp)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -800,23 +758,38 @@ fun LiveTvThreeColumnScreen(
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
-                                        .padding(8.dp)
+                                        .padding(10.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xDD7F1D1D))
-                                        .border(1.dp, Color(0xFFEF4444), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .background(Color(0xE6DC2626))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
                                         text = "● REC $elapsedTxt",
                                         color = Color.White,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.5.sp,
                                         fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(10.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xE6DC2626))
+                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "● LIVE",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.5.sp
                                     )
                                 }
                             }
                         }
 
-                        // EPG Detail Card: Header + EPG OK + En cours + Scrollable À suivre + Watch CTA
                         val isFav = previewChannel.id in favoriteChannelIds || previewChannel.isFavorite
                         val hasEpgOk = previewEpg?.hasEpgData == true || !previewEpg?.currentTimeRange.isNullOrBlank()
                         val upNextFallback = tr("Up Next", "À suivre")
@@ -848,11 +821,11 @@ fun LiveTvThreeColumnScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(if (isShortHeight) Modifier else Modifier.weight(1f))
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(DiamondProColors.SurfaceCard)
-                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(16.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             // 1. Channel Name + EPG OK + Time Shift
                             Row(
@@ -863,7 +836,7 @@ fun LiveTvThreeColumnScreen(
                                 Text(
                                     text = previewChannel.name,
                                     color = Color.White,
-                                    fontSize = 15.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -877,23 +850,22 @@ fun LiveTvThreeColumnScreen(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(Color.Transparent)
-                                                .border(1.dp, Color(0x8800E5FF), RoundedCornerShape(6.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .border(1.dp, DiamondProColors.GoldPrimary.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 7.dp, vertical = 3.dp)
                                         ) {
                                             Text(
-                                                text = "EPG OK",
-                                                color = Color(0xFF00E5FF),
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                letterSpacing = 0.5.sp
+                                                text = "EPG",
+                                                color = DiamondProColors.GoldPrimary,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.ExtraBold
                                             )
                                         }
                                     }
                                     Text(
-                                        text = "EPG ${if (epgTimeOffsetHours >= 0) "+$epgTimeOffsetHours" else "$epgTimeOffsetHours"}h",
+                                        text = "${if (epgTimeOffsetHours >= 0) "+$epgTimeOffsetHours" else "$epgTimeOffsetHours"}h",
                                         color = DiamondProColors.TextSecondary,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(DiamondProColors.BgMidnight)
@@ -902,20 +874,20 @@ fun LiveTvThreeColumnScreen(
                                                 val nextDelta = if (epgTimeOffsetHours >= 12) -12 else 1
                                                 onAdjustEpgOffset(nextDelta)
                                             }
-                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
 
-                            // 2. Highlighted Current Program ("En cours") + Cyan Progress Bar
+                            // 2. Highlighted Current Program ("NOW") + Accent Progress Bar
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.Transparent)
-                                    .border(1.dp, Color(0x6600E5FF), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(DiamondProColors.BgMidnight.copy(alpha = 0.7f))
+                                    .border(1.dp, DiamondProColors.BorderLight.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -923,26 +895,26 @@ fun LiveTvThreeColumnScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = tr("NOW PLAYING", "EN COURS"),
-                                        color = Color(0xFF00E5FF),
-                                        fontSize = 10.sp,
+                                        text = tr("NOW", "EN COURS"),
+                                        color = DiamondProColors.GoldPrimary,
+                                        fontSize = 11.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.9.sp
+                                        letterSpacing = 1.sp
                                     )
                                     if (!previewEpg?.currentTimeRange.isNullOrBlank()) {
                                         Text(
                                             text = previewEpg?.currentTimeRange.orEmpty(),
-                                            color = Color(0xFF00E5FF),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
+                                            color = DiamondProColors.TextSecondary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
                                 Text(
                                     text = currentProgramName,
                                     color = Color.White,
-                                    fontSize = 13.sp,
-                                    lineHeight = 16.sp,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -951,8 +923,8 @@ fun LiveTvThreeColumnScreen(
                                 val progress = if (rawProgress.isNaN()) 0f else rawProgress.coerceIn(0f, 1f)
                                 if (progress > 0f || hasEpgOk) {
                                     LinearProgressIndicator(
-                                        progress = { progress.coerceIn(0.02f, 1f) },
-                                        color = Color(0xFF00E5FF),
+                                        progress = { progress.coerceIn(0.03f, 1f) },
+                                        color = DiamondProColors.GoldPrimary,
                                         trackColor = Color(0xFF1E293B),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -962,7 +934,7 @@ fun LiveTvThreeColumnScreen(
                                 }
                             }
 
-                            // 3. Section Header "Up Next"
+                            // 3. Section Header "UP NEXT"
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -970,16 +942,16 @@ fun LiveTvThreeColumnScreen(
                             ) {
                                 Text(
                                     text = tr("UP NEXT", "À SUIVRE"),
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 10.sp,
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 1.sp
                                 )
                                 if (upcomingList.isNotEmpty()) {
                                     Text(
                                         text = "${upcomingList.size} ${if (upcomingList.size == 1) tr("program", "programme") else tr("programs", "programmes")}",
-                                        color = Color(0xFF64748B),
-                                        fontSize = 10.sp,
+                                        color = DiamondProColors.TextMuted,
+                                        fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -1384,20 +1356,20 @@ private fun UpcomingEpgProgramRow(
         ) {
             Text(
                 text = slot.timeRange,
-                color = if (isFocused) Color(0xFF00E5FF) else Color(0xFF38BDF8),
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                color = if (isFocused) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(82.dp)
+                modifier = Modifier.width(92.dp)
             )
             Text(
                 text = slot.title,
                 color = if (isFocused) Color.White else Color(0xFFE2E8F0),
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -1477,11 +1449,11 @@ private fun ChannelsColumnList(
         }
     } else {
         LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
             modifier = modifier
         ) {
-            items(channels, key = { it.id }) { channel ->
+            itemsIndexed(channels, key = { _, ch -> ch.id }) { index, channel ->
                 val isCurrent = previewChannel?.id == channel.id
                 val isFav = channel.id in favoriteChannelIds || channel.isFavorite
                 val isRec = channel.id in recordingChannelIds
@@ -1489,7 +1461,6 @@ private fun ChannelsColumnList(
                     isSelected = isCurrent,
                     onClick = {
                         val now = System.currentTimeMillis()
-                        // 1st click plays channel in preview; 2nd click on the previewed channel opens fullscreen!
                         if (isCurrent || lastClickedChannelId == channel.id) {
                             onClickStateUpdate(channel.id, now)
                             onOpenFullscreen(channel)
@@ -1512,12 +1483,19 @@ private fun ChannelsColumnList(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Text(
+                            text = "${index + 1}",
+                            color = if (isCurrent) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.widthIn(min = 24.dp)
+                        )
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(width = 48.dp, height = 38.dp)
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(DiamondProColors.SurfaceElevated)
-                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
+                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(9.dp))
                                 .padding(4.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1533,13 +1511,13 @@ private fun ChannelsColumnList(
                                     imageVector = Icons.Rounded.Tv,
                                     contentDescription = null,
                                     tint = DiamondProColors.TextSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1548,10 +1526,10 @@ private fun ChannelsColumnList(
                                 Text(
                                     text = channel.name,
                                     color = if (isCurrent) DiamondProColors.GoldPrimary else Color.White,
-                                    fontSize = 13.sp,
-                                    lineHeight = 17.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
+                                    fontSize = 15.sp,
+                                    lineHeight = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
@@ -1562,12 +1540,12 @@ private fun ChannelsColumnList(
                                             .clip(RoundedCornerShape(5.dp))
                                             .background(DiamondProColors.GoldTint)
                                             .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
                                     ) {
                                         Text(
                                             text = qTag,
                                             color = DiamondProColors.GoldPrimary,
-                                            fontSize = 8.5.sp,
+                                            fontSize = 9.5.sp,
                                             fontWeight = FontWeight.ExtraBold
                                         )
                                     }
@@ -1579,12 +1557,12 @@ private fun ChannelsColumnList(
                                             .clip(RoundedCornerShape(5.dp))
                                             .background(DiamondProColors.SurfaceElevated)
                                             .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(5.dp))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
                                     ) {
                                         Text(
                                             text = "×$vCount",
                                             color = DiamondProColors.TextSecondary,
-                                            fontSize = 8.5.sp,
+                                            fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -1595,12 +1573,12 @@ private fun ChannelsColumnList(
                                             .clip(RoundedCornerShape(5.dp))
                                             .background(Color(0x33EF4444))
                                             .border(1.dp, Color(0xFFEF4444), RoundedCornerShape(5.dp))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
                                     ) {
                                         Text(
                                             text = "● REC",
                                             color = Color(0xFFFCA5A5),
-                                            fontSize = 8.sp,
+                                            fontSize = 9.sp,
                                             fontWeight = FontWeight.ExtraBold
                                         )
                                     }
@@ -1617,8 +1595,8 @@ private fun ChannelsColumnList(
                             Text(
                                 text = subtitle,
                                 color = DiamondProColors.TextSecondary,
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
+                                fontSize = 12.5.sp,
+                                lineHeight = 16.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1630,28 +1608,36 @@ private fun ChannelsColumnList(
                                     progress = { rowProgress },
                                     color = DiamondProColors.GoldPrimary,
                                     trackColor = DiamondProColors.BorderSubtle,
-                                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(99.dp))
+                                    modifier = Modifier.fillMaxWidth().height(3.5.dp).clip(RoundedCornerShape(99.dp))
                                 )
                             }
                         }
+                        if (isCurrent) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = DiamondProColors.GoldPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                         IconButton(
                             onClick = { onToggleFavorite(channel.id) },
-                            modifier = Modifier.size(30.dp).diamondFocusable(CircleShape)
+                            modifier = Modifier.size(34.dp).diamondFocusable(CircleShape)
                         ) {
                             Icon(
                                 imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = tr("Favorites", "Favoris"),
                                 tint = if (isFav) Color(0xFFFB7185) else DiamondProColors.TextMuted,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(DiamondProColors.GoldTint)
-                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(8.dp))
-                                .tvFocusableClickable(shape = RoundedCornerShape(8.dp)) { onOpenFullscreen(channel) },
+                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(9.dp))
+                                .tvFocusableClickable(shape = RoundedCornerShape(9.dp)) { onOpenFullscreen(channel) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(

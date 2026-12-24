@@ -227,13 +227,13 @@ fun SettingsProScreen(
                     .clip(RoundedCornerShape(14.dp))
                     .background(DiamondProColors.BgDeepPanel)
                     .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(20.dp))
-                    Text(tr("Settings", "Paramètres"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(22.dp))
+                    Text(tr("Settings", "Paramètres"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 CloseCircleButton(onClick = onClose)
             }
@@ -247,28 +247,28 @@ fun SettingsProScreen(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
+                            .background(if (selected) DiamondProColors.GoldPrimary else DiamondProColors.SurfaceCard)
                             .border(
                                 1.dp,
                                 if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
                                 RoundedCornerShape(12.dp)
                             )
                             .clickable { activeTab = tab }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = null,
-                            tint = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
-                            modifier = Modifier.size(15.dp)
+                            tint = if (selected) Color(0xFF0A0D14) else DiamondProColors.TextSecondary,
+                            modifier = Modifier.size(17.dp)
                         )
                         Text(
                             text = tr(tab.titleEn, tab.titleFr),
-                            color = if (selected) Color.White else DiamondProColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            color = if (selected) Color(0xFF0A0D14) else Color.White.copy(alpha = 0.85f),
+                            fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
                         )
                     }
                 }
@@ -281,127 +281,190 @@ fun SettingsProScreen(
                     .clip(RoundedCornerShape(16.dp))
                     .background(DiamondProColors.BgDeepPanel)
                     .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(16.dp))
-                    .padding(14.dp)
+                    .padding(16.dp)
             ) {
                 detailPaneContent()
             }
         }
     } else {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(DiamondProColors.BgMidnight)
-                .padding(if (isShortHeight) 12.dp else 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 12.dp else 16.dp)
         ) {
-            // Left Sidebar Menu Card
-            Column(
+            // Crisp Top Header Bar: Back Circle + DIAMONDPlus + Settings + Active Playlist Pill
+            Row(
                 modifier = Modifier
-                    .weight(if (isShortHeight) 0.34f else 0.32f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(DiamondProColors.BgDeepPanel)
-                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(18.dp))
-                    .padding(if (isShortHeight) 10.dp else 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxWidth()
+                    .height(if (isShortHeight) 56.dp else 66.dp)
+                    .background(DiamondProColors.BgDeepSlate.copy(alpha = 0.96f))
+                    .padding(horizontal = if (isShortHeight) 16.dp else 26.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(DiamondProColors.GoldTint)
-                            .border(1.dp, DiamondProColors.GoldBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(DiamondProColors.SurfaceCard)
+                            .border(1.dp, DiamondProColors.BorderLight.copy(alpha = 0.55f), CircleShape)
+                            .tvFocusableClickable(CircleShape, onClick = onClose),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(17.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = tr("Back", "Retour"),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
+                    DiamondProLogo(compact = true, showProBadge = false)
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(22.dp)
+                            .background(DiamondProColors.BorderLight.copy(alpha = 0.45f))
+                    )
                     Text(
                         text = tr("Settings", "Paramètres"),
                         color = Color.White,
-                        fontSize = if (isShortHeight) 16.sp else 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontSize = if (isShortHeight) 20.sp else 24.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
 
-                HorizontalDivider(color = DiamondProColors.BorderSubtle)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SettingsTab.entries.forEach { tab ->
-                        val selected = tab == activeTab
-                        Row(
+                if (activePlaylist != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(DiamondProColors.SurfaceCard)
+                            .border(1.dp, DiamondProColors.BorderLight.copy(alpha = 0.55f), RoundedCornerShape(99.dp))
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) { activeTab = tab }
-                                .padding(vertical = 11.dp, horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (selected) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(20.dp)
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(DiamondProColors.GoldPrimary)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.2f) else DiamondProColors.SurfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = null,
-                                    tint = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Text(
-                                text = tr(tab.titleEn, tab.titleFr),
-                                color = if (selected) Color.White else DiamondProColors.TextSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(DiamondProColors.SuccessGreen)
+                        )
+                        Text(
+                            text = activePlaylist.name.ifBlank { tr("Active Playlist", "Playlist active") },
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
 
-            // Right Detail Content Card
-            Column(
+            HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.65f))
+
+            Row(
                 modifier = Modifier
-                    .weight(if (isShortHeight) 0.66f else 0.68f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(DiamondProColors.BgDeepPanel)
-                    .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(18.dp))
-                    .padding(if (isShortHeight) 14.dp else 22.dp)
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(if (isShortHeight) 14.dp else 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 14.dp else 20.dp)
             ) {
-                detailPaneContent()
+                // Left Sidebar Menu Card with Solid Accent Active Tab
+                Column(
+                    modifier = Modifier
+                        .weight(if (isShortHeight) 0.30f else 0.27f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(DiamondProColors.BgDeepPanel)
+                        .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(20.dp))
+                        .padding(if (isShortHeight) 12.dp else 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SettingsTab.entries.forEach { tab ->
+                            val selected = tab == activeTab
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(if (isShortHeight) 44.dp else 50.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(if (selected) DiamondProColors.GoldPrimary else Color.Transparent)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selected) DiamondProColors.GoldPrimary else Color.Transparent,
+                                        shape = RoundedCornerShape(13.dp)
+                                    )
+                                    .tvFocusableClickable(shape = RoundedCornerShape(13.dp)) { activeTab = tab }
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = null,
+                                    tint = if (selected) Color(0xFF0A0D14) else DiamondProColors.TextSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = tr(tab.titleEn, tab.titleFr),
+                                    color = if (selected) Color(0xFF0A0D14) else Color.White.copy(alpha = 0.85f),
+                                    fontSize = 15.sp,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = DiamondProColors.TextMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = tr("Changes are saved automatically.", "Modifications enregistrées automatiquement."),
+                            color = DiamondProColors.TextMuted,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+
+                // Right Detail Content Card
+                Column(
+                    modifier = Modifier
+                        .weight(if (isShortHeight) 0.70f else 0.73f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(DiamondProColors.BgDeepPanel)
+                        .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(20.dp))
+                        .padding(if (isShortHeight) 16.dp else 28.dp)
+                ) {
+                    detailPaneContent()
+                }
             }
         }
     }
@@ -415,14 +478,14 @@ private fun SettingsPaneHeader(title: String, subtitle: String, onClose: () -> U
         verticalAlignment = Alignment.Top
     ) {
         Column(
-            modifier = Modifier.weight(1f).padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 text = title,
                 color = Color.White,
-                fontSize = 19.sp,
-                lineHeight = 23.sp,
+                fontSize = 25.sp,
+                lineHeight = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -430,17 +493,17 @@ private fun SettingsPaneHeader(title: String, subtitle: String, onClose: () -> U
             Text(
                 text = subtitle,
                 color = DiamondProColors.TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
         CloseCircleButton(onClick = onClose)
     }
-    Spacer(Modifier.height(10.dp))
-    HorizontalDivider(color = DiamondProColors.BorderSubtle)
     Spacer(Modifier.height(14.dp))
+    HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.65f))
+    Spacer(Modifier.height(18.dp))
 }
 
 @Composable

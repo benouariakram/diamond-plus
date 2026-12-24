@@ -858,7 +858,7 @@ fun DiamondSearchBar(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    height: Dp = 44.dp
+    height: Dp = 46.dp
 ) {
     val context = LocalContext.current
     val isTv = remember(context) { isTvDevice(context) }
@@ -874,7 +874,7 @@ fun DiamondSearchBar(
     val textFieldFocusRequester = remember { FocusRequester() }
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(24.dp)
 
     // Restore focus cleanly to the search bar container after closing the Android TV search dialog
     LaunchedEffect(showTvDialog) {
@@ -943,7 +943,7 @@ fun DiamondSearchBar(
             .background(DiamondProColors.SurfaceCard)
             .border(
                 width = if (isHighlighted) 2.dp else 1.dp,
-                color = if (isHighlighted) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
+                color = if (isHighlighted) DiamondProColors.NeonCyan else DiamondProColors.BorderLight.copy(alpha = 0.5f),
                 shape = shape
             )
             .focusRequester(containerFocusRequester)
@@ -1032,15 +1032,15 @@ fun DiamondSearchBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = "Search",
                 tint = if (isHighlighted || query.isNotEmpty()) DiamondProColors.NeonCyan else DiamondProColors.TextSecondary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(19.dp)
             )
             Box(
                 modifier = Modifier.weight(1f),
@@ -1053,7 +1053,7 @@ fun DiamondSearchBar(
                         singleLine = true,
                         textStyle = TextStyle(
                             color = Color.White,
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Medium
                         ),
                         cursorBrush = SolidColor(DiamondProColors.NeonCyan),
@@ -1079,7 +1079,7 @@ fun DiamondSearchBar(
                                     Text(
                                         text = placeholder,
                                         color = DiamondProColors.TextSecondary,
-                                        fontSize = 13.sp,
+                                        fontSize = 14.5.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1092,7 +1092,7 @@ fun DiamondSearchBar(
                     Text(
                         text = query.ifEmpty { placeholder },
                         color = if (query.isEmpty()) DiamondProColors.TextSecondary else Color.White,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = if (query.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

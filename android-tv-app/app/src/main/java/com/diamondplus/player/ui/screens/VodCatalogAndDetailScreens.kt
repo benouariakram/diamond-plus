@@ -63,6 +63,8 @@ import com.diamondplus.player.data.remote.SeriesEpisodeItem
 import com.diamondplus.player.data.remote.SeriesRichDetail
 import com.diamondplus.player.data.remote.VodRichDetail
 import com.diamondplus.player.ui.player.formatDurationMs
+import com.diamondplus.player.ui.components.DiamondTopNavBar
+import com.diamondplus.player.ui.components.DiamondTopNavTab
 import com.diamondplus.player.ui.theme.DeviceLayoutClass
 import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondProLogo
@@ -151,6 +153,16 @@ fun VodCatalogProScreen(
     favoriteChannelIds: Set<String> = emptySet(),
     onSelectSearchChannel: (ChannelEntity) -> Unit = {},
     onSelectSearchOtherVod: (VodEntity) -> Unit = {},
+    onOpenSports: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenAccountInfo: () -> Unit = {},
+    onOpenMultiScreen: () -> Unit = {},
+    onOpenRecordings: () -> Unit = {},
+    onOpenUpgrade: () -> Unit = {},
+    remainingDaysStatusLabel: String = "",
+    isLifetime: Boolean = false,
+    recordingsCount: Int = 0,
     sessionState: VodCatalogSessionState = remember { VodCatalogSessionState() }
 ) {
     val isSeriesScreen = title.equals("Series", ignoreCase = true)
@@ -371,100 +383,77 @@ fun VodCatalogProScreen(
             .fillMaxSize()
             .background(DiamondProColors.BgMidnight)
     ) {
-        // Top Navigation Bar (responsive for phones/tablets/TV)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(DiamondProColors.BgDeepPanel)
-                .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = if (isShortHeight) 8.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        // Unified Top Navigation Bar matching DIAMONDPlus Pro Tablet/TV design
+        DiamondTopNavBar(
+            activeTab = if (isSeriesScreen) DiamondTopNavTab.SERIES else DiamondTopNavTab.MOVIES,
+            onSelectHome = {
+                updateSearch("")
+                onBack()
+            },
+            onSelectLiveTv = {
+                updateSearch("")
+                onSwitchToLiveTv()
+            },
+            onSelectMovies = {
+                if (isSeriesScreen) {
+                    updateSearch("")
+                    onSwitchToOtherVod()
+                }
+            },
+            onSelectSeries = {
+                if (!isSeriesScreen) {
+                    updateSearch("")
+                    onSwitchToOtherVod()
+                }
+            },
+            onSelectSports = {
+                updateSearch("")
+                onOpenSports()
+            },
+            onOpenSearch = onOpenSearch,
+            onOpenPlaylists = onOpenPlaylists,
+            onOpenSettings = onOpenSettings,
+            onOpenAccountInfo = onOpenAccountInfo,
+            onOpenMultiScreen = onOpenMultiScreen,
+            onOpenRecordings = onOpenRecordings,
+            onOpenDownloads = onOpenDownloads,
+            onReload = onReload,
+            onOpenUpgrade = onOpenUpgrade,
+            statusLabel = remainingDaysStatusLabel,
+            isLifetime = isLifetime,
+            downloadsCount = downloads.size,
+            recordingsCount = recordingsCount
+        )
+
+        if (isCompact) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(DiamondProColors.BgDeepPanel)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .tvFocusableClickable(RoundedCornerShape(10.dp)) {
-                            updateSearch("")
-                            onBack()
-                        }
-                        .padding(horizontal = 6.dp)
-                ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Back", "Retour"), tint = Color.White, modifier = Modifier.size(22.dp))
-                    Text(
-                        text = displaySectionTitle,
-                        color = Color.White,
-                        fontSize = if (isCompact) 16.sp else 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (!isCompact) {
-                    DiamondProLogo(compact = true, showProBadge = !isShortHeight)
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-
-                TopQuickNavPill(icon = Icons.Rounded.Tv, label = if (isCompact) "Live" else tr("Live TV", "Live TV"), onClick = onSwitchToLiveTv)
-                TopQuickNavPill(
-                    icon = if (isSeriesScreen) Icons.Rounded.Movie else Icons.Rounded.VideoLibrary,
-                    label = if (isSeriesScreen) tr("Movies", "Films") else tr("Series", "Séries"),
-                    onClick = onSwitchToOtherVod
+                DiamondSearchBar(
+                    query = search,
+                    onQueryChange = updateSearch,
+                    placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
+                    modifier = Modifier.weight(1f),
+                    height = 44.dp
                 )
-                if (!isCompact) {
-                    TopQuickNavPill(
-                        icon = Icons.Rounded.Download,
-                        label = if (isShortHeight) "DL" else tr("Downloads", "Téléchargements"),
-                        onClick = onOpenDownloads
-                    )
-                    DiamondSearchBar(
-                        query = search,
-                        onQueryChange = updateSearch,
-                        placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
-                        modifier = Modifier.weight(1f),
-                        height = 38.dp
-                    )
-                }
-
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(44.dp)
+                        .clip(CircleShape)
                         .background(DiamondProColors.SurfaceCard)
-                        .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                        .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = onReload),
+                        .border(1.dp, DiamondProColors.BorderSubtle, CircleShape)
+                        .tvFocusableClickable(CircleShape) { isEditMode = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = tr("Refresh", "Actualiser"), tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(18.dp))
-                }
-            }
-
-            if (isCompact) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DiamondSearchBar(
-                        query = search,
-                        onQueryChange = updateSearch,
-                        placeholder = tr("Search Live TV, Movies & Series...", "Rechercher Live TV, Films & Séries..."),
-                        modifier = Modifier.weight(1f),
-                        height = 40.dp
-                    )
-                    TopQuickNavPill(icon = Icons.Rounded.Download, label = "DL", onClick = onOpenDownloads, height = 40.dp)
+                    Icon(Icons.Rounded.Tune, contentDescription = tr("Edit", "Éditer"), tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }
-
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DiamondProColors.BorderSubtle))
 
         if (search.isNotBlank()) {
             UniversalSearchResultsPanel(
@@ -501,542 +490,542 @@ fun VodCatalogProScreen(
             )
         } else {
             if (isCompact) {
-            // Compact portrait category chips above poster grid (uniform 34dp height)
-            LazyRow(
-                state = sessionState.compactCategoryListState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(DiamondProColors.SurfaceCard)
-                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { isEditMode = true }
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(13.dp))
-                        Text(tr("Edit", "Éditer"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                item {
-                    val isFav = selectedCatId == "FAVORITES"
-                    Row(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isFav) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
-                            .border(1.dp, if (isFav) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { updateSelectedCat("FAVORITES") }
-                            .padding(horizontal = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(13.dp))
-                        Text(tr("Favorites", "Favoris"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                item {
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selectedCatId == "ALL") DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
-                            .border(1.dp, if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { updateSelectedCat("ALL") }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("${tr("All", "Tout")} ($totalCatalogCount)", color = if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                items(visibleCategories, key = { it.id }) { cat ->
-                    val active = cat.id == selectedCatId
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
-                            .border(1.dp, if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .clickable { updateSelectedCat(cat.id) }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(cat.name, color = if (active) DiamondProColors.GoldPrimary else Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-
-        // Main Split: Left Categories Sidebar (on Tablet/TV) + Poster Grid
-        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            if (!isCompact) {
-            // Left Categories Rail
-            Column(
-                modifier = Modifier
-                    .weight(0.26f)
-                    .fillMaxHeight()
-                    .background(DiamondProColors.BgMidnight)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Group / Edit segmented buttons matching Screenshot 8 & 9
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Compact portrait category chips above poster grid
+                LazyRow(
+                    state = sessionState.compactCategoryListState,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(DiamondProColors.GoldTint)
-                            .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(10.dp))
-                            .tvFocusableClickable(RoundedCornerShape(10.dp)) { updateSelectedCat("ALL") }
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Layers, contentDescription = null, tint = DiamondProColors.GoldPrimary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Group", color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(DiamondProColors.SurfaceCard)
-                            .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(10.dp))
-                            .tvFocusableClickable(RoundedCornerShape(10.dp)) { isEditMode = true }
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Edit", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                // Favorites Pinned Row
-                val favCount = favoriteVodIds.size
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selectedCatId == "FAVORITES") DiamondProColors.GoldTint else Color.Transparent)
-                        .border(
-                            1.dp,
-                            if (selectedCatId == "FAVORITES") DiamondProColors.GoldBorder else Color.Transparent,
-                            RoundedCornerShape(10.dp)
-                        )
-                        .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) { updateSelectedCat("FAVORITES") }
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(15.dp))
-                        Text("Favorites", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                    if (favCount > 0) {
-                        Text(favCount.toString(), color = DiamondProColors.GoldPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                // Categories List with exact item counts (preserves scroll position on Back)
-                LazyColumn(
-                    state = sessionState.categoryListState,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    item(key = "ALL_CAT") {
-                        val isAll = selectedCatId == "ALL"
+                    item {
+                        val isFav = selectedCatId == "FAVORITES"
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isAll) DiamondProColors.GoldTint else Color.Transparent)
-                                .border(
-                                    1.dp,
-                                    if (isAll) DiamondProColors.GoldBorder else Color.Transparent,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) { updateSelectedCat("ALL") }
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isFav) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
+                                .border(1.dp, if (isFav) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                .clickable { updateSelectedCat("FAVORITES") }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "ALL ${title.uppercase()}",
-                                color = if (isAll) DiamondProColors.GoldPrimary else Color.White,
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp,
-                                fontWeight = if (isAll) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = totalCatalogCount.toString(),
-                                color = if (isAll) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(15.dp))
+                            Text(tr("Favorites", "Favoris"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selectedCatId == "ALL") DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
+                                .border(1.dp, if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                .clickable { updateSelectedCat("ALL") }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("${tr("All", "Tout")} ($totalCatalogCount)", color = if (selectedCatId == "ALL") DiamondProColors.GoldPrimary else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     items(visibleCategories, key = { it.id }) { cat ->
-                        val selected = cat.id == selectedCatId
-                        val count = categoryCounts[cat.id] ?: 0
-                        Row(
+                        val active = cat.id == selectedCatId
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) DiamondProColors.GoldTint else Color.Transparent)
-                                .border(
-                                    1.dp,
-                                    if (selected) DiamondProColors.GoldBorder else Color.Transparent,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .tvFocusableClickable(RoundedCornerShape(10.dp), focusedScale = 1.02f) { updateSelectedCat(cat.id) }
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) DiamondProColors.GoldTint else DiamondProColors.SurfaceCard)
+                                .border(1.dp, if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                .clickable { updateSelectedCat(cat.id) }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = cat.name,
-                                color = if (selected) DiamondProColors.GoldPrimary else Color.White,
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(end = 6.dp)
-                            )
-                            Text(
-                                text = count.toString(),
-                                color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text(cat.name, color = if (active) DiamondProColors.GoldPrimary else Color.White, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
 
-            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(DiamondProColors.BorderSubtle))
-            }
-
-            // Right Poster Wall Area
-            Column(
-                modifier = Modifier
-                    .weight(if (isCompact) 1f else 0.74f)
-                    .fillMaxHeight()
-                    .background(DiamondProColors.BgMidnight)
-            ) {
-                // Subheader: Active Category Name + Sort Pills (Default | Continue Watching | ★ Rating | A-Z)
-                val continueCount = resolvedContinueWatching.size
-                val sortPillsRow: @Composable () -> Unit = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
+            // Main Split: Left Categories Sidebar (on Tablet/TV) + Clean 5-Column Poster Wall
+            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                if (!isCompact) {
+                    // Left Categories Rail (spacious tablet/TV typography + pill search)
+                    Column(
+                        modifier = Modifier
+                            .weight(0.22f)
+                            .fillMaxHeight()
+                            .background(DiamondProColors.BgDeepSlate.copy(alpha = 0.6f))
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        VodSortMode.entries.forEach { mode ->
-                            val active = sortMode == mode
-                            val pillText = if (mode == VodSortMode.CONTINUE_WATCHING && continueCount > 0) {
-                                "${mode.label} ($continueCount)"
-                            } else {
-                                mode.label
-                            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DiamondSearchBar(
+                                query = search,
+                                onQueryChange = updateSearch,
+                                placeholder = tr("Search...", "Rechercher..."),
+                                modifier = Modifier.weight(1f),
+                                height = 44.dp
+                            )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(Color.Transparent)
-                                    .border(
-                                        width = if (active) 1.5.dp else 1.dp,
-                                        color = if (active) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
-                                        shape = RoundedCornerShape(99.dp)
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(DiamondProColors.SurfaceCard)
+                                    .border(1.dp, DiamondProColors.BorderLight.copy(alpha = 0.6f), CircleShape)
+                                    .tvFocusableClickable(CircleShape) { isEditMode = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = tr("Edit Categories", "Gérer les catégories"),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        // Categories List with accent left bar & count badges (preserves scroll position on Back)
+                        val favCount = favoriteVodIds.size
+                        LazyColumn(
+                            state = sessionState.categoryListState,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            item(key = "ALL_CAT") {
+                                val isAll = selectedCatId == "ALL" && sortMode != VodSortMode.CONTINUE_WATCHING
+                                VodSidebarCategoryRow(
+                                    label = "${tr("All", "Tout")} $displaySectionTitle",
+                                    count = totalCatalogCount,
+                                    selected = isAll,
+                                    onClick = { updateSelectedCat("ALL") }
+                                )
+                            }
+
+                            item(key = "FAV_CAT") {
+                                val isFav = selectedCatId == "FAVORITES" && sortMode != VodSortMode.CONTINUE_WATCHING
+                                VodSidebarCategoryRow(
+                                    label = tr("Favorites", "Favoris"),
+                                    count = favCount,
+                                    selected = isFav,
+                                    leadingIcon = Icons.Rounded.Favorite,
+                                    leadingIconTint = Color(0xFFFB7185),
+                                    onClick = { updateSelectedCat("FAVORITES") }
+                                )
+                            }
+
+                            if (resolvedContinueWatching.isNotEmpty()) {
+                                item(key = "CONTINUE_CAT") {
+                                    val isCont = sortMode == VodSortMode.CONTINUE_WATCHING
+                                    VodSidebarCategoryRow(
+                                        label = tr("Continue Watching", "Continuer"),
+                                        count = resolvedContinueWatching.size,
+                                        selected = isCont,
+                                        leadingIcon = Icons.Rounded.History,
+                                        leadingIconTint = DiamondProColors.GoldPrimary,
+                                        onClick = { updateSortMode(VodSortMode.CONTINUE_WATCHING) }
                                     )
-                                    .tvFocusableClickable(RoundedCornerShape(99.dp)) { updateSortMode(mode) }
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                                }
+                            }
+
+                            item(key = "CAT_DIVIDER") {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 6.dp),
+                                    color = DiamondProColors.BorderSubtle.copy(alpha = 0.55f)
+                                )
+                            }
+
+                            items(visibleCategories, key = { it.id }) { cat ->
+                                val selected = cat.id == selectedCatId && sortMode != VodSortMode.CONTINUE_WATCHING
+                                val count = categoryCounts[cat.id] ?: 0
+                                VodSidebarCategoryRow(
+                                    label = cat.name,
+                                    count = count,
+                                    selected = selected,
+                                    onClick = { updateSelectedCat(cat.id) }
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(DiamondProColors.BorderSubtle.copy(alpha = 0.65f)))
+                }
+
+                // Right Poster Wall Area
+                Column(
+                    modifier = Modifier
+                        .weight(if (isCompact) 1f else 0.78f)
+                        .fillMaxHeight()
+                        .background(DiamondProColors.BgMidnight)
+                ) {
+                    // Subheader: Bold Category Title + Count on left, Sort controls on right
+                    val continueCount = resolvedContinueWatching.size
+                    val sortPillsRow: @Composable () -> Unit = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            VodSortMode.entries.forEach { mode ->
+                                val active = sortMode == mode
+                                val pillText = if (mode == VodSortMode.CONTINUE_WATCHING && continueCount > 0) {
+                                    "${mode.label} ($continueCount)"
+                                } else {
+                                    mode.label
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) DiamondProColors.GoldPrimary.copy(alpha = 0.16f) else DiamondProColors.SurfaceCard)
+                                        .border(
+                                            width = if (active) 1.5.dp else 1.dp,
+                                            color = if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderLight.copy(alpha = 0.55f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .tvFocusableClickable(RoundedCornerShape(10.dp)) { updateSortMode(mode) }
+                                        .padding(horizontal = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (mode == VodSortMode.DEFAULT) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sort,
+                                            contentDescription = null,
+                                            tint = if (active) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = pillText,
+                                        color = if (active) DiamondProColors.GoldPrimary else Color.White.copy(alpha = 0.88f),
+                                        fontSize = 13.sp,
+                                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (isCompact) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = pillText,
-                                    color = if (active) DiamondProColors.NeonCyan else DiamondProColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = selectedCatLabel,
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    lineHeight = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    text = "${filtered.size} ${tr("titles", "titres")}",
+                                    color = DiamondProColors.TextMuted,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
+                            sortPillsRow()
                         }
-                    }
-                }
-
-                if (isCompact) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = selectedCatLabel,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        sortPillsRow()
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = selectedCatLabel,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 12.dp)
-                        )
-                        sortPillsRow()
-                    }
-                }
-
-                if (filtered.isEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = if (sortMode == VodSortMode.CONTINUE_WATCHING) Icons.Rounded.History else Icons.Rounded.Movie,
-                            contentDescription = null,
-                            tint = DiamondProColors.TextMuted,
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = if (sortMode == VodSortMode.CONTINUE_WATCHING) {
-                                "No $title in Continue Watching yet"
-                            } else {
-                                "No $title available"
-                            },
-                            color = DiamondProColors.TextSecondary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        if (sortMode == VodSortMode.CONTINUE_WATCHING) {
-                            OutlinedButton(
-                                onClick = { updateSortMode(VodSortMode.DEFAULT) },
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
-                                border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
-                                modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text("Browse All $title", color = DiamondProColors.NeonCyan, fontWeight = FontWeight.Bold)
-                            }
-                        } else {
-                            Button(
-                                onClick = onOpenPlaylists,
-                                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
-                                modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
-                            ) {
-                                Text("Manage Playlists", color = Color(0xFF14110B), fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                } else {
-                    LazyVerticalGrid(
-                        state = sessionState.posterGridState,
-                        columns = GridCells.Adaptive(if (isCompact) 104.dp else 124.dp),
-                        contentPadding = PaddingValues(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(filtered, key = { it.id }) { item ->
-                            val isFav = item.id in favoriteVodIds
-                            val isSavedOffline = downloads.any {
-                                it.id == item.id && it.status == DownloadStatus.COMPLETED
-                            }
-                            val progress = if (isSeriesScreen) {
-                                latestSeriesProgressMap[item.id] ?: watchProgressMap[item.id]
-                            } else {
-                                watchProgressMap[item.id]
-                            }
-                            val isWatched = !isSeriesScreen && progress?.isCompleted == true
-                            val watchedPosMs = progress?.positionMs ?: (watchProgressMs[item.id] ?: 0L)
-                            val watchedDurMs = progress?.durationMs ?: 0L
-                            val showPartialBar = !isWatched && watchedPosMs > 15_000L
-                            val progressFraction = if (watchedDurMs > 0L) {
-                                (watchedPosMs.toFloat() / watchedDurMs.toFloat()).coerceIn(0.05f, 1f)
-                            } else 0.25f
-
-                            var isPosterFocused by remember { mutableStateOf(false) }
-                            val posterShape = RoundedCornerShape(12.dp)
-                            val posterRequest = remember(item.posterUrl) {
-                                ImageRequest.Builder(context)
-                                    .data(item.posterUrl)
-                                    .size(260, 390)
-                                    .allowRgb565(true)
-                                    .crossfade(false)
-                                    .build()
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .aspectRatio(2f / 3f)
-                                    .clip(posterShape)
-                                    .background(DiamondProColors.SurfaceCard)
-                                    .border(1.dp, DiamondProColors.BorderSubtle, posterShape)
-                                    .onFocusChanged { isPosterFocused = it.isFocused || it.hasFocus }
-                                    .tvFocusableClickable(
-                                        shape = posterShape,
-                                        focusedBorderWidth = 3.dp,
-                                        focusedBorderColor = DiamondProColors.NeonCyan,
-                                        focusedOverlayColor = DiamondProColors.FocusOverlay,
-                                        onClick = { sessionState.selectedItemForDetail = item }
-                                    )
-                            ) {
-                                AsyncImage(
-                                    model = posterRequest,
-                                    contentDescription = item.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
+                                Text(
+                                    text = selectedCatLabel,
+                                    color = Color.White,
+                                    fontSize = 25.sp,
+                                    lineHeight = 30.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                Text(
+                                    text = "${filtered.size} ${tr("titles", "titres")}",
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            sortPillsRow()
+                        }
+                    }
 
-                                val postersOnly = LocalAppearancePrefs.current.postersOnly
-                                val showPosterText = !postersOnly || item.posterUrl.isBlank()
+                    if (filtered.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = if (sortMode == VodSortMode.CONTINUE_WATCHING) Icons.Rounded.History else Icons.Rounded.Movie,
+                                contentDescription = null,
+                                tint = DiamondProColors.TextMuted,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = if (sortMode == VodSortMode.CONTINUE_WATCHING) {
+                                    tr("No $title in Continue Watching yet", "Aucun contenu en cours")
+                                } else {
+                                    tr("No $title available", "Aucun contenu disponible")
+                                },
+                                color = DiamondProColors.TextSecondary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            if (sortMode == VodSortMode.CONTINUE_WATCHING) {
+                                OutlinedButton(
+                                    onClick = { updateSortMode(VodSortMode.DEFAULT) },
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent),
+                                    border = BorderStroke(1.25.dp, DiamondProColors.GoldPrimary),
+                                    modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
+                                ) {
+                                    Text(tr("Browse All $title", "Tout parcourir"), color = DiamondProColors.GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                }
+                            } else {
+                                Button(
+                                    onClick = onOpenPlaylists,
+                                    colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                                    modifier = Modifier.diamondFocusable(RoundedCornerShape(24.dp))
+                                ) {
+                                    Text(tr("Manage Playlists", "Gérer mes playlists"), color = Color(0xFF0A0D14), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                }
+                            }
+                        }
+                    } else {
+                        val gridCols = when (layoutClass) {
+                            DeviceLayoutClass.EXPANDED_TV_TABLET -> 5
+                            DeviceLayoutClass.MEDIUM_LANDSCAPE -> 4
+                            DeviceLayoutClass.COMPACT_PORTRAIT -> 3
+                        }
+                        val postersOnly = LocalAppearancePrefs.current.postersOnly
 
-                                // Bottom gradient + Title + Thin Cyan Progress Bar (when partially watched)
-                                if (showPosterText || showPartialBar) {
-                                    Column(
+                        LazyVerticalGrid(
+                            state = sessionState.posterGridState,
+                            columns = GridCells.Fixed(gridCols),
+                            contentPadding = PaddingValues(
+                                horizontal = if (isCompact) 12.dp else 24.dp,
+                                vertical = 8.dp
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompact) 14.dp else 20.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(filtered, key = { it.id }) { item ->
+                                val isFav = item.id in favoriteVodIds
+                                val isSavedOffline = downloads.any {
+                                    it.id == item.id && it.status == DownloadStatus.COMPLETED
+                                }
+                                val progress = if (isSeriesScreen) {
+                                    latestSeriesProgressMap[item.id] ?: watchProgressMap[item.id]
+                                } else {
+                                    watchProgressMap[item.id]
+                                }
+                                val isWatched = !isSeriesScreen && progress?.isCompleted == true
+                                val watchedPosMs = progress?.positionMs ?: (watchProgressMs[item.id] ?: 0L)
+                                val watchedDurMs = progress?.durationMs ?: 0L
+                                val showPartialBar = !isWatched && watchedPosMs > 15_000L
+                                val progressFraction = if (watchedDurMs > 0L) {
+                                    (watchedPosMs.toFloat() / watchedDurMs.toFloat()).coerceIn(0.05f, 1f)
+                                } else 0.25f
+
+                                var isPosterFocused by remember { mutableStateOf(false) }
+                                val cardShape = RoundedCornerShape(14.dp)
+                                val posterShape = RoundedCornerShape(12.dp)
+                                val posterRequest = remember(item.posterUrl) {
+                                    ImageRequest.Builder(context)
+                                        .data(item.posterUrl)
+                                        .size(300, 450)
+                                        .allowRgb565(true)
+                                        .crossfade(false)
+                                        .build()
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(cardShape)
+                                        .onFocusChanged { isPosterFocused = it.isFocused || it.hasFocus }
+                                        .tvFocusableClickable(
+                                            shape = cardShape,
+                                            focusedScale = 1.03f,
+                                            focusedBorderWidth = 2.5.dp,
+                                            focusedBorderColor = DiamondProColors.GoldPrimary,
+                                            focusedOverlayColor = Color.Transparent,
+                                            onClick = { sessionState.selectedItemForDetail = item }
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
                                         modifier = Modifier
-                                            .align(Alignment.BottomCenter)
                                             .fillMaxWidth()
-                                            .background(
-                                                if (showPosterText) {
-                                                    Brush.verticalGradient(
-                                                        listOf(Color.Transparent, Color(0xCC05070E), Color(0xF205070E))
-                                                    )
-                                                } else {
-                                                    Brush.verticalGradient(listOf(Color.Transparent, Color(0x8805070E)))
-                                                }
+                                            .aspectRatio(0.67f)
+                                            .clip(posterShape)
+                                            .background(DiamondProColors.SurfaceCard)
+                                            .border(
+                                                width = if (isPosterFocused) 2.5.dp else 1.dp,
+                                                color = if (isPosterFocused) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle.copy(alpha = 0.7f),
+                                                shape = posterShape
                                             )
                                     ) {
-                                        if (showPosterText) {
-                                            Text(
-                                                text = item.title,
-                                                color = Color.White,
-                                                fontSize = 11.5.sp,
-                                                lineHeight = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
-                                            )
+                                        AsyncImage(
+                                            model = posterRequest,
+                                            contentDescription = item.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+
+                                        // Subtle fallback icon when no poster image exists
+                                        if (item.posterUrl.isBlank()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(DiamondProColors.SurfaceElevated),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isSeriesScreen) Icons.Rounded.Tv else Icons.Rounded.Movie,
+                                                    contentDescription = null,
+                                                    tint = DiamondProColors.TextMuted.copy(alpha = 0.55f),
+                                                    modifier = Modifier.size(34.dp)
+                                                )
+                                            }
                                         }
+
+                                        // Bottom thin progress bar (only when partially watched)
                                         if (showPartialBar) {
                                             Box(
                                                 modifier = Modifier
+                                                    .align(Alignment.BottomCenter)
                                                     .fillMaxWidth()
-                                                    .height(3.5.dp)
-                                                    .background(Color.White.copy(alpha = 0.22f))
+                                                    .height(4.dp)
+                                                    .background(Color.Black.copy(alpha = 0.65f))
                                             ) {
                                                 Box(
                                                     modifier = Modifier
                                                         .fillMaxHeight()
                                                         .fillMaxWidth(progressFraction)
-                                                        .background(DiamondProColors.NeonCyan)
+                                                        .background(DiamondProColors.GoldPrimary)
                                                 )
                                             }
                                         }
-                                    }
-                                }
 
-                                // Top-left Rating Badge (hidden in Posters Only mode)
-                                if (!postersOnly && item.rating.isNotBlank() && item.rating != "0") {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(6.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xCC0A0D16))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "★ ${item.rating.take(4)}",
-                                            color = DiamondProColors.GoldPrimary,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
-                                }
-
-                                // Top-right Watched / Downloaded / Favorite badges
-                                if (isWatched || isFav || isSavedOffline) {
-                                    Row(
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        if (isWatched) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(21.dp)
-                                                    .clip(CircleShape)
-                                                    .background(DiamondProColors.Emerald)
-                                                    .border(1.dp, Color.White, CircleShape),
-                                                contentAlignment = Alignment.Center
+                                        // Clean minimal status dots top-right (only when Watched / Downloaded / Favorite)
+                                        if (isWatched || isFav || isSavedOffline) {
+                                            Row(
+                                                modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
-                                                Icon(Icons.Rounded.Check, contentDescription = "Watched", tint = Color(0xFF070B14), modifier = Modifier.size(13.dp))
-                                            }
-                                        }
-                                        if (isSavedOffline) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xCC0A1F18)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(12.dp))
-                                            }
-                                        }
-                                        if (isFav) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xCC240A12)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(12.dp))
+                                                if (isWatched) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(22.dp)
+                                                            .clip(CircleShape)
+                                                            .background(DiamondProColors.Emerald)
+                                                            .border(1.dp, Color.White, CircleShape),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(Icons.Rounded.Check, contentDescription = "Watched", tint = Color(0xFF070B14), modifier = Modifier.size(13.dp))
+                                                    }
+                                                }
+                                                if (isSavedOffline) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(22.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(0xDD0A1F18)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(13.dp))
+                                                    }
+                                                }
+                                                if (isFav) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(22.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(0xDD240A12)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(13.dp))
+                                                    }
+                                                }
                                             }
                                         }
                                     }
-                                }
 
-                                // Explicit top-layer Neon Cyan focus frame directly over cover poster
-                                if (isPosterFocused) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .border(3.dp, DiamondProColors.NeonCyan, posterShape)
-                                    )
+                                    // Clean Title & Metadata BELOW the poster (matching tablet reference screenshots)
+                                    if (!postersOnly) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 2.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = item.title,
+                                                color = if (isPosterFocused) DiamondProColors.GoldPrimary else Color.White,
+                                                fontSize = if (isCompact) 13.sp else 14.5.sp,
+                                                lineHeight = if (isCompact) 17.sp else 18.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val hasYear = item.releaseYear.isNotBlank() && item.releaseYear != "0"
+                                            val hasRating = item.rating.isNotBlank() && item.rating != "0" && item.rating != "0.0"
+                                            if (hasYear || hasRating) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    if (hasYear) {
+                                                        Text(
+                                                            text = item.releaseYear.take(4),
+                                                            color = DiamondProColors.TextMuted,
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    }
+                                                    if (hasYear && hasRating) {
+                                                        Text("•", color = DiamondProColors.TextMuted, fontSize = 12.sp)
+                                                    }
+                                                    if (hasRating) {
+                                                        Text(
+                                                            text = "★ ${item.rating.take(4)}",
+                                                            color = DiamondProColors.GoldPrimary,
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1044,6 +1033,78 @@ fun VodCatalogProScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VodSidebarCategoryRow(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    leadingIconTint: Color = DiamondProColors.GoldPrimary,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.14f)
+                else Color.Transparent
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.45f) else Color.Transparent,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .tvFocusableClickable(RoundedCornerShape(12.dp), focusedScale = 1.02f, onClick = onClick)
+            .padding(vertical = 11.dp, horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.5.dp)
+                .height(20.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(if (selected) DiamondProColors.GoldPrimary else Color.Transparent)
+        )
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = leadingIconTint,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.82f),
+            fontSize = 14.5.sp,
+            lineHeight = 19.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (count > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.22f)
+                        else DiamondProColors.SurfaceCard
+                    )
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = count.toString(),
+                    color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -1385,17 +1446,17 @@ fun VodFullDetailScreen(
         val metadataBlock: @Composable (Modifier) -> Unit = { modifier ->
             Column(
                 modifier = modifier,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = title,
                     color = Color.White,
-                    fontSize = if (isCompact) 22.sp else 30.sp,
+                    fontSize = if (isCompact) 24.sp else 34.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = if (isCompact) 27.sp else 35.sp
+                    lineHeight = if (isCompact) 30.sp else 40.sp
                 )
 
-                // Scrollable Metadata Pills Row so compact phones never clip badges
+                // Scrollable Metadata Chips Row
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1422,8 +1483,177 @@ fun VodFullDetailScreen(
                         item {
                             DetailMetaPill(
                                 text = qualityInfo,
-                                bg = Color(0x3338BDF8),
-                                fg = Color(0xFF7DD3FC)
+                                bg = DiamondProColors.GoldPrimary.copy(alpha = 0.16f),
+                                fg = DiamondProColors.GoldPrimary
+                            )
+                        }
+                    }
+                }
+
+                // Prominent Action Buttons Row (Solid Accent Play + Trailer + Favorite + Download)
+                val primaryPlayLabel = if (!isSeries) {
+                    when {
+                        !movieIsWatched && savedResumeMs > 15_000L -> "${tr("Resume", "Reprendre")} (${formatDurationMs(savedResumeMs)})"
+                        movieIsWatched -> tr("Watch Again", "Revoir")
+                        else -> tr("Play", "Lire")
+                    }
+                } else {
+                    smartSeriesAction?.second ?: tr("Play", "Lire")
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!isSeries && movieIsWatched) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(DiamondProColors.EmeraldTint)
+                                .border(1.dp, DiamondProColors.Emerald, RoundedCornerShape(99.dp))
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(15.dp))
+                            Text(tr("Watched", "Vu"), color = DiamondProColors.Emerald, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    } else if (!isSeries && savedResumeMs > 15_000L) {
+                        val durMs = movieProgress?.durationMs ?: 0L
+                        val stoppedLabel = if (durMs > 0L) {
+                            "${tr("Stopped at", "Arrêté à")} ${formatDurationMs(savedResumeMs)} / ${formatDurationMs(durMs)}"
+                        } else {
+                            "${tr("Stopped at", "Arrêté à")} ${formatDurationMs(savedResumeMs)}"
+                        }
+                        Text(
+                            text = stoppedLabel,
+                            color = DiamondProColors.GoldPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else if (isSeries) {
+                        val watchedCount = sortedAllEpisodes.count { watchProgressMap["ep_${it.id}"]?.isCompleted == true }
+                        if (watchedCount > 0) {
+                            Text(
+                                text = "$watchedCount / ${sortedAllEpisodes.size} ${tr("episodes watched", "épisodes vus")}",
+                                color = DiamondProColors.Emerald,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        // Solid Gold Primary Play CTA
+                        Button(
+                            onClick = triggerPrimaryPlay,
+                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.GoldPrimary),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = Color.White)
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF0A0D14), modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = primaryPlayLabel,
+                                color = Color(0xFF0A0D14),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp,
+                                maxLines = 1
+                            )
+                        }
+
+                        // Trailer Button
+                        OutlinedButton(
+                            onClick = launchTrailer,
+                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xCC161B26)),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .diamondFocusable(RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(Icons.Rounded.SmartDisplay, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text(tr("Trailer", "Bande-annonce"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        // Favorite Button
+                        OutlinedButton(
+                            onClick = onToggleFavorite,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (isFavorite) Color(0x44FB7185) else Color(0xCC161B26)
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isFavorite) Color(0xFFFB7185) else Color.White.copy(alpha = 0.22f)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .diamondFocusable(RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = null,
+                                tint = if (isFavorite) Color(0xFFFB7185) else Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = if (isFavorite) tr("Saved", "Favori") else tr("Favorite", "Favori"),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        // Download Button
+                        OutlinedButton(
+                            onClick = triggerPrimaryDownload,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = when (currentDownload?.status) {
+                                    DownloadStatus.COMPLETED -> DiamondProColors.EmeraldTint
+                                    DownloadStatus.DOWNLOADING -> DiamondProColors.GoldTint
+                                    else -> Color(0xCC161B26)
+                                }
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                when (currentDownload?.status) {
+                                    DownloadStatus.COMPLETED -> DiamondProColors.Emerald
+                                    DownloadStatus.DOWNLOADING -> DiamondProColors.GoldPrimary
+                                    else -> Color.White.copy(alpha = 0.22f)
+                                }
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .diamondFocusable(RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(
+                                imageVector = if (currentDownload?.status == DownloadStatus.COMPLETED) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = if (currentDownload?.status == DownloadStatus.COMPLETED) DiamondProColors.Emerald else Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = when (currentDownload?.status) {
+                                    DownloadStatus.COMPLETED -> tr("Offline", "Hors-ligne")
+                                    DownloadStatus.DOWNLOADING -> "${currentDownload?.progressPercent ?: 0}%"
+                                    else -> tr("Download", "Télécharger")
+                                },
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     }
@@ -1437,9 +1667,9 @@ fun VodFullDetailScreen(
                         CircularProgressIndicator(
                             color = DiamondProColors.GoldPrimary,
                             strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
-                        Text(tr("Loading full details...", "Chargement des informations complètes..."), color = DiamondProColors.TextSecondary, fontSize = 12.sp)
+                        Text(tr("Loading full details...", "Chargement des informations complètes..."), color = DiamondProColors.TextSecondary, fontSize = 13.5.sp)
                     }
                 }
 
@@ -1448,8 +1678,8 @@ fun VodFullDetailScreen(
                         Text(
                             text = synopsis,
                             color = Color(0xFFE2E8F0),
-                            fontSize = 13.5.sp,
-                            lineHeight = 21.sp,
+                            fontSize = 15.sp,
+                            lineHeight = 23.sp,
                             maxLines = if (expandSynopsis) Int.MAX_VALUE else 4,
                             overflow = TextOverflow.Ellipsis,
                             onTextLayout = { result ->
@@ -1470,527 +1700,231 @@ fun VodFullDetailScreen(
                                 Text(
                                     text = if (expandSynopsis) tr("Show less", "Voir moins") else tr("Show more", "Voir plus"),
                                     color = DiamondProColors.GoldPrimary,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Icon(
                                     imageVector = if (expandSynopsis) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = null,
                                     tint = DiamondProColors.GoldPrimary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (director.isNotBlank()) DetailKeyValueLine(tr("Director", "Réalisateur"), director)
                     if (cast.isNotBlank()) DetailKeyValueLine(tr("Cast", "Casting"), cast)
                     if (genre.contains(",")) DetailKeyValueLine(tr("Genres", "Genres"), genre)
                     if (country.isNotBlank()) DetailKeyValueLine(tr("Country", "Pays"), country)
                 }
-
-                if (!isSeries) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        if (movieIsWatched) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(DiamondProColors.EmeraldTint)
-                                    .border(1.dp, DiamondProColors.Emerald, RoundedCornerShape(99.dp))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = DiamondProColors.Emerald, modifier = Modifier.size(14.dp))
-                                Text(tr("Watched", "Vu"), color = DiamondProColors.Emerald, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-                            }
-                        } else if (savedResumeMs > 15_000L) {
-                            val durMs = movieProgress?.durationMs ?: 0L
-                            val stoppedLabel = if (durMs > 0L) {
-                                "Stopped at ${formatDurationMs(savedResumeMs)} / ${formatDurationMs(durMs)}"
-                            } else {
-                                "Stopped at ${formatDurationMs(savedResumeMs)}"
-                            }
-                            Text(
-                                text = stoppedLabel,
-                                color = DiamondProColors.NeonCyan,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedButton(
-                                onClick = triggerPrimaryPlay,
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xCC070B14)),
-                                border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
-                                    .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = DiamondProColors.NeonCyan)
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = when {
-                                        !movieIsWatched && savedResumeMs > 15_000L -> "${tr("Resume", "Reprendre")} (${formatDurationMs(savedResumeMs)})"
-                                        movieIsWatched -> tr("Watch Again", "Revoir")
-                                        else -> tr("Watch", "Regarder")
-                                    },
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.sp
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = triggerPrimaryDownload,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
-                                    .diamondFocusable(RoundedCornerShape(12.dp))
-                            ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = when (currentDownload?.status) {
-                                        DownloadStatus.COMPLETED -> tr("Offline", "Hors-ligne")
-                                        DownloadStatus.DOWNLOADING -> "${currentDownload?.progressPercent ?: 0}%"
-                                        else -> tr("Download", "Télécharger")
-                                    },
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                } else if (smartSeriesAction != null) {
-                    // Smart Primary Series Button ("Continue S1 E4" / "Play Next · S1 E5" / "Play S1 E1")
-                    val watchedCount = sortedAllEpisodes.count { watchProgressMap["ep_${it.id}"]?.isCompleted == true }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        if (watchedCount > 0) {
-                            Text(
-                                text = "$watchedCount / ${sortedAllEpisodes.size} episodes watched",
-                                color = DiamondProColors.Emerald,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedButton(
-                                onClick = triggerPrimaryPlay,
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xCC070B14)),
-                                border = BorderStroke(1.25.dp, DiamondProColors.NeonCyan),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = (if (isCompact) Modifier.weight(1f) else Modifier)
-                                    .diamondFocusable(RoundedCornerShape(12.dp), focusedBorderColor = DiamondProColors.NeonCyan)
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = DiamondProColors.NeonCyan, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = smartSeriesAction.second,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.sp,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
 
-        val posterTrailerColumn: @Composable (Boolean) -> Unit = { compactMode ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = if (compactMode) Modifier.fillMaxWidth() else Modifier.width(if (isShortHeight) 136.dp else 170.dp)
+        val posterColumn: @Composable (Boolean) -> Unit = { compactMode ->
+            Box(
+                modifier = if (compactMode) Modifier.fillMaxWidth() else Modifier.width(if (isShortHeight) 150.dp else 205.dp),
+                contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
                     model = posterUrl,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .width(if (compactMode) 142.dp else if (isShortHeight) 128.dp else 164.dp)
+                        .width(if (compactMode) 160.dp else if (isShortHeight) 146.dp else 200.dp)
                         .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                        .shadow(20.dp, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
                         .background(DiamondProColors.SurfaceCard)
                 )
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xCC161B26))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                        .tvFocusableClickable(RoundedCornerShape(10.dp), onClick = launchTrailer)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFFDC2626))
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
-                    }
-                    Text("Watch Trailer", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
             }
         }
 
         val seriesEpisodesSection: @Composable () -> Unit = {
             if (isSeries) {
-            val allEpisodes = seriesDetail?.episodes.orEmpty()
-            val seasons = remember(allEpisodes) {
-                allEpisodes.map { it.seasonNumber }.distinct().sortedBy { it.toIntOrNull() ?: 999 }
-            }
-            val seasonEpisodes = remember(allEpisodes, selectedSeason) {
-                allEpisodes.filter { it.seasonNumber == selectedSeason }
-                    .sortedBy { it.episodeNum.toIntOrNull() ?: 999 }
-            }
+                val allEpisodes = seriesDetail?.episodes.orEmpty()
+                val seasons = remember(allEpisodes) {
+                    allEpisodes.map { it.seasonNumber }.distinct().sortedBy { it.toIntOrNull() ?: 999 }
+                }
+                val seasonEpisodes = remember(allEpisodes, selectedSeason) {
+                    allEpisodes.filter { it.seasonNumber == selectedSeason }
+                        .sortedBy { it.episodeNum.toIntOrNull() ?: 999 }
+                }
 
-            if (seasons.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(seasons) { s ->
-                            val active = s == selectedSeason
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xCC070B14))
-                                    .border(
-                                        width = if (active) 1.5.dp else 1.dp,
-                                        color = if (active) DiamondProColors.NeonCyan else DiamondProColors.BorderSubtle,
-                                        shape = RoundedCornerShape(10.dp)
+                if (seasons.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(seasons) { s ->
+                                val active = s == selectedSeason
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) DiamondProColors.GoldPrimary else Color(0xCC111827))
+                                        .border(
+                                            width = if (active) 0.dp else 1.dp,
+                                            color = if (active) Color.Transparent else DiamondProColors.BorderLight.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .tvFocusableClickable(
+                                            shape = RoundedCornerShape(12.dp),
+                                            focusedBorderColor = DiamondProColors.GoldPrimary,
+                                            onClick = {
+                                                selectedSeason = s
+                                                onSelectedSeasonChange(s)
+                                            }
+                                        )
+                                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "${tr("Season", "Saison")} $s",
+                                        color = if (active) Color(0xFF0A0D14) else Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold
                                     )
-                                    .tvFocusableClickable(
-                                        shape = RoundedCornerShape(10.dp),
-                                        focusedBorderColor = DiamondProColors.NeonCyan,
-                                        onClick = {
-                                            selectedSeason = s
-                                            onSelectedSeasonChange(s)
-                                        }
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = "${tr("Season", "Saison")} $s",
-                                    color = if (active) DiamondProColors.NeonCyan else Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-                    }
-
-                    val displayedEpisodes = remember(seasonEpisodes, visibleEpisodesCap) {
-                        seasonEpisodes.take(visibleEpisodesCap)
-                    }
-
-                    displayedEpisodes.forEach { ep ->
-                        val epDownloadId = "ep_${ep.id}"
-                        val epDownload = downloads.find { it.id == epDownloadId }
-                        val epProgress = watchProgressMap[epDownloadId]
-                        val epFallbackResume = watchProgressMs[epDownloadId] ?: 0L
-                        EpisodeCardRow(
-                            seriesTitle = title,
-                            episode = ep,
-                            posterFallback = posterUrl,
-                            downloadState = epDownload,
-                            watchProgress = epProgress,
-                            fallbackResumeMs = epFallbackResume,
-                            isCompact = isCompact,
-                            onPlay = {
-                                val offlineUri = epDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
-                                    ?.let { File(it.localFilePath).toURI().toString() }
-                                syncEpisodeQueueForItem(epDownloadId)
-                                requestPlayWithResumeCheck(
-                                    playTitle = "$title · S${ep.seasonNumber}E${ep.episodeNum}",
-                                    playSubtitle = ep.title,
-                                    playUrl = offlineUri ?: ep.streamUrl,
-                                    itemId = epDownloadId,
-                                    seriesId = vod.id,
-                                    itemPosterUrl = ep.thumbnailUrl.ifBlank { posterUrl }
-                                )
-                            },
-                            onDownload = {
-                                if (epDownload?.status == DownloadStatus.COMPLETED) {
-                                    onOpenDownloads()
-                                } else {
-                                    val started = onStartDownload(
-                                        epDownloadId,
-                                        "$title - S${ep.seasonNumber}E${ep.episodeNum}",
-                                        ep.title,
-                                        "series",
-                                        ep.thumbnailUrl.ifBlank { posterUrl },
-                                        ep.streamUrl
-                                    )
-                                    Toast.makeText(
-                                        context,
-                                        if (started) "${trLang(detailLang, "Download started", "Téléchargement démarré")} S${ep.seasonNumber}E${ep.episodeNum}"
-                                        else trLang(detailLang, "Already downloading or saved", "Déjà en cours ou téléchargé"),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
                                 }
                             }
-                        )
-                    }
+                        }
 
-                    if (seasonEpisodes.size > visibleEpisodesCap) {
-                        Button(
-                            onClick = { visibleEpisodesCap += 50 },
-                            colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceCard),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().diamondFocusable(RoundedCornerShape(10.dp))
-                        ) {
-                            Text(
-                                text = tr(
-                                    "Show more episodes (${seasonEpisodes.size - visibleEpisodesCap} remaining)",
-                                    "Afficher plus d'épisodes (${seasonEpisodes.size - visibleEpisodesCap} restants)"
-                                ),
-                                color = DiamondProColors.GoldPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                        val displayedEpisodes = remember(seasonEpisodes, visibleEpisodesCap) {
+                            seasonEpisodes.take(visibleEpisodesCap)
+                        }
+
+                        displayedEpisodes.forEach { ep ->
+                            val epDownloadId = "ep_${ep.id}"
+                            val epDownload = downloads.find { it.id == epDownloadId }
+                            val epProgress = watchProgressMap[epDownloadId]
+                            val epFallbackResume = watchProgressMs[epDownloadId] ?: 0L
+                            EpisodeCardRow(
+                                seriesTitle = title,
+                                episode = ep,
+                                posterFallback = posterUrl,
+                                downloadState = epDownload,
+                                watchProgress = epProgress,
+                                fallbackResumeMs = epFallbackResume,
+                                isCompact = isCompact,
+                                onPlay = {
+                                    val offlineUri = epDownload?.takeIf { it.status == DownloadStatus.COMPLETED }
+                                        ?.let { File(it.localFilePath).toURI().toString() }
+                                    syncEpisodeQueueForItem(epDownloadId)
+                                    requestPlayWithResumeCheck(
+                                        playTitle = "$title · S${ep.seasonNumber}E${ep.episodeNum}",
+                                        playSubtitle = ep.title,
+                                        playUrl = offlineUri ?: ep.streamUrl,
+                                        itemId = epDownloadId,
+                                        seriesId = vod.id,
+                                        itemPosterUrl = ep.thumbnailUrl.ifBlank { posterUrl }
+                                    )
+                                },
+                                onDownload = {
+                                    if (epDownload?.status == DownloadStatus.COMPLETED) {
+                                        onOpenDownloads()
+                                    } else {
+                                        val started = onStartDownload(
+                                            epDownloadId,
+                                            "$title - S${ep.seasonNumber}E${ep.episodeNum}",
+                                            ep.title,
+                                            "series",
+                                            ep.thumbnailUrl.ifBlank { posterUrl },
+                                            ep.streamUrl
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            if (started) "${trLang(detailLang, "Download started", "Téléchargement démarré")} S${ep.seasonNumber}E${ep.episodeNum}"
+                                            else trLang(detailLang, "Already downloading or saved", "Déjà en cours ou téléchargé"),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
                             )
                         }
+
+                        if (seasonEpisodes.size > visibleEpisodesCap) {
+                            Button(
+                                onClick = { visibleEpisodesCap += 50 },
+                                colors = ButtonDefaults.buttonColors(containerColor = DiamondProColors.SurfaceCard),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().diamondFocusable(RoundedCornerShape(12.dp))
+                            ) {
+                                Text(
+                                    text = tr(
+                                        "Show more episodes (${seasonEpisodes.size - visibleEpisodesCap} remaining)",
+                                        "Afficher plus d'épisodes (${seasonEpisodes.size - visibleEpisodesCap} restants)"
+                                    ),
+                                    color = DiamondProColors.GoldPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
+                } else if (!loading) {
+                    Text(
+                        text = tr("No episodes found on server for this series.", "Aucun épisode trouvé sur le serveur pour cette série."),
+                        color = DiamondProColors.TextSecondary,
+                        fontSize = 14.sp
+                    )
                 }
-            } else if (!loading) {
-                Text(
-                    text = tr("No episodes found on server for this series.", "Aucun épisode trouvé sur le serveur pour cette série."),
-                    color = DiamondProColors.TextSecondary,
-                    fontSize = 13.sp
-                )
-            }
             }
         }
 
-        if (isCompact) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Top Action Bar for Mobile Portrait
-                Row(
+        // Clean full-bleed scrollable detail canvas with top-left circular Back button
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isCompact) 14.dp else 28.dp, vertical = if (isShortHeight) 10.dp else 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xAA04060C))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xCC111827))
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                        .tvFocusableClickable(shape = CircleShape, focusedScale = 1.08f, onClick = onBack),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xAA161A26))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            .tvFocusableClickable(shape = CircleShape, onClick = onBack),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(19.dp))
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(if (isFavorite) Color(0x55FB7185) else Color(0xAA161A26))
-                                .border(1.dp, if (isFavorite) Color(0xFFFB7185) else Color.White.copy(alpha = 0.18f), CircleShape)
-                                .tvFocusableClickable(shape = CircleShape, onClick = onToggleFavorite),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = "Favorite",
-                                tint = if (isFavorite) Color(0xFFFB7185) else Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when (currentDownload?.status) {
-                                        DownloadStatus.COMPLETED -> DiamondProColors.EmeraldTint
-                                        DownloadStatus.DOWNLOADING -> DiamondProColors.GoldTint
-                                        else -> Color(0xAA161A26)
-                                    }
-                                )
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .tvFocusableClickable(shape = CircleShape, onClick = triggerPrimaryDownload),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            when (currentDownload?.status) {
-                                DownloadStatus.COMPLETED -> Icon(Icons.Rounded.DownloadDone, contentDescription = "Saved", tint = DiamondProColors.Emerald, modifier = Modifier.size(18.dp))
-                                DownloadStatus.DOWNLOADING -> Text("${currentDownload?.progressPercent ?: 0}%", color = DiamondProColors.GoldPrimary, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-                                else -> Icon(Icons.Rounded.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xCC070B14))
-                                .border(1.5.dp, DiamondProColors.NeonCyan, CircleShape)
-                                .tvFocusableClickable(shape = CircleShape, onClick = triggerPrimaryPlay),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = DiamondProColors.NeonCyan, modifier = Modifier.size(22.dp))
-                        }
-                    }
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = tr("Back", "Retour"), tint = Color.White, modifier = Modifier.size(22.dp))
                 }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    posterTrailerColumn(true)
-                    metadataBlock(Modifier.fillMaxWidth())
-                    seriesEpisodesSection()
-                }
+                Text(
+                    text = tr("Back", "Retour"),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable(onClick = onBack)
+                )
             }
-        } else {
-            val isShortHeightDetail = rememberIsShortHeightPhone()
-            Row(modifier = Modifier.fillMaxSize()) {
-                // Left Vertical Action Rail matching Screenshot 3
-                Column(
-                    modifier = Modifier
-                        .width(if (isShortHeightDetail) 64.dp else 74.dp)
-                        .fillMaxHeight()
-                        .background(Color(0x9904060C))
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = if (isShortHeightDetail) 12.dp else 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isShortHeightDetail) 14.dp else 24.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xAA161A26))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            .tvFocusableClickable(CircleShape, focusedScale = 1.08f, onClick = onBack),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
-                    }
 
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(if (isFavorite) Color(0x55FB7185) else Color(0xAA161A26))
-                                .border(
-                                    1.dp,
-                                    if (isFavorite) Color(0xFFFB7185) else Color.White.copy(alpha = 0.18f),
-                                    CircleShape
-                                )
-                                .tvFocusableClickable(CircleShape, focusedScale = 1.08f, onClick = onToggleFavorite),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = "Favorite",
-                                tint = if (isFavorite) Color(0xFFFB7185) else Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xCC070B14))
-                                .border(1.5.dp, DiamondProColors.NeonCyan, CircleShape)
-                                .tvFocusableClickable(
-                                    shape = CircleShape,
-                                    focusedScale = 1.10f,
-                                    focusedBorderColor = DiamondProColors.NeonCyan,
-                                    onClick = triggerPrimaryPlay
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = DiamondProColors.NeonCyan, modifier = Modifier.size(28.dp))
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when (currentDownload?.status) {
-                                        DownloadStatus.COMPLETED -> DiamondProColors.EmeraldTint
-                                        DownloadStatus.DOWNLOADING -> DiamondProColors.GoldTint
-                                        else -> Color(0xAA161A26)
-                                    }
-                                )
-                                .border(
-                                    1.dp,
-                                    when (currentDownload?.status) {
-                                        DownloadStatus.COMPLETED -> DiamondProColors.Emerald
-                                        DownloadStatus.DOWNLOADING -> DiamondProColors.GoldPrimary
-                                        else -> Color.White.copy(alpha = 0.18f)
-                                    },
-                                    CircleShape
-                                )
-                                .tvFocusableClickable(CircleShape, focusedScale = 1.08f, onClick = triggerPrimaryDownload),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            when (currentDownload?.status) {
-                                DownloadStatus.COMPLETED -> Icon(Icons.Rounded.DownloadDone, contentDescription = "Saved", tint = DiamondProColors.Emerald, modifier = Modifier.size(20.dp))
-                                DownloadStatus.DOWNLOADING -> Text("${currentDownload?.progressPercent ?: 0}%", color = DiamondProColors.GoldPrimary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                                else -> Icon(Icons.Rounded.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-
-                    if (!isShortHeightDetail) {
-                        Spacer(Modifier.height(40.dp))
-                    }
-                }
-
-                // Main Scrollable Content Area (Tablet / TV / Landscape Phone)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            horizontal = if (isShortHeightDetail) 18.dp else 28.dp,
-                            vertical = if (isShortHeightDetail) 14.dp else 24.dp
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = if (isCompact) 16.dp else 36.dp,
+                        vertical = if (isShortHeight) 8.dp else 12.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                if (isCompact) {
+                    posterColumn(true)
+                    metadataBlock(Modifier.fillMaxWidth())
+                } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(32.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        metadataBlock(Modifier.weight(1f).padding(end = 24.dp))
-                        posterTrailerColumn(false)
+                        posterColumn(false)
+                        metadataBlock(Modifier.weight(1f))
                     }
-                    seriesEpisodesSection()
                 }
+                seriesEpisodesSection()
+                Spacer(Modifier.height(24.dp))
             }
         }
         // Resume or Start Over Dialog (Dark Cyan UI + TV/Fire TV auto-focus)
@@ -2450,26 +2384,26 @@ private fun EpisodeCardRow(
 @Composable
 private fun DetailMetaPill(
     text: String,
-    bg: Color = Color(0xBB161C2B),
+    bg: Color = Color(0xCC161C2B),
     fg: Color = Color(0xFFE2E8F0)
 ) {
     if (text.isBlank()) return
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(text = text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(text = text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun DetailKeyValueLine(label: String, value: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("$label :", color = DiamondProColors.GoldPrimary, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = DiamondProColors.TextSecondary, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("$label :", color = DiamondProColors.GoldPrimary, fontSize = 13.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = DiamondProColors.TextSecondary, fontSize = 13.5.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 

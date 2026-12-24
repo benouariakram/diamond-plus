@@ -74,6 +74,8 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.diamondplus.player.R
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
@@ -84,6 +86,7 @@ import com.diamondplus.player.ui.theme.DiamondProColors
 import com.diamondplus.player.ui.theme.DiamondSearchBar
 import com.diamondplus.player.ui.theme.ImmersiveDialogBars
 import com.diamondplus.player.ui.theme.LocalAppLanguage
+import com.diamondplus.player.ui.theme.LocalAppearancePrefs
 import com.diamondplus.player.ui.theme.applyImmersiveStickyBars
 import com.diamondplus.player.ui.theme.tr
 import com.diamondplus.player.ui.theme.trLang
@@ -91,6 +94,9 @@ import com.diamondplus.player.ui.theme.tvFocusableClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private fun swapLiveExtension(url: String): String? {
     val clean = url.trim()
@@ -1196,26 +1202,36 @@ fun Media3FullscreenPlayer(
                     }
                 }
             }
+            val activeChanOrdinal = remember(filteredZapChannels, streamUrl) {
+                val idx = filteredZapChannels.indexOfFirst { it.streamUrl == streamUrl }
+                if (idx >= 0) idx + 1 else 0
+            }
 
             Row(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth(0.68f)
-                        .background(Color(0xEB070B14))
-                        .border(1.dp, DiamondProColors.NeonCyan.copy(alpha = 0.45f))
+                        .fillMaxWidth(0.70f)
+                        .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
+                        .background(Color(0xF2080B13))
+                        .border(
+                            1.dp,
+                            DiamondProColors.BorderLight.copy(alpha = 0.6f),
+                            RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+                        )
                         .pointerInput(Unit) { detectTapGestures { /* absorb taps inside drawer */ } }
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // Quick Categories Column (Left)
-                    Column(modifier = Modifier.weight(0.40f).fillMaxHeight()) {
+                    Column(modifier = Modifier.weight(0.38f).fillMaxHeight()) {
                         Text(
                             tr("CATEGORIES", "CATÉGORIES"),
-                            color = DiamondProColors.NeonCyan,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            color = DiamondProColors.GoldPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier.padding(bottom = 12.dp, start = 4.dp)
                         )
                         LazyColumn(
                             state = catListState,
@@ -1225,7 +1241,7 @@ fun Media3FullscreenPlayer(
                             itemsIndexed(drawerCategories, key = { _, cat -> cat.id }) { idx, cat ->
                                 val selected = cat.id == activeZapCategoryId
                                 val isFocusEntry = idx == focusCatIndex
-                                Box(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .then(if (isFocusEntry) Modifier.focusRequester(quickZapCategoryFocusRequester) else Modifier)
@@ -1234,15 +1250,15 @@ fun Media3FullscreenPlayer(
                                                 right = quickZapChannelFocusRequester
                                             }
                                         }
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selected) DiamondProColors.GoldTint else Color(0xCC0F172A))
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.16f) else Color(0xCC111726))
                                         .border(
-                                            1.5.dp,
-                                            if (selected) DiamondProColors.NeonCyan else Color.Transparent,
-                                            RoundedCornerShape(8.dp)
+                                            1.dp,
+                                            if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.65f) else Color.Transparent,
+                                            RoundedCornerShape(12.dp)
                                         )
                                         .tvFocusableClickable(
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = RoundedCornerShape(12.dp),
                                             focusedScale = 1.02f
                                         ) {
                                             if (onZapCategoryChange != null) {
@@ -1254,55 +1270,91 @@ fun Media3FullscreenPlayer(
                                                 runCatching { chanListState.scrollToItem(0) }
                                             }
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.5.dp)
+                                            .height(18.dp)
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(if (selected) DiamondProColors.GoldPrimary else Color.Transparent)
+                                    )
                                     Text(
                                         text = cat.name,
-                                        color = if (selected) DiamondProColors.NeonCyan else Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.82f),
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
                         }
                     }
 
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(DiamondProColors.BorderSubtle.copy(alpha = 0.65f))
+                    )
+
                     // Quick Channels + Search Column (Right)
                     Column(
-                        modifier = Modifier.weight(0.60f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.weight(0.62f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "${tr("QUICK ZAP", "ZAPPING RAPIDE")} (${filteredZapChannels.size})",
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = drawerCategories.find { it.id == activeZapCategoryId }?.name
+                                        ?: tr("Channels", "Chaînes"),
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (activeChanOrdinal > 0) "$activeChanOrdinal / ${filteredZapChannels.size}"
+                                    else "${filteredZapChannels.size}",
+                                    color = DiamondProColors.TextSecondary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC161E2E))
+                                    .border(1.dp, DiamondProColors.BorderLight.copy(alpha = 0.5f), CircleShape)
                                     .focusProperties {
                                         if (drawerCategories.isNotEmpty()) {
                                             left = quickZapCategoryFocusRequester
                                         }
                                     }
                                     .tvFocusableClickable(
-                                        shape = RoundedCornerShape(6.dp),
-                                        focusedScale = 1.02f
-                                    ) { showQuickZap = false }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        shape = CircleShape,
+                                        focusedScale = 1.06f
+                                    ) { showQuickZap = false },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    tr("Close ✕", "Fermer ✕"),
-                                    color = DiamondProColors.TextSecondary,
-                                    fontSize = 11.sp
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = tr("Close", "Fermer"),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -1317,7 +1369,7 @@ fun Media3FullscreenPlayer(
                             },
                             placeholder = tr("Search channel...", "Rechercher une chaîne..."),
                             modifier = Modifier.fillMaxWidth(),
-                            height = 40.dp
+                            height = 44.dp
                         )
                         if (filteredZapChannels.isEmpty()) {
                             Box(
@@ -1332,13 +1384,13 @@ fun Media3FullscreenPlayer(
                                         "Aucune chaîne dans cette catégorie.\nUtilisez ◀ pour changer de catégorie."
                                     ),
                                     color = DiamondProColors.TextSecondary,
-                                    fontSize = 12.sp
+                                    fontSize = 14.sp
                                 )
                             }
                         } else {
                             LazyColumn(
                                 state = chanListState,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 itemsIndexed(filteredZapChannels, key = { _, ch -> ch.id }) { idx, ch ->
@@ -1353,41 +1405,98 @@ fun Media3FullscreenPlayer(
                                                     left = quickZapCategoryFocusRequester
                                                 }
                                             }
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (active) DiamondProColors.GoldTint else Color(0xCC0F172A))
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (active) DiamondProColors.GoldPrimary.copy(alpha = 0.16f) else Color(0xCC111726))
                                             .border(
-                                                1.5.dp,
-                                                if (active) DiamondProColors.NeonCyan else Color.Transparent,
-                                                RoundedCornerShape(8.dp)
+                                                1.25.dp,
+                                                if (active) DiamondProColors.GoldPrimary else DiamondProColors.BorderSubtle.copy(alpha = 0.45f),
+                                                RoundedCornerShape(12.dp)
                                             )
                                             .tvFocusableClickable(
-                                                shape = RoundedCornerShape(8.dp),
+                                                shape = RoundedCornerShape(12.dp),
                                                 focusedScale = 1.02f
                                             ) {
                                                 onSelectChannelFromDrawer(ch)
                                                 showQuickZap = false
                                             }
-                                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
-                                            text = ch.name,
-                                            color = if (active) DiamondProColors.NeonCyan else Color.White,
-                                            fontSize = 12.sp,
-                                            lineHeight = 16.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                            text = "${idx + 1}",
+                                            color = if (active) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.widthIn(min = 24.dp)
                                         )
-                                        if (active) {
-                                            Icon(
-                                                Icons.Rounded.PlayArrow,
-                                                contentDescription = null,
-                                                tint = DiamondProColors.NeonCyan,
-                                                modifier = Modifier.size(16.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 44.dp, height = 34.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0xFF0A0E17))
+                                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (ch.logoUrl.isNotBlank()) {
+                                                AsyncImage(
+                                                    model = ch.logoUrl,
+                                                    contentDescription = ch.name,
+                                                    contentScale = ContentScale.Fit,
+                                                    modifier = Modifier.fillMaxSize().padding(3.dp)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.LiveTv,
+                                                    contentDescription = null,
+                                                    tint = DiamondProColors.TextMuted,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = ch.name,
+                                                color = if (active) DiamondProColors.GoldPrimary else Color.White,
+                                                fontSize = 15.sp,
+                                                lineHeight = 19.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
+                                            if (ch.currentProgramTitle.isNotBlank()) {
+                                                Text(
+                                                    text = ch.currentProgramTitle,
+                                                    color = DiamondProColors.TextSecondary,
+                                                    fontSize = 12.5.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (active) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.GraphicEq,
+                                                    contentDescription = null,
+                                                    tint = DiamondProColors.GoldPrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(Color(0xFFDC2626))
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1401,7 +1510,7 @@ fun Media3FullscreenPlayer(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .background(Color(0x44000000))
+                        .background(Color(0x55000000))
                         .pointerInput(Unit) {
                             detectTapGestures { showQuickZap = false }
                         }
@@ -1430,6 +1539,18 @@ fun Media3FullscreenPlayer(
             }
         }
 
+        // Live OSD clock respecting user 12h / 24h preference
+        val appearancePrefs = LocalAppearancePrefs.current
+        var osdClockText by remember { mutableStateOf("") }
+        LaunchedEffect(appearancePrefs.timeFormat, controlsVisible) {
+            val pattern = if (appearancePrefs.timeFormat.equals("12h", ignoreCase = true)) "hh:mm a" else "HH:mm"
+            val fmt = SimpleDateFormat(pattern, Locale.getDefault())
+            while (controlsVisible) {
+                osdClockText = fmt.format(Date())
+                delay(15_000L)
+            }
+        }
+
         // MAIN TRANSPARENT OSD OVERLAY (Hidden automatically in PiP mode or when locked)
         AnimatedVisibility(
             visible = controlsVisible && !showQuickZap && !isInPipMode && !controlsLocked,
@@ -1442,76 +1563,114 @@ fun Media3FullscreenPlayer(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                Color(0xCC070B14),
-                                Color.Transparent,
-                                Color(0xE6070B14)
+                            colorStops = arrayOf(
+                                0.0f to Color(0xD905070D),
+                                0.28f to Color.Transparent,
+                                0.62f to Color.Transparent,
+                                1.0f to Color(0xEC05070D)
                             )
                         )
                     )
-                    .padding(horizontal = 24.dp, vertical = 18.dp)
+                    .padding(horizontal = 28.dp, vertical = 22.dp)
             ) {
-                // Top Info + EPG Bar + Top Action Buttons (Chaînes, Verrou, PiP)
+                val topRowDownTarget = if (hasVodSeekbar) seekbarFocusRequester else pauseFocusRequester
+
+                // TOP OSD BAR: Back circle + Title + LIVE/HW badge on left, Clock + Quick actions on right
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier.weight(1f).padding(end = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xCC111726))
+                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                .focusProperties { down = topRowDownTarget }
+                                .tvFocusableClickable(CircleShape, focusedScale = 1.08f) {
+                                    saveProgressNow()
+                                    onExit()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowBack,
+                                contentDescription = tr("Back", "Retour"),
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
                         Text(
                             text = title,
                             color = Color.White,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                        val epgTitle = epgNowNext?.currentTitle?.takeIf { it.isNotBlank() } ?: epgSubtitle
-                        val timeRange = epgNowNext?.currentTimeRange.orEmpty()
-                        Text(
-                            text = listOfNotNull(
-                                epgTitle.takeIf { it.isNotBlank() },
-                                timeRange.takeIf { it.isNotBlank() },
-                                if (softwareMode) "SW" else "HW",
-                                aspectMode.label
-                            ).joinToString(" · "),
-                            color = DiamondProColors.NeonCyan,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (epgNowNext != null && epgNowNext.progressFraction > 0f) {
-                            LinearProgressIndicator(
-                                progress = { epgNowNext.progressFraction },
-                                color = DiamondProColors.NeonCyan,
-                                trackColor = Color.White.copy(alpha = 0.2f),
+
+                        if (isLiveTv) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 modifier = Modifier
-                                    .fillMaxWidth(0.55f)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(99.dp))
-                            )
-                            if (epgNowNext.nextTitle.isNotBlank()) {
-                                Text(
-                                    text = "${tr("Up Next", "À suivre")} (${epgNowNext.nextStartTime}): ${epgNowNext.nextTitle}",
-                                    color = DiamondProColors.TextSecondary,
-                                    fontSize = 11.sp
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFDC2626))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
                                 )
+                                Text("LIVE", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
                             }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xBB161E2E))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "${if (softwareMode) "SW" else "HW"} · ${aspectMode.label}",
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
 
-                    val topRowDownTarget = if (hasVodSeekbar) seekbarFocusRequester else pauseFocusRequester
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (osdClockText.isNotEmpty()) {
+                            Text(
+                                text = osdClockText,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(end = 4.dp)
+                            )
+                        }
                         if (isLiveTv) {
                             PlayerControlButton(
                                 icon = Icons.Rounded.List,
-                                label = tr("Channels (OK)", "Chaînes (OK)"),
+                                label = tr("Channels", "Chaînes"),
                                 modifier = Modifier.focusProperties { down = topRowDownTarget },
                                 onClick = {
                                     showQuickZap = true
@@ -1539,13 +1698,66 @@ fun Media3FullscreenPlayer(
                     }
                 }
 
-                // Bottom Controls + Focus-Safe TV Seekbar
+                // BOTTOM OSD: Program EPG / Seekbar + Action Bar
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (isLiveTv) {
+                        val epgTitle = epgNowNext?.currentTitle?.takeIf { it.isNotBlank() } ?: epgSubtitle
+                        val timeRange = epgNowNext?.currentTimeRange.orEmpty()
+                        if (epgTitle.isNotBlank() || timeRange.isNotBlank()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Bottom
+                                ) {
+                                    Text(
+                                        text = epgTitle.ifBlank { title },
+                                        color = Color.White,
+                                        fontSize = 21.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 14.dp)
+                                    )
+                                    if (timeRange.isNotBlank()) {
+                                        Text(
+                                            text = timeRange,
+                                            color = DiamondProColors.GoldPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                if (epgNowNext != null && epgNowNext.progressFraction > 0f) {
+                                    LinearProgressIndicator(
+                                        progress = { epgNowNext.progressFraction },
+                                        color = DiamondProColors.GoldPrimary,
+                                        trackColor = Color.White.copy(alpha = 0.22f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(99.dp))
+                                    )
+                                    if (epgNowNext.nextTitle.isNotBlank()) {
+                                        Text(
+                                            text = "${tr("Up Next", "À suivre")} (${epgNowNext.nextStartTime}): ${epgNowNext.nextTitle}",
+                                            color = DiamondProColors.TextSecondary,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (hasVodSeekbar) {
                         TvPlayerSeekbar(
                             currentPositionMs = currentPosMs,
@@ -1569,8 +1781,8 @@ fun Media3FullscreenPlayer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PlayerControlButton(
@@ -1670,16 +1882,6 @@ fun Media3FullscreenPlayer(
                             onClick = {
                                 softwareMode = !softwareMode
                                 lastInteractionTick += 1
-                            }
-                        )
-
-                        PlayerControlButton(
-                            icon = Icons.Rounded.ArrowBack,
-                            label = tr("Back", "Retour"),
-                            modifier = Modifier.focusProperties { up = bottomRowUpTarget },
-                            onClick = {
-                                saveProgressNow()
-                                onExit()
                             }
                         )
                     }
@@ -1797,36 +1999,37 @@ private fun PlayerControlButton(
     )
     val shape = RoundedCornerShape(12.dp)
     val bgColor = when {
-        isPrimary -> DiamondProColors.NeonCyan
+        isPrimary -> DiamondProColors.GoldPrimary
         isHighlighted && accentHighlightColor != null -> accentHighlightColor.copy(alpha = 0.24f)
-        isFocused -> Color(0xE60F172A)
-        else -> Color(0xCC0F172A)
+        isFocused -> Color(0xEB151E30)
+        else -> Color(0xCC101624)
     }
     val borderColor = when {
-        isFocused -> DiamondProColors.NeonCyan
-        isPrimary -> DiamondProColors.NeonCyan
+        isFocused -> DiamondProColors.GoldPrimary
+        isPrimary -> DiamondProColors.GoldPrimary
         isHighlighted && accentHighlightColor != null -> accentHighlightColor
         else -> Color.White.copy(alpha = 0.20f)
     }
     val borderWidth = if (isFocused) 2.5.dp else if (isHighlighted) 1.5.dp else 1.dp
-    val contentColor = if (isPrimary) Color(0xFF070B14) else Color.White
+    val contentColor = if (isPrimary) Color(0xFF0A0D14) else Color.White
     val resolvedIconTint = when {
-        isPrimary -> Color(0xFF070B14)
+        isPrimary -> Color(0xFF0A0D14)
         accentHighlightColor != null -> accentHighlightColor
-        isFocused -> DiamondProColors.NeonCyan
+        isFocused -> DiamondProColors.GoldPrimary
         else -> Color.White
     }
 
     Row(
         modifier = modifier
+            .height(44.dp)
             .scale(scale)
             .then(
                 if (isFocused) {
                     Modifier.shadow(
                         elevation = 14.dp,
                         shape = shape,
-                        ambientColor = DiamondProColors.NeonCyan,
-                        spotColor = DiamondProColors.NeonCyan
+                        ambientColor = DiamondProColors.GoldPrimary,
+                        spotColor = DiamondProColors.GoldPrimary
                     )
                 } else {
                     Modifier
@@ -1852,20 +2055,20 @@ private fun PlayerControlButton(
                 }
             }
             .clickable(onClick = onClick)
-            .padding(horizontal = if (isPrimary) 14.dp else 11.dp, vertical = 9.dp),
+            .padding(horizontal = if (isPrimary) 18.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = resolvedIconTint,
-            modifier = Modifier.size(if (isPrimary) 18.dp else 15.dp)
+            modifier = Modifier.size(if (isPrimary) 20.dp else 18.dp)
         )
         Text(
             text = label,
             color = contentColor,
-            fontSize = 12.sp,
+            fontSize = 13.5.sp,
             fontWeight = if (isPrimary || isFocused || isHighlighted) FontWeight.ExtraBold else FontWeight.SemiBold,
             maxLines = 1
         )
@@ -1904,20 +2107,20 @@ private fun TvPlayerSeekbar(
     ) {
         Text(
             text = formatDurationMs(currentPositionMs),
-            color = if (isFocused) DiamondProColors.NeonCyan else Color.White,
-            fontSize = 12.sp,
+            color = if (isFocused) DiamondProColors.GoldPrimary else Color.White,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.Bold
         )
 
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(30.dp)
+                .height(34.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (isFocused) Color(0x2600E5FF) else Color.Transparent)
+                .background(if (isFocused) DiamondProColors.GoldPrimary.copy(alpha = 0.16f) else Color.Transparent)
                 .border(
                     width = if (isFocused) 2.dp else 0.dp,
-                    color = if (isFocused) DiamondProColors.NeonCyan else Color.Transparent,
+                    color = if (isFocused) DiamondProColors.GoldPrimary else Color.Transparent,
                     shape = RoundedCornerShape(10.dp)
                 )
                 .focusRequester(seekbarFocusRequester)
@@ -1987,34 +2190,30 @@ private fun TvPlayerSeekbar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isFocused) 7.dp else 5.dp)
+                    .height(if (isFocused) 7.dp else 5.5.dp)
                     .clip(RoundedCornerShape(99.dp))
                     .background(Color.White.copy(alpha = 0.25f))
             ) {
-                // Active Neon Cyan filled progress bar
+                // Active accent filled progress bar
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(fraction)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(DiamondProColors.NeonCyan, DiamondProColors.NeonIndigo, DiamondProColors.NeonFuchsia)
-                            )
-                        )
+                        .background(DiamondProColors.GoldPrimary)
                 )
             }
 
             // Thumb dot positioned accurately along track
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val thumbSize = if (isFocused) 16.dp else 12.dp
+                val thumbSize = if (isFocused) 18.dp else 14.dp
                 val offsetX = ((maxWidth - thumbSize) * fraction).coerceAtLeast(0.dp)
                 Box(
                     modifier = Modifier
                         .offset(x = offsetX)
                         .size(thumbSize)
-                        .shadow(if (isFocused) 10.dp else 4.dp, CircleShape, ambientColor = DiamondProColors.NeonCyan, spotColor = DiamondProColors.NeonCyan)
+                        .shadow(if (isFocused) 10.dp else 4.dp, CircleShape, ambientColor = DiamondProColors.GoldPrimary, spotColor = DiamondProColors.GoldPrimary)
                         .clip(CircleShape)
-                        .background(DiamondProColors.NeonCyan)
+                        .background(DiamondProColors.GoldPrimary)
                         .border(2.dp, Color.White, CircleShape)
                 )
             }
@@ -2023,7 +2222,7 @@ private fun TvPlayerSeekbar(
         Text(
             text = formatDurationMs(durationMs),
             color = DiamondProColors.TextSecondary,
-            fontSize = 12.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium
         )
     }
