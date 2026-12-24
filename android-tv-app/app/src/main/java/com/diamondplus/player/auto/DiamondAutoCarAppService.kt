@@ -1,6 +1,7 @@
 package com.diamondplus.player.auto
 
 import android.content.Intent
+import android.graphics.Rect
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.car.app.AppManager
@@ -29,12 +30,14 @@ import com.diamondplus.player.R
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.session.MediaSession
 import com.diamondplus.player.data.local.CategoryEntity
 import com.diamondplus.player.data.local.ChannelEntity
 import com.diamondplus.player.data.local.DiamondMediaDao
@@ -116,11 +119,14 @@ class DiamondCarSession(
     val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var exoPlayer: ExoPlayer? = null
+    private var carMediaSession: MediaSession? = null
     private var activeSurface: Surface? = null
     private var queue: List<CarPlayableItem> = emptyList()
     private var currentIndex: Int = -1
     private var isZoomFill: Boolean = true
+    private var useSoftwareDecoder: Boolean = false
     private var lastSwappedId: String? = null
+    private var retriedSoftwareId: String? = null
     private var playerScreenListener: (() -> Unit)? = null
 
     val currentItem: CarPlayableItem?
@@ -132,28 +138,46 @@ class DiamondCarSession(
     val isFillMode: Boolean
         get() = isZoomFill
 
+    fun reattachVideoSurface() {
+        val surface = activeSurface ?: return
+        val player = exoPlayer ?: return
+        runCatching {
+            player.videoScalingMode = if (isZoomFill) {
+                C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+            } else {
+                C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+            }
+            player.setVideoSurface(surface)
+        }
+    }
+
     private val surfaceCallback = object : SurfaceCallback {
         override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
-            val surface = surfaceContainer.surface
-            activeSurface = surface
-            val player = exoPlayer
-            if (player != null && surface != null) {
-                runCatching {
-                    player.videoScalingMode = if (isZoomFill) {
-                        C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-                    } else {
-                        C.VIDEO_SCALING_MODE_SCALE_TO_FIT
-                    }
-                    player.setVideoSurface(surface)
-                }
+            sessionScope.launch(Dispatchers.Main.immediate) {
+                activeSurface = surfaceContainer.surface
+                reattachVideoSurface()
+            }
+        }
+
+        override fun onVisibleAreaChanged(visibleArea: Rect) {
+            sessionScope.launch(Dispatchers.Main.immediate) {
+                reattachVideoSurface()
+            }
+        }
+
+        override fun onStableAreaChanged(stableArea: Rect) {
+            sessionScope.launch(Dispatchers.Main.immediate) {
+                reattachVideoSurface()
             }
         }
 
         override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
-            if (activeSurface == surfaceContainer.surface) {
-                activeSurface = null
+            sessionScope.launch(Dispatchers.Main.immediate) {
+                if (activeSurface == surfaceContainer.surface) {
+                    activeSurface = null
+                }
+                runCatching { exoPlayer?.setVideoSurface(null) }
             }
-            runCatching { exoPlayer?.setVideoSurface(null) }
         }
     }
 
@@ -168,15 +192,21 @@ class DiamondCarSession(
         return CarHomeScreen(carContext, this)
     }
 
-    override fun onDestroy(owner: LifecycleOwner) {
-        playerScreenListener = null
-        activeSurface = null
+    private fun releasePlayerAndSession() {
+        runCatching { carMediaSession?.release() }
+        carMediaSession = null
         runCatching {
             exoPlayer?.setVideoSurface(null)
             exoPlayer?.stop()
             exoPlayer?.release()
         }
         exoPlayer = null
+    }
+
+    override fun onDestroy(owner: LifecycleOwner) {
+        playerScreenListener = null
+        activeSurface = null
+        releasePlayerAndSession()
         sessionScope.cancel()
         super.onDestroy(owner)
     }
@@ -205,6 +235,13 @@ class DiamondCarSession(
         }
     }
 
+    private fun isDecoderError(error: PlaybackException): Boolean {
+        return error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
+    }
+
     private fun ensurePlayer(): ExoPlayer {
         exoPlayer?.let { return it }
 
@@ -212,6 +249,9 @@ class DiamondCarSession(
             setParameters(
                 buildUponParameters()
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                    .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                    .setAllowVideoNonSeamlessAdaptiveness(true)
                     .setMaxVideoSize(1920, 1080)
                     .setForceHighestSupportedBitrate(false)
             )
@@ -226,7 +266,7 @@ class DiamondCarSession(
             context = carContext,
             okHttpClient = okHttpClient,
             trackSelector = trackSelector,
-            useSoftwareDecoder = false,
+            useSoftwareDecoder = useSoftwareDecoder,
             minBufferMs = 1500,
             maxBufferMs = 18000,
             bufferForPlaybackMs = 500,
@@ -242,15 +282,26 @@ class DiamondCarSession(
             }
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (isPlaying) reattachVideoSurface()
                     playerScreenListener?.invoke()
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) {
+                        reattachVideoSurface()
+                    }
                     playerScreenListener?.invoke()
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
                     val active = currentItem ?: return
+                    if (isDecoderError(error) && !useSoftwareDecoder && retriedSoftwareId != active.id) {
+                        retriedSoftwareId = active.id
+                        useSoftwareDecoder = true
+                        releasePlayerAndSession()
+                        startStreamUrl(active)
+                        return
+                    }
                     val altUrl = swapLiveExtension(active.streamUrl)
                     if (altUrl != null && lastSwappedId != active.id) {
                         lastSwappedId = active.id
@@ -269,11 +320,14 @@ class DiamondCarSession(
             })
         }
 
-        activeSurface?.let { surface ->
-            runCatching { created.setVideoSurface(surface) }
-        }
+        carMediaSession = runCatching {
+            MediaSession.Builder(carContext, created)
+                .setId("diamond_car_video_session")
+                .build()
+        }.getOrNull()
 
         exoPlayer = created
+        reattachVideoSurface()
         return created
     }
 
@@ -281,20 +335,18 @@ class DiamondCarSession(
         val cleanUrl = item.streamUrl.trim()
         if (cleanUrl.isBlank()) return
         val player = ensurePlayer()
+        val metadata = MediaMetadata.Builder()
+            .setTitle(item.title)
+            .setSubtitle(item.subtitle)
+            .build()
         val builder = MediaItem.Builder()
             .setMediaId(item.id)
             .setUri(cleanUrl)
+            .setMediaMetadata(metadata)
         if (cleanUrl.contains(".m3u8", ignoreCase = true)) {
             builder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
-        activeSurface?.let { surface ->
-            runCatching { player.setVideoSurface(surface) }
-        }
-        player.videoScalingMode = if (isZoomFill) {
-            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        } else {
-            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
-        }
+        reattachVideoSurface()
         player.setMediaItem(builder.build())
         player.prepare()
         player.playWhenReady = true
@@ -306,12 +358,13 @@ class DiamondCarSession(
         queue = items
         currentIndex = startIndex.coerceIn(0, items.lastIndex)
         lastSwappedId = null
+        retriedSoftwareId = null
         val target = items[currentIndex]
+        openOrRefreshVideoScreen(hostScreen)
         startStreamUrl(target)
         runCatching {
             CarToast.makeText(carContext, target.title, CarToast.LENGTH_SHORT).show()
         }
-        openOrRefreshVideoScreen(hostScreen)
     }
 
     fun openOrRefreshVideoScreen(hostScreen: Screen) {
@@ -1031,6 +1084,7 @@ private class CarVideoPlayerScreen(
     }
 
     override fun onStart(owner: LifecycleOwner) {
+        session.reattachVideoSurface()
         session.setPlayerScreenListener { invalidate() }
     }
 
@@ -1072,18 +1126,21 @@ private class CarVideoPlayerScreen(
             )
             .build()
 
-        val mapActionStrip = ActionStrip.Builder()
-            .addAction(
-                Action.Builder()
-                    .setIcon(buildCarIcon(carContext, R.drawable.ic_car_zoom))
-                    .setOnClickListener { session.toggleScalingMode() }
-                    .build()
-            )
-            .build()
-
-        return NavigationTemplate.Builder()
+        val navBuilder = NavigationTemplate.Builder()
             .setActionStrip(actionStrip)
-            .setMapActionStrip(mapActionStrip)
-            .build()
+
+        if (carContext.carAppApiLevel >= 2) {
+            val mapActionStrip = ActionStrip.Builder()
+                .addAction(
+                    Action.Builder()
+                        .setIcon(buildCarIcon(carContext, R.drawable.ic_car_zoom))
+                        .setOnClickListener { session.toggleScalingMode() }
+                        .build()
+                )
+                .build()
+            navBuilder.setMapActionStrip(mapActionStrip)
+        }
+
+        return navBuilder.build()
     }
 }

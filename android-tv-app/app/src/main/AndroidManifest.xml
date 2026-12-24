@@ -14,7 +14,7 @@
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
 
-    <!-- Compatibilité hybride : Android TV (Leanback), Fire TV, Box Android, Android Auto, Tablettes & Mobiles -->
+    <!-- Compatibilité hybride : Android TV (Leanback), Fire TV, Box Android, Android Auto, AAOS, Tablettes & Mobiles -->
     <supports-screens
         android:smallScreens="true"
         android:normalScreens="true"
@@ -35,6 +35,7 @@
     <application
         android:name=".DiamondPlusApp"
         android:allowBackup="true"
+        android:appCategory="video"
         android:banner="@drawable/tv_banner_diamondplus"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -49,9 +50,12 @@
             android:name="android.max_aspect"
             android:value="3.0" />
 
-        <!-- Android Auto Car App Library Descriptor (Full-Screen Video Surface + Templates) -->
+        <!-- Android Auto & Android Automotive OS App Descriptors (Full-Screen Video Surface + Media Service) -->
         <meta-data
             android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="com.android.automotive"
             android:resource="@xml/automotive_app_desc" />
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"
@@ -72,6 +76,10 @@
             android:windowSoftInputMode="adjustPan"
             android:theme="@style/Theme.DiamondPlus">
 
+            <meta-data
+                android:name="distractionOptimized"
+                android:value="true" />
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -81,16 +89,38 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
+            </intent-filter>
         </activity>
 
-        <!-- Android Auto Full-Screen Video CarAppService (Live TV, Movies & Series) -->
+        <!-- Android Auto Full-Screen Video CarAppService (Live TV, Movies & Series Video + Audio) -->
         <service
             android:name=".auto.DiamondAutoCarAppService"
             android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
                 <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+        </service>
+
+        <!-- Android Auto MediaLibraryService (Always-Visible Car Launcher Entry for Live TV, Movies & Series) -->
+        <service
+            android:name=".auto.DiamondAutoMediaService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
 
