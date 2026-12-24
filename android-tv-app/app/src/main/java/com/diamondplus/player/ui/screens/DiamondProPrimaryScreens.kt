@@ -547,7 +547,7 @@ fun HomeBrowseScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val parts = buildList {
-                                if (currentHero.year.isNotBlank()) add(currentHero.year)
+                                if (currentHero.releaseYear.isNotBlank()) add(currentHero.releaseYear)
                                 if (currentHero.rating.isNotBlank() && currentHero.rating != "0") add("★ ${currentHero.rating}")
                                 add(if (heroIsSeries) tr("Series", "Série") else tr("Movie", "Film"))
                                 if (currentHero.genre.isNotBlank()) add(currentHero.genre.take(28))
@@ -589,9 +589,9 @@ fun HomeBrowseScreen(
                             }
                         }
 
-                        if (currentHero.plot.isNotBlank()) {
+                        if (currentHero.synopsis.isNotBlank()) {
                             Text(
-                                text = currentHero.plot,
+                                text = currentHero.synopsis,
                                 color = Color.White.copy(alpha = 0.80f),
                                 fontSize = 14.5.sp,
                                 lineHeight = 20.sp,
@@ -1135,7 +1135,7 @@ private fun HomePosterCard(
                 overflow = TextOverflow.Ellipsis
             )
             val meta = buildList {
-                if (vod.year.isNotBlank()) add(vod.year)
+                if (vod.releaseYear.isNotBlank()) add(vod.releaseYear)
                 if (vod.rating.isNotBlank() && vod.rating != "0") add("★ ${vod.rating}")
             }.joinToString(" • ")
             if (meta.isNotBlank()) {

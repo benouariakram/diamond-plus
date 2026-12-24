@@ -698,6 +698,7 @@ object DiamondProColors {
 
     val BgMidnight: Color get() = activeThemeState.value.bgMidnight
     val BgDeepPanel: Color get() = activeThemeState.value.bgDeepPanel
+    val BgDeepSlate: Color get() = activeThemeState.value.bgDeepPanel
     val SurfaceCard: Color get() = activeThemeState.value.surfaceCard
     val SurfaceElevated: Color get() = activeThemeState.value.surfaceElevated
     val BorderSubtle: Color get() = activeThemeState.value.borderSubtle
@@ -717,6 +718,7 @@ object DiamondProColors {
     val GoldBorder: Color get() = activeThemeState.value.accentPrimary.copy(alpha = 0.70f)
 
     val Emerald = Color(0xFF10B981)
+    val SuccessGreen = Emerald
     val EmeraldTint = Color(0x1E10B981)
     val EmeraldBorder = Color(0x6610B981)
 

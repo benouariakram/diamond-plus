@@ -1613,7 +1613,7 @@ private fun DiamondProRootHost(
                             launchVodOrOfflinePlayback(
                                 mediaId = vod.id,
                                 title = vod.title,
-                                subtitle = vod.year.ifBlank { vod.genre },
+                                subtitle = vod.releaseYear.ifBlank { vod.genre },
                                 posterUrl = vod.posterUrl,
                                 streamUrl = vod.streamUrl,
                                 originRoute = ProRoute.HOME,
