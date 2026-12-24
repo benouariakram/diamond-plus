@@ -819,8 +819,8 @@ fun VodCatalogProScreen(
                         }
                     } else {
                         val gridCols = when (layoutClass) {
-                            DeviceLayoutClass.EXPANDED_TV_TABLET -> 5
-                            DeviceLayoutClass.MEDIUM_LANDSCAPE -> 4
+                            DeviceLayoutClass.TV_EXPANDED -> 5
+                            DeviceLayoutClass.TABLET_MEDIUM -> 4
                             DeviceLayoutClass.COMPACT_PORTRAIT -> 3
                         }
                         val postersOnly = LocalAppearancePrefs.current.postersOnly
