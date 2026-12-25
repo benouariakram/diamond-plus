@@ -357,6 +357,25 @@ val DIAMOND_THEMES: List<DiamondThemeSpec> = listOf(
         accentSecondary = Color(0xFFEC4899)
     ),
     DiamondThemeSpec(
+        id = "diamond_gold",
+        name = "Diamond Gold",
+        descEn = "Deep obsidian black with luxury warm gold accents.",
+        descFr = "Noir obsidienne profond avec accents or chaud luxe.",
+        swatches = listOf(Color(0xFF07080B), Color(0xFF151820), Color(0xFF2B2414), Color(0xFFEAB308)),
+        bgMidnight = Color(0xFF07080B),
+        bgDeepPanel = Color(0xFF0D0F14),
+        surfaceCard = Color(0xEB151820),
+        surfaceElevated = Color(0xF21E222D),
+        borderSubtle = Color(0xFF262A36),
+        borderLight = Color(0xFF3A4052),
+        accentPrimary = Color(0xFFEAB308),
+        accentIndigo = Color(0xFFD97706),
+        accentFuchsia = Color(0xFFFACC15),
+        accentSecondary = Color(0xFFF59E0B),
+        textSecondary = Color(0xFF9CA3AF),
+        textMuted = Color(0xFF6B7280)
+    ),
+    DiamondThemeSpec(
         id = "diamond_navy",
         name = "Diamond Navy",
         descEn = "Deep navy with blue accents.",

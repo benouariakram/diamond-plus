@@ -52,10 +52,14 @@ import com.diamondplus.player.data.local.SavedPlaylistConfig
 import com.diamondplus.player.data.local.VodEntity
 import com.diamondplus.player.data.local.WatchProgressEntity
 import com.diamondplus.player.data.remote.DiamondCloudSyncService
+import com.diamondplus.player.data.remote.SportsMatchItem
 import com.diamondplus.player.ui.components.DiamondTopNavBar
 import com.diamondplus.player.ui.components.DiamondTopNavTab
 import com.diamondplus.player.ui.theme.*
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // ============================================================================
 // SCREEN 1: PREPARING YOUR SPACE SPLASH LOADER (Refined High-Legibility UI)
@@ -384,6 +388,7 @@ fun HomeBrowseScreen(
     continueWatching: List<WatchProgressEntity>,
     latestMovies: List<VodEntity> = emptyList(),
     latestSeries: List<VodEntity> = emptyList(),
+    featuredSportsMatches: List<SportsMatchItem> = emptyList(),
     movieCategories: List<CategoryEntity> = emptyList(),
     seriesCategories: List<CategoryEntity> = emptyList(),
     loadStatusMessage: String?,
@@ -397,6 +402,7 @@ fun HomeBrowseScreen(
     onOpenRecordings: () -> Unit = {},
     onOpenLiveTv: () -> Unit,
     onOpenSports: () -> Unit = {},
+    onOpenSportsMatch: (SportsMatchItem) -> Unit = {},
     onOpenMovies: () -> Unit,
     onOpenSeries: () -> Unit,
     onOpenSearch: () -> Unit = {},
@@ -420,16 +426,11 @@ fun HomeBrowseScreen(
         }
     }
 
-    val featuredSlides = remember(latestMovies, latestSeries) {
-        val moviesWithArt = latestMovies.filter { it.posterUrl.isNotBlank() }.take(4)
-        val seriesWithArt = latestSeries.filter { it.posterUrl.isNotBlank() }.take(3)
-        buildList {
-            val maxLen = maxOf(moviesWithArt.size, seriesWithArt.size)
-            for (i in 0 until maxLen) {
-                if (i < moviesWithArt.size) add(moviesWithArt[i])
-                if (i < seriesWithArt.size) add(seriesWithArt[i])
-            }
-        }.take(6)
+    // Featured hero carousel strictly showcases English (EN) Movies only
+    val featuredSlides = remember(latestMovies) {
+        val moviesOnly = latestMovies.filter { !it.mediaType.equals("series", ignoreCase = true) }
+        val moviesWithArt = moviesOnly.filter { it.backdropUrl.isNotBlank() || it.posterUrl.isNotBlank() }
+        (moviesWithArt.ifEmpty { moviesOnly }).take(6)
     }
 
     var heroIndex by remember(featuredSlides.size) { mutableIntStateOf(0) }
@@ -464,7 +465,7 @@ fun HomeBrowseScreen(
             ) {
                 if (currentHero != null) {
                     AsyncImage(
-                        model = currentHero.posterUrl,
+                        model = currentHero.backdropUrl.ifBlank { currentHero.posterUrl },
                         contentDescription = currentHero.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -819,6 +820,31 @@ fun HomeBrowseScreen(
                 }
             }
 
+            // ── LIVE SPORTS SHELF: PREMIER LEAGUE & LA LIGA ─────────────────
+            if (featuredSportsMatches.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                HomeShelfHeader(
+                    title = tr("Sports · Premier League & La Liga", "Sports · Premier League & La Liga"),
+                    seeAllLabel = tr("See all", "Voir tout"),
+                    onSeeAll = onOpenSports,
+                    isCompact = isCompact
+                )
+                Spacer(Modifier.height(12.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = if (isCompact) 18.dp else 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(featuredSportsMatches, key = { "hsport_${it.id}" }) { match ->
+                        HomeSportsMatchCard(
+                            match = match,
+                            cardWidth = if (isCompact) 256.dp else 284.dp,
+                            onClick = { onOpenSportsMatch(match) }
+                        )
+                    }
+                }
+            }
+
             // ── LATEST MOVIES SHELF ─────────────────────────────────────────
             if (latestMovies.isNotEmpty()) {
                 Spacer(Modifier.height(26.dp))
@@ -1157,6 +1183,208 @@ private fun HomePosterCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeSportsMatchCard(
+    match: SportsMatchItem,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit
+) {
+    val isPremierLeague = match.leagueSlug.equals("eng.1", ignoreCase = true) ||
+        match.leagueName.contains("Premier League", ignoreCase = true)
+    val leagueLabel = if (isPremierLeague) "Premier League" else "La Liga"
+    val timeLabel = remember(match.startTimeUtcMs, match.statusState, match.statusDetail) {
+        when {
+            match.isLive -> match.statusDetail.ifBlank { "LIVE" }
+            match.isFinished -> match.statusDetail.ifBlank { "FT" }
+            match.startTimeUtcMs > 0L -> {
+                val fmt = SimpleDateFormat("EEE · HH:mm", Locale.getDefault())
+                fmt.format(Date(match.startTimeUtcMs))
+            }
+            else -> match.statusDetail.ifBlank { "Upcoming" }
+        }
+    }
+    val showScores = match.isLive || match.isFinished
+
+    Column(
+        modifier = Modifier
+            .width(cardWidth)
+            .clip(RoundedCornerShape(14.dp))
+            .background(DiamondProColors.SurfaceCard)
+            .border(
+                width = if (match.isLive) 1.5.dp else 1.dp,
+                color = if (match.isLive) Color(0xCCEF4444) else DiamondProColors.BorderSubtle,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .tvFocusableClickable(shape = RoundedCornerShape(14.dp), onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        // Top strip: League badge + LIVE / Kickoff time
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(DiamondProColors.GoldPrimary.copy(alpha = 0.14f))
+                    .border(0.8.dp, DiamondProColors.GoldPrimary.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SportsSoccer,
+                    contentDescription = null,
+                    tint = DiamondProColors.GoldPrimary,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = leagueLabel,
+                    color = DiamondProColors.GoldPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+
+            if (match.isLive) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x33EF4444))
+                        .border(0.8.dp, Color(0xFFEF4444), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                    )
+                    Text(
+                        text = "LIVE · $timeLabel",
+                        color = Color(0xFFFCA5A5),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                Text(
+                    text = timeLabel,
+                    color = if (match.isFinished) DiamondProColors.TextMuted else Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+
+        // Home team row
+        HomeSportsTeamRow(
+            teamName = match.homeTeam,
+            logoUrl = match.homeLogoUrl,
+            score = if (showScores) match.homeScore.ifBlank { "0" } else "",
+            isLive = match.isLive
+        )
+
+        // Away team row
+        HomeSportsTeamRow(
+            teamName = match.awayTeam,
+            logoUrl = match.awayLogoUrl,
+            score = if (showScores) match.awayScore.ifBlank { "0" } else "",
+            isLive = match.isLive
+        )
+
+        HorizontalDivider(color = DiamondProColors.BorderSubtle.copy(alpha = 0.55f))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (match.isLive) {
+                    tr("Watch live channels", "Regarder en direct")
+                } else {
+                    tr("Match channels & details", "Chaînes et détails")
+                },
+                color = DiamondProColors.GoldPrimary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = DiamondProColors.GoldPrimary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeSportsTeamRow(
+    teamName: String,
+    logoUrl: String,
+    score: String,
+    isLive: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(DiamondProColors.BgMidnight)
+                .border(0.8.dp, DiamondProColors.BorderSubtle, CircleShape)
+                .padding(3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (logoUrl.isNotBlank()) {
+                AsyncImage(
+                    model = logoUrl,
+                    contentDescription = teamName,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = DiamondProColors.TextMuted,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        Text(
+            text = teamName,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (score.isNotBlank()) {
+            Text(
+                text = score,
+                color = if (isLive) DiamondProColors.GoldPrimary else Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
         }
     }
 }

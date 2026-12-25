@@ -547,21 +547,24 @@ fun VodCatalogProScreen(
                 }
             }
 
-            // Main Split: Left Categories Sidebar (on Tablet/TV) + Clean 5-Column Poster Wall
+            // Main Split: Left Categories Sidebar (on Tablet/TV/Landscape Phone) + Clean Poster Wall
             Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 if (!isCompact) {
-                    // Left Categories Rail (spacious tablet/TV typography + pill search)
+                    // Left Categories Rail (wider & cleaner on landscape phones so category names never cut off)
                     Column(
                         modifier = Modifier
-                            .weight(0.22f)
+                            .weight(if (isShortHeight) 0.28f else 0.22f)
                             .fillMaxHeight()
                             .background(DiamondProColors.BgDeepSlate.copy(alpha = 0.6f))
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(
+                                horizontal = if (isShortHeight) 7.dp else 14.dp,
+                                vertical = if (isShortHeight) 8.dp else 14.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(if (isShortHeight) 6.dp else 10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 5.dp else 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             DiamondSearchBar(
@@ -569,11 +572,11 @@ fun VodCatalogProScreen(
                                 onQueryChange = updateSearch,
                                 placeholder = tr("Search...", "Rechercher..."),
                                 modifier = Modifier.weight(1f),
-                                height = 44.dp
+                                height = if (isShortHeight) 36.dp else 44.dp
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(if (isShortHeight) 36.dp else 44.dp)
                                     .clip(CircleShape)
                                     .background(DiamondProColors.SurfaceCard)
                                     .border(1.dp, DiamondProColors.BorderLight.copy(alpha = 0.6f), CircleShape)
@@ -584,7 +587,7 @@ fun VodCatalogProScreen(
                                     imageVector = Icons.Rounded.Tune,
                                     contentDescription = tr("Edit Categories", "Gérer les catégories"),
                                     tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(if (isShortHeight) 16.dp else 20.dp)
                                 )
                             }
                         }
@@ -593,7 +596,7 @@ fun VodCatalogProScreen(
                         val favCount = favoriteVodIds.size
                         LazyColumn(
                             state = sessionState.categoryListState,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isShortHeight) 2.dp else 4.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             item(key = "ALL_CAT") {
@@ -602,6 +605,7 @@ fun VodCatalogProScreen(
                                     label = "${tr("All", "Tout")} $displaySectionTitle",
                                     count = totalCatalogCount,
                                     selected = isAll,
+                                    compactPhoneLandscape = isShortHeight,
                                     onClick = { updateSelectedCat("ALL") }
                                 )
                             }
@@ -614,6 +618,7 @@ fun VodCatalogProScreen(
                                     selected = isFav,
                                     leadingIcon = Icons.Rounded.Favorite,
                                     leadingIconTint = Color(0xFFFB7185),
+                                    compactPhoneLandscape = isShortHeight,
                                     onClick = { updateSelectedCat("FAVORITES") }
                                 )
                             }
@@ -627,6 +632,7 @@ fun VodCatalogProScreen(
                                         selected = isCont,
                                         leadingIcon = Icons.Rounded.History,
                                         leadingIconTint = DiamondProColors.GoldPrimary,
+                                        compactPhoneLandscape = isShortHeight,
                                         onClick = { updateSortMode(VodSortMode.CONTINUE_WATCHING) }
                                     )
                                 }
@@ -634,7 +640,7 @@ fun VodCatalogProScreen(
 
                             item(key = "CAT_DIVIDER") {
                                 HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 6.dp),
+                                    modifier = Modifier.padding(vertical = if (isShortHeight) 4.dp else 6.dp),
                                     color = DiamondProColors.BorderSubtle.copy(alpha = 0.55f)
                                 )
                             }
@@ -646,6 +652,7 @@ fun VodCatalogProScreen(
                                     label = cat.name,
                                     count = count,
                                     selected = selected,
+                                    compactPhoneLandscape = isShortHeight,
                                     onClick = { updateSelectedCat(cat.id) }
                                 )
                             }
@@ -658,7 +665,13 @@ fun VodCatalogProScreen(
                 // Right Poster Wall Area
                 Column(
                     modifier = Modifier
-                        .weight(if (isCompact) 1f else 0.78f)
+                        .weight(
+                            when {
+                                isCompact -> 1f
+                                isShortHeight -> 0.72f
+                                else -> 0.78f
+                            }
+                        )
                         .fillMaxHeight()
                         .background(DiamondProColors.BgMidnight)
                 ) {
@@ -746,19 +759,22 @@ fun VodCatalogProScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 16.dp),
+                                .padding(
+                                    horizontal = if (isShortHeight) 14.dp else 24.dp,
+                                    vertical = if (isShortHeight) 10.dp else 16.dp
+                                ),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(
-                                modifier = Modifier.weight(1f).padding(end = 16.dp),
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
                                     text = selectedCatLabel,
                                     color = Color.White,
-                                    fontSize = 25.sp,
-                                    lineHeight = 30.sp,
+                                    fontSize = if (isShortHeight) 18.sp else 25.sp,
+                                    lineHeight = if (isShortHeight) 22.sp else 30.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -766,7 +782,7 @@ fun VodCatalogProScreen(
                                 Text(
                                     text = "${filtered.size} ${tr("titles", "titres")}",
                                     color = DiamondProColors.TextSecondary,
-                                    fontSize = 13.5.sp,
+                                    fontSize = if (isShortHeight) 12.sp else 13.5.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -1043,12 +1059,13 @@ private fun VodSidebarCategoryRow(
     selected: Boolean,
     leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     leadingIconTint: Color = DiamondProColors.GoldPrimary,
+    compactPhoneLandscape: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(if (compactPhoneLandscape) 9.dp else 12.dp))
             .background(
                 if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.14f)
                 else Color.Transparent
@@ -1056,33 +1073,38 @@ private fun VodSidebarCategoryRow(
             .border(
                 width = 1.dp,
                 color = if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.45f) else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(if (compactPhoneLandscape) 9.dp else 12.dp)
             )
-            .tvFocusableClickable(RoundedCornerShape(12.dp), focusedScale = 1.02f, onClick = onClick)
-            .padding(vertical = 11.dp, horizontal = 10.dp),
+            .tvFocusableClickable(RoundedCornerShape(if (compactPhoneLandscape) 9.dp else 12.dp), focusedScale = 1.02f, onClick = onClick)
+            .padding(
+                vertical = if (compactPhoneLandscape) 7.dp else 11.dp,
+                horizontal = if (compactPhoneLandscape) 7.dp else 10.dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compactPhoneLandscape) 6.dp else 10.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .width(3.5.dp)
-                .height(20.dp)
-                .clip(RoundedCornerShape(99.dp))
-                .background(if (selected) DiamondProColors.GoldPrimary else Color.Transparent)
-        )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .width(if (compactPhoneLandscape) 3.dp else 3.5.dp)
+                    .height(if (compactPhoneLandscape) 16.dp else 20.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(DiamondProColors.GoldPrimary)
+            )
+        }
         if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = leadingIconTint,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(if (compactPhoneLandscape) 15.dp else 17.dp)
             )
         }
         Text(
             text = label,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.82f),
-            fontSize = 14.5.sp,
-            lineHeight = 19.sp,
+            color = if (selected) DiamondProColors.GoldPrimary else Color.White.copy(alpha = 0.85f),
+            fontSize = if (compactPhoneLandscape) 12.5.sp else 14.5.sp,
+            lineHeight = if (compactPhoneLandscape) 15.5.sp else 19.sp,
             fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1096,12 +1118,15 @@ private fun VodSidebarCategoryRow(
                         if (selected) DiamondProColors.GoldPrimary.copy(alpha = 0.22f)
                         else DiamondProColors.SurfaceCard
                     )
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .padding(
+                        horizontal = if (compactPhoneLandscape) 6.dp else 8.dp,
+                        vertical = if (compactPhoneLandscape) 2.dp else 3.dp
+                    )
             ) {
                 Text(
                     text = count.toString(),
                     color = if (selected) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = if (compactPhoneLandscape) 10.5.sp else 12.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

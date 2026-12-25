@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.HorizontalDivider
@@ -69,6 +70,8 @@ fun DiamondTopNavBar(
 ) {
     val layoutClass = rememberDeviceLayoutClass()
     val isCompact = layoutClass == DeviceLayoutClass.COMPACT_PORTRAIT
+    val isShortHeight = rememberIsShortHeightPhone()
+    val isTightNav = isCompact || isShortHeight
     val appearance = LocalAppearancePrefs.current
     var showAccountPopup by remember { mutableStateOf(false) }
 
@@ -107,8 +110,12 @@ fun DiamondTopNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isCompact) 58.dp else 66.dp)
-                .padding(horizontal = if (isCompact) 12.dp else 22.dp),
+                .height(when {
+                    isShortHeight -> 50.dp
+                    isCompact -> 54.dp
+                    else -> 66.dp
+                })
+                .padding(horizontal = if (isTightNav) 10.dp else 22.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -119,7 +126,7 @@ fun DiamondTopNavBar(
                     .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
                         if (activeTab != DiamondTopNavTab.HOME) onSelectHome()
                     }
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .padding(horizontal = if (isTightNav) 2.dp else 4.dp, vertical = 3.dp)
             ) {
                 DiamondProLogo(
                     compact = true,
@@ -132,16 +139,17 @@ fun DiamondTopNavBar(
             Row(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .padding(horizontal = if (isCompact) 6.dp else 16.dp)
+                    .padding(horizontal = if (isTightNav) 6.dp else 16.dp)
                     .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 10.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isTightNav) 3.dp else 10.dp)
             ) {
                 TopNavTabItem(
                     label = tr("Home", "Accueil"),
                     icon = Icons.Rounded.Home,
                     selected = activeTab == DiamondTopNavTab.HOME,
                     compact = isCompact,
+                    shortHeight = isShortHeight,
                     onClick = onSelectHome
                 )
                 TopNavTabItem(
@@ -149,6 +157,7 @@ fun DiamondTopNavBar(
                     icon = Icons.Rounded.LiveTv,
                     selected = activeTab == DiamondTopNavTab.LIVE_TV,
                     compact = isCompact,
+                    shortHeight = isShortHeight,
                     onClick = onSelectLiveTv
                 )
                 TopNavTabItem(
@@ -156,6 +165,7 @@ fun DiamondTopNavBar(
                     icon = Icons.Rounded.Movie,
                     selected = activeTab == DiamondTopNavTab.MOVIES,
                     compact = isCompact,
+                    shortHeight = isShortHeight,
                     onClick = onSelectMovies
                 )
                 TopNavTabItem(
@@ -163,6 +173,7 @@ fun DiamondTopNavBar(
                     icon = Icons.Rounded.Tv,
                     selected = activeTab == DiamondTopNavTab.SERIES,
                     compact = isCompact,
+                    shortHeight = isShortHeight,
                     onClick = onSelectSeries
                 )
                 TopNavTabItem(
@@ -170,6 +181,7 @@ fun DiamondTopNavBar(
                     icon = Icons.Rounded.SportsSoccer,
                     selected = activeTab == DiamondTopNavTab.SPORTS,
                     compact = isCompact,
+                    shortHeight = isShortHeight,
                     onClick = onSelectSports
                 )
             }
@@ -177,12 +189,13 @@ fun DiamondTopNavBar(
             // Right: Search, Playlists, Live Clock, Account Menu
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 10.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isTightNav) 5.dp else 10.dp)
             ) {
                 if (onOpenSearch != null) {
                     TopBarIconCircle(
                         icon = Icons.Rounded.Search,
                         contentDescription = tr("Search", "Rechercher"),
+                        compactSize = isTightNav,
                         onClick = onOpenSearch
                     )
                 }
@@ -190,6 +203,7 @@ fun DiamondTopNavBar(
                     TopBarIconCircle(
                         icon = Icons.Rounded.PlaylistPlay,
                         contentDescription = tr("My playlists", "Mes playlists"),
+                        compactSize = isTightNav,
                         onClick = onOpenPlaylists
                     )
                 }
@@ -197,15 +211,16 @@ fun DiamondTopNavBar(
                     Text(
                         text = nowText,
                         color = Color.White.copy(alpha = 0.92f),
-                        fontSize = 15.5.sp,
+                        fontSize = if (isShortHeight) 13.5.sp else 15.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 4.dp)
+                        modifier = Modifier.padding(horizontal = if (isShortHeight) 2.dp else 4.dp)
                     )
                 }
                 TopBarIconCircle(
                     icon = Icons.Rounded.Person,
                     contentDescription = tr("Account menu", "Menu compte"),
                     highlighted = showAccountPopup,
+                    compactSize = isTightNav,
                     onClick = { showAccountPopup = true }
                 )
             }
@@ -244,43 +259,59 @@ private fun TopNavTabItem(
     icon: ImageVector,
     selected: Boolean,
     compact: Boolean,
+    shortHeight: Boolean = false,
     onClick: () -> Unit
 ) {
     val activeColor = DiamondProColors.GoldPrimary
     val contentColor = if (selected) activeColor else Color.White.copy(alpha = 0.78f)
+    val tight = compact || shortHeight
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .background(
-                if (selected) activeColor.copy(alpha = 0.10f) else Color.Transparent
+                if (selected && !shortHeight) activeColor.copy(alpha = 0.10f) else Color.Transparent
             )
             .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onClick)
-            .padding(horizontal = if (compact) 8.dp else 14.dp, vertical = 8.dp),
+            .padding(
+                horizontal = when {
+                    shortHeight -> 8.dp
+                    compact -> 7.dp
+                    else -> 14.dp
+                },
+                vertical = if (tight) 6.dp else 8.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(if (tight) 3.dp else 4.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (tight) 4.dp else 7.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = contentColor,
-                modifier = Modifier.size(if (compact) 17.dp else 19.dp)
-            )
+            if (!shortHeight) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = contentColor,
+                    modifier = Modifier.size(if (compact) 16.dp else 19.dp)
+                )
+            }
             Text(
                 text = label,
                 color = contentColor,
-                fontSize = if (compact) 13.sp else 15.5.sp,
+                fontSize = when {
+                    shortHeight -> 13.5.sp
+                    compact -> 12.5.sp
+                    else -> 15.5.sp
+                },
                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Box(
             modifier = Modifier
-                .width(if (selected) (if (compact) 26.dp else 40.dp) else 0.dp)
+                .width(if (selected) (if (tight) 24.dp else 40.dp) else 0.dp)
                 .height(2.5.dp)
                 .clip(RoundedCornerShape(99.dp))
                 .background(if (selected) activeColor else Color.Transparent)
@@ -293,11 +324,12 @@ private fun TopBarIconCircle(
     icon: ImageVector,
     contentDescription: String,
     highlighted: Boolean = false,
+    compactSize: Boolean = false,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(if (compactSize) 34.dp else 40.dp)
             .clip(CircleShape)
             .background(
                 if (highlighted) DiamondProColors.GoldPrimary.copy(alpha = 0.22f)
@@ -315,7 +347,7 @@ private fun TopBarIconCircle(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (highlighted) DiamondProColors.GoldPrimary else Color.White,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(if (compactSize) 17.dp else 20.dp)
         )
     }
 }
@@ -336,6 +368,7 @@ private fun DiamondFloatingAccountMenuDialog(
     onOpenSettings: (() -> Unit)?,
     onOpenUpgrade: (() -> Unit)?
 ) {
+    val isShortHeight = rememberIsShortHeightPhone()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -355,12 +388,17 @@ private fun DiamondFloatingAccountMenuDialog(
                     indication = null,
                     onClick = onDismiss
                 )
-                .padding(top = 68.dp, end = 22.dp, bottom = 20.dp, start = 20.dp),
+                .padding(
+                    top = if (isShortHeight) 12.dp else 64.dp,
+                    end = if (isShortHeight) 12.dp else 22.dp,
+                    bottom = if (isShortHeight) 10.dp else 20.dp,
+                    start = 16.dp
+                ),
             contentAlignment = Alignment.TopEnd
         ) {
             Column(
                 modifier = Modifier
-                    .width(290.dp)
+                    .width(if (isShortHeight) 264.dp else 292.dp)
                     .shadow(24.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
                     .background(DiamondProColors.BgDeepSlate.copy(alpha = 0.98f))
@@ -373,19 +411,22 @@ private fun DiamondFloatingAccountMenuDialog(
                         indication = null,
                         onClick = {}
                     )
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = if (isShortHeight) 6.dp else 10.dp)
             ) {
                 // Account status header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(
+                            horizontal = if (isShortHeight) 12.dp else 14.dp,
+                            vertical = if (isShortHeight) 4.dp else 6.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 10.dp else 12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(if (isShortHeight) 34.dp else 40.dp)
                             .clip(CircleShape)
                             .background(DiamondProColors.GoldPrimary.copy(alpha = 0.18f))
                             .border(1.dp, DiamondProColors.GoldPrimary.copy(alpha = 0.55f), CircleShape),
@@ -395,14 +436,14 @@ private fun DiamondFloatingAccountMenuDialog(
                             imageVector = Icons.Rounded.Person,
                             contentDescription = null,
                             tint = DiamondProColors.GoldPrimary,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(if (isShortHeight) 18.dp else 22.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = tr("My account", "Mon compte"),
                             color = Color.White,
-                            fontSize = 15.5.sp,
+                            fontSize = if (isShortHeight) 14.sp else 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
@@ -422,7 +463,7 @@ private fun DiamondFloatingAccountMenuDialog(
                                     else tr("Active", "Actif")
                                 },
                                 color = DiamondProColors.SuccessGreen,
-                                fontSize = 12.5.sp,
+                                fontSize = if (isShortHeight) 11.5.sp else 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -432,7 +473,7 @@ private fun DiamondFloatingAccountMenuDialog(
                     if (!isLifetime && onOpenUpgrade != null) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(32.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DiamondProColors.GoldPrimary.copy(alpha = 0.16f))
                                 .tvFocusableClickable(shape = RoundedCornerShape(10.dp)) {
@@ -445,103 +486,116 @@ private fun DiamondFloatingAccountMenuDialog(
                                 imageVector = Icons.Rounded.WorkspacePremium,
                                 contentDescription = tr("Upgrade", "Activer"),
                                 tint = DiamondProColors.GoldPrimary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
                 }
 
                 HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = if (isShortHeight) 4.dp else 6.dp),
                     color = DiamondProColors.BorderSubtle
                 )
 
-                if (onReload != null) {
-                    AccountMenuRow(
-                        icon = Icons.Rounded.Refresh,
-                        label = tr("Refresh", "Actualiser"),
-                        onClick = {
-                            onDismiss()
-                            onReload()
-                        }
-                    )
-                }
-                if (onOpenAccountInfo != null) {
-                    AccountMenuRow(
-                        icon = Icons.Rounded.Person,
-                        label = tr("My account", "Mon compte"),
-                        onClick = {
-                            onDismiss()
-                            onOpenAccountInfo()
-                        }
-                    )
-                }
-                if (onOpenPlaylists != null) {
-                    AccountMenuRow(
-                        icon = Icons.Rounded.PlaylistPlay,
-                        label = tr("My playlists", "Mes playlists"),
-                        onClick = {
-                            onDismiss()
-                            onOpenPlaylists()
-                        }
-                    )
-                }
-                if (onOpenMultiScreen != null) {
-                    AccountMenuRow(
-                        icon = Icons.Rounded.GridView,
-                        label = tr("Multi-Screen", "Multi-Écran"),
-                        onClick = {
-                            onDismiss()
-                            onOpenMultiScreen()
-                        }
-                    )
-                }
-                if (onOpenRecordings != null) {
-                    AccountMenuRow(
-                        icon = Icons.Rounded.FiberManualRecord,
-                        label = tr("Recordings", "Enregistrements"),
-                        badge = if (recordingsCount > 0) recordingsCount.toString() else null,
-                        onClick = {
-                            onDismiss()
-                            onOpenRecordings()
-                        }
-                    )
-                }
-                if (onOpenDownloads != null) {
-                    AccountMenuRow(
-                        icon = Icons.Rounded.Download,
-                        label = tr("Downloads", "Téléchargements"),
-                        badge = if (downloadsCount > 0) downloadsCount.toString() else null,
-                        onClick = {
-                            onDismiss()
-                            onOpenDownloads()
-                        }
-                    )
-                }
-                if (onOpenSettings != null) {
-                    AccountMenuRow(
-                        icon = Icons.Rounded.Settings,
-                        label = tr("Settings", "Paramètres"),
-                        onClick = {
-                            onDismiss()
-                            onOpenSettings()
-                        }
-                    )
-                }
-                if (!isLifetime && onOpenUpgrade != null) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 6.dp),
-                        color = DiamondProColors.BorderSubtle
-                    )
-                    AccountMenuRow(
-                        icon = Icons.Rounded.WorkspacePremium,
-                        label = tr("Activate license", "Activer la licence"),
-                        accentTint = DiamondProColors.GoldPrimary,
-                        onClick = {
-                            onDismiss()
-                            onOpenUpgrade()
-                        }
-                    )
+                // Scrollable list of actions so Settings & every option are always reachable on any phone screen
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (onReload != null) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.Refresh,
+                            label = tr("Refresh", "Actualiser"),
+                            compact = isShortHeight,
+                            onClick = {
+                                onDismiss()
+                                onReload()
+                            }
+                        )
+                    }
+                    if (onOpenAccountInfo != null) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.Person,
+                            label = tr("My account", "Mon compte"),
+                            compact = isShortHeight,
+                            onClick = {
+                                onDismiss()
+                                onOpenAccountInfo()
+                            }
+                        )
+                    }
+                    if (onOpenPlaylists != null) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.PlaylistPlay,
+                            label = tr("My playlists", "Mes playlists"),
+                            compact = isShortHeight,
+                            onClick = {
+                                onDismiss()
+                                onOpenPlaylists()
+                            }
+                        )
+                    }
+                    if (onOpenSettings != null) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.Settings,
+                            label = tr("Settings", "Paramètres"),
+                            compact = isShortHeight,
+                            onClick = {
+                                onDismiss()
+                                onOpenSettings()
+                            }
+                        )
+                    }
+                    if (onOpenMultiScreen != null) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.GridView,
+                            label = tr("Multi-Screen", "Multi-Écran"),
+                            compact = isShortHeight,
+                            onClick = {
+                                onDismiss()
+                                onOpenMultiScreen()
+                            }
+                        )
+                    }
+                    if (onOpenRecordings != null) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.FiberManualRecord,
+                            label = tr("Recordings", "Enregistrements"),
+                            badge = if (recordingsCount > 0) recordingsCount.toString() else null,
+                            compact = isShortHeight,
+                            onClick = {
+                                onDismiss()
+                                onOpenRecordings()
+                            }
+                        )
+                    }
+                    if (onOpenDownloads != null) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.Download,
+                            label = tr("Downloads", "Téléchargements"),
+                            badge = if (downloadsCount > 0) downloadsCount.toString() else null,
+                            compact = isShortHeight,
+                            showDivider = !isLifetime && onOpenUpgrade != null,
+                            onClick = {
+                                onDismiss()
+                                onOpenDownloads()
+                            }
+                        )
+                    }
+                    if (!isLifetime && onOpenUpgrade != null) {
+                        AccountMenuRow(
+                            icon = Icons.Rounded.WorkspacePremium,
+                            label = tr("Activate license", "Activer la licence"),
+                            accentTint = DiamondProColors.GoldPrimary,
+                            compact = isShortHeight,
+                            showDivider = false,
+                            onClick = {
+                                onDismiss()
+                                onOpenUpgrade()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -554,47 +608,67 @@ private fun AccountMenuRow(
     label: String,
     badge: String? = null,
     accentTint: Color? = null,
+    compact: Boolean = false,
+    showDivider: Boolean = true,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = accentTint ?: DiamondProColors.TextSecondary,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = label,
-            color = accentTint ?: Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (!badge.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(DiamondProColors.GoldPrimary.copy(alpha = 0.18f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = badge,
-                    color = DiamondProColors.GoldPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .tvFocusableClickable(shape = RoundedCornerShape(10.dp), onClick = onClick)
+                .padding(
+                    horizontal = if (compact) 10.dp else 12.dp,
+                    vertical = if (compact) 7.dp else 10.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = accentTint ?: DiamondProColors.TextSecondary,
+                modifier = Modifier.size(if (compact) 18.dp else 20.dp)
+            )
+            Text(
+                text = label,
+                color = accentTint ?: Color.White,
+                fontSize = if (compact) 13.5.sp else 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!badge.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(DiamondProColors.GoldPrimary.copy(alpha = 0.18f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = badge,
+                        color = DiamondProColors.GoldPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = DiamondProColors.TextMuted.copy(alpha = 0.75f),
+                modifier = Modifier.size(if (compact) 16.dp else 18.dp)
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                thickness = 0.5.dp,
+                color = DiamondProColors.BorderSubtle.copy(alpha = 0.45f)
+            )
         }
     }
 }

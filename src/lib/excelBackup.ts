@@ -198,6 +198,7 @@ function normalizeTheme(raw: string): AppTheme {
   const val = raw.toLowerCase().trim();
   const validThemes: AppTheme[] = [
     'diamond_neon',
+    'diamond_gold',
     'diamond_navy',
     'diamond_luna',
     'diamond_buddy',

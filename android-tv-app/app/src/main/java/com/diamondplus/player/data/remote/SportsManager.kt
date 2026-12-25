@@ -224,6 +224,42 @@ class SportsManager @Inject constructor(
             )
     }
 
+    /**
+     * Fast focused fetch of Premier League (eng.1) and La Liga (esp.1) matches for the Home screen.
+     * Queries both today's date and ESPN's active matchweek scoreboard so matches are always displayed
+     * (live matches first, then upcoming fixtures, then recent scores).
+     */
+    suspend fun fetchFeaturedHomeFootballMatches(): List<SportsMatchItem> = withContext(Dispatchers.IO) {
+        val homeTargets = listOf(
+            EspnFeedTarget(SportCategory.FOOTBALL, "soccer/eng.1", "Premier League", "eng.1", limit = 30),
+            EspnFeedTarget(SportCategory.FOOTBALL, "soccer/esp.1", "La Liga", "esp.1", limit = 30)
+        )
+        val todayParam = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        val lists = coroutineScope {
+            homeTargets.map { target ->
+                async {
+                    val todayList = runCatching {
+                        fetchEspnScoreboard(target, todayParam, allowDefaultIfEmpty = false)
+                    }.getOrDefault(emptyList())
+                    val matchweekList = runCatching {
+                        val url = "https://site.api.espn.com/apis/site/v2/sports/${target.espnPath}/scoreboard?limit=${target.limit}"
+                        requestAndParseScoreboard(url, target)
+                    }.getOrDefault(emptyList())
+                    (todayList + matchweekList).distinctBy { it.eventId }
+                }
+            }.awaitAll()
+        }
+        lists.flatten()
+            .distinctBy { it.eventId }
+            .sortedWith(
+                compareBy<SportsMatchItem>(
+                    { when (it.statusState) { "in" -> 0; "pre" -> 1; else -> 2 } },
+                    { it.startTimeUtcMs }
+                )
+            )
+            .take(18)
+    }
+
     private fun fetchEspnScoreboard(
         target: EspnFeedTarget,
         espnDateParam: String,

@@ -278,6 +278,28 @@ interface DiamondMediaDao {
     @Query("SELECT * FROM vod_items WHERE mediaType = :mediaType LIMIT :limit")
     suspend fun getSampleVodByType(mediaType: String, limit: Int = 100): List<VodEntity>
 
+    @Query(
+        """
+        SELECT * FROM vod_items
+        WHERE mediaType = :mediaType
+        AND (
+            title LIKE 'EN %' OR title LIKE 'EN-%' OR title LIKE 'EN|%' OR title LIKE 'EN:%'
+            OR title LIKE '[EN]%' OR title LIKE '(EN)%'
+            OR title LIKE 'ENG %' OR title LIKE 'ENG-%' OR title LIKE 'ENG|%'
+            OR title LIKE 'US %' OR title LIKE 'US-%' OR title LIKE 'US|%'
+            OR title LIKE 'UK %' OR title LIKE 'UK-%' OR title LIKE 'UK|%'
+            OR title LIKE '%| EN |%' OR title LIKE '%- EN -%' OR title LIKE '%[EN]%'
+            OR categoryId IN (:englishCategoryIds)
+        )
+        LIMIT :limit
+        """
+    )
+    suspend fun getEnglishVodForHome(
+        mediaType: String,
+        englishCategoryIds: List<String>,
+        limit: Int = 120
+    ): List<VodEntity>
+
     @Query("SELECT * FROM vod_items WHERE isFavorite = 1 LIMIT :limit")
     suspend fun getFavoriteVodOnce(limit: Int = 100): List<VodEntity>
 

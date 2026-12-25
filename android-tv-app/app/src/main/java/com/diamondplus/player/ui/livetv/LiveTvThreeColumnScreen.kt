@@ -523,27 +523,30 @@ fun LiveTvThreeColumnScreen(
                 // Column 1: SEARCH + CATEGORIES (Clean Reference Sidebar)
                 Column(
                     modifier = Modifier
-                        .weight(0.24f)
+                        .weight(if (isShortHeight) 0.28f else 0.24f)
                         .fillMaxHeight()
                         .background(DiamondProColors.BgDeepSlate.copy(alpha = 0.55f))
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(
+                            horizontal = if (isShortHeight) 7.dp else 12.dp,
+                            vertical = if (isShortHeight) 8.dp else 14.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (isShortHeight) 6.dp else 10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 5.dp else 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         DiamondSearchBar(
                             query = searchQuery,
                             onQueryChange = onSearchChange,
                             placeholder = tr("Search", "Rechercher"),
-                            height = 44.dp,
+                            height = if (isShortHeight) 36.dp else 44.dp,
                             modifier = Modifier.weight(1f)
                         )
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(if (isShortHeight) 36.dp else 44.dp)
                                 .clip(CircleShape)
                                 .background(DiamondProColors.SurfaceCard)
                                 .border(1.dp, DiamondProColors.BorderLight.copy(alpha = 0.5f), CircleShape)
@@ -554,13 +557,13 @@ fun LiveTvThreeColumnScreen(
                                 imageVector = Icons.Rounded.Tune,
                                 contentDescription = tr("Edit categories", "Gérer les catégories"),
                                 tint = DiamondProColors.TextSecondary,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(if (isShortHeight) 16.dp else 19.dp)
                             )
                         }
                     }
 
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isShortHeight) 2.dp else 4.dp),
                         contentPadding = PaddingValues(bottom = 16.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -576,23 +579,26 @@ fun LiveTvThreeColumnScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(if (isShortHeight) 9.dp else 12.dp))
                                     .background(
                                         if (isSelected) DiamondProColors.GoldPrimary.copy(alpha = 0.14f)
                                         else Color.Transparent
                                     )
-                                    .tvFocusableClickable(shape = RoundedCornerShape(12.dp)) {
+                                    .tvFocusableClickable(shape = RoundedCornerShape(if (isShortHeight) 9.dp else 12.dp)) {
                                         handleCategoryTap(category)
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 11.dp),
+                                    .padding(
+                                        horizontal = if (isShortHeight) 7.dp else 10.dp,
+                                        vertical = if (isShortHeight) 7.dp else 11.dp
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(if (isShortHeight) 5.dp else 8.dp)
                             ) {
                                 if (isSelected) {
                                     Box(
                                         modifier = Modifier
-                                            .width(3.5.dp)
-                                            .height(20.dp)
+                                            .width(3.dp)
+                                            .height(if (isShortHeight) 16.dp else 20.dp)
                                             .clip(RoundedCornerShape(99.dp))
                                             .background(DiamondProColors.GoldPrimary)
                                     )
@@ -600,10 +606,10 @@ fun LiveTvThreeColumnScreen(
                                 Text(
                                     text = category.name,
                                     color = if (isSelected) DiamondProColors.GoldPrimary else Color.White.copy(alpha = 0.90f),
-                                    fontSize = 14.5.sp,
-                                    lineHeight = 19.sp,
+                                    fontSize = if (isShortHeight) 12.5.sp else 14.5.sp,
+                                    lineHeight = if (isShortHeight) 15.5.sp else 19.sp,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -612,7 +618,7 @@ fun LiveTvThreeColumnScreen(
                                         Icons.Rounded.Lock,
                                         contentDescription = tr("Locked", "Verrouillé"),
                                         tint = DiamondProColors.Crimson,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(if (isShortHeight) 14.dp else 16.dp)
                                     )
                                 } else {
                                     Box(
@@ -622,12 +628,15 @@ fun LiveTvThreeColumnScreen(
                                                 if (isSelected) DiamondProColors.GoldPrimary.copy(alpha = 0.22f)
                                                 else DiamondProColors.SurfaceCard
                                             )
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            .padding(
+                                                horizontal = if (isShortHeight) 6.dp else 8.dp,
+                                                vertical = if (isShortHeight) 2.dp else 3.dp
+                                            )
                                     ) {
                                         Text(
                                             text = countLabel,
                                             color = if (isSelected) DiamondProColors.GoldPrimary else DiamondProColors.TextSecondary,
-                                            fontSize = 12.sp,
+                                            fontSize = if (isShortHeight) 10.5.sp else 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -648,29 +657,39 @@ fun LiveTvThreeColumnScreen(
                 }
                 Column(
                     modifier = Modifier
-                        .weight(0.36f)
+                        .weight(if (isShortHeight) 0.40f else 0.36f)
                         .fillMaxHeight()
                         .background(DiamondProColors.BgMidnight)
-                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                        .padding(
+                            horizontal = if (isShortHeight) 8.dp else 14.dp,
+                            vertical = if (isShortHeight) 8.dp else 14.dp
+                        )
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 4.dp, end = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                bottom = if (isShortHeight) 7.dp else 12.dp,
+                                start = 4.dp,
+                                end = 4.dp
+                            ),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = activeCatName,
                             color = Color.White,
-                            fontSize = 17.5.sp,
+                            fontSize = if (isShortHeight) 14.5.sp else 17.5.sp,
+                            lineHeight = if (isShortHeight) 18.sp else 21.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
+                            maxLines = if (isShortHeight) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
                         Text(
                             text = "$currentIdxInList / ${filteredChannels.size}",
                             color = DiamondProColors.TextSecondary,
-                            fontSize = 13.5.sp,
+                            fontSize = if (isShortHeight) 12.sp else 13.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -684,6 +703,7 @@ fun LiveTvThreeColumnScreen(
                         versionCountByChannelId = versionCountByChannelId,
                         showVersionCount = livePrefs.showVersionCount,
                         showQualityTags = livePrefs.channelQualityTags,
+                        compactPhoneLandscape = isShortHeight,
                         lastClickedChannelId = lastClickedChannelId,
                         lastClickTimeMs = lastClickTimeMs,
                         onClickStateUpdate = { id, ts ->
@@ -702,12 +722,12 @@ fun LiveTvThreeColumnScreen(
                 // Column 3: LIVE INLINE MINI-PLAYER + LOCALIZED EPG GUIDE
                 Column(
                     modifier = Modifier
-                        .weight(0.40f)
+                        .weight(if (isShortHeight) 0.32f else 0.40f)
                         .fillMaxHeight()
                         .background(DiamondProColors.BgMidnight)
                         .then(if (isShortHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                        .padding(if (isShortHeight) 10.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(if (isShortHeight) 8.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isShortHeight) 8.dp else 12.dp)
                 ) {
                     if (previewChannel == null) {
                         Column(
@@ -1427,6 +1447,7 @@ private fun ChannelsColumnList(
     versionCountByChannelId: Map<String, Int> = emptyMap(),
     showVersionCount: Boolean = true,
     showQualityTags: Boolean = true,
+    compactPhoneLandscape: Boolean = false,
     lastClickedChannelId: String?,
     lastClickTimeMs: Long,
     onClickStateUpdate: (String?, Long) -> Unit,
@@ -1449,7 +1470,7 @@ private fun ChannelsColumnList(
         }
     } else {
         LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactPhoneLandscape) 4.dp else 6.dp),
             contentPadding = PaddingValues(bottom = 16.dp),
             modifier = modifier
         ) {
@@ -1481,22 +1502,25 @@ private fun ChannelsColumnList(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (compactPhoneLandscape) 7.dp else 10.dp)
                     ) {
                         Text(
                             text = "${index + 1}",
                             color = if (isCurrent) DiamondProColors.GoldPrimary else DiamondProColors.TextMuted,
-                            fontSize = 13.sp,
+                            fontSize = if (compactPhoneLandscape) 11.5.sp else 13.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.widthIn(min = 24.dp)
+                            modifier = Modifier.widthIn(min = if (compactPhoneLandscape) 18.dp else 24.dp)
                         )
                         Box(
                             modifier = Modifier
-                                .size(width = 48.dp, height = 38.dp)
-                                .clip(RoundedCornerShape(9.dp))
+                                .size(
+                                    width = if (compactPhoneLandscape) 36.dp else 48.dp,
+                                    height = if (compactPhoneLandscape) 28.dp else 38.dp
+                                )
+                                .clip(RoundedCornerShape(if (compactPhoneLandscape) 7.dp else 9.dp))
                                 .background(DiamondProColors.SurfaceElevated)
-                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(9.dp))
-                                .padding(4.dp),
+                                .border(1.dp, DiamondProColors.BorderSubtle, RoundedCornerShape(if (compactPhoneLandscape) 7.dp else 9.dp))
+                                .padding(if (compactPhoneLandscape) 3.dp else 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             if (channel.logoUrl.isNotBlank()) {
@@ -1511,29 +1535,29 @@ private fun ChannelsColumnList(
                                     imageVector = Icons.Rounded.Tv,
                                     contentDescription = null,
                                     tint = DiamondProColors.TextSecondary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(if (compactPhoneLandscape) 16.dp else 20.dp)
                                 )
                             }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (compactPhoneLandscape) 2.dp else 3.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
                                     text = channel.name,
                                     color = if (isCurrent) DiamondProColors.GoldPrimary else Color.White,
-                                    fontSize = 15.sp,
-                                    lineHeight = 19.sp,
+                                    fontSize = if (compactPhoneLandscape) 13.sp else 15.sp,
+                                    lineHeight = if (compactPhoneLandscape) 16.sp else 19.sp,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                val qTag = if (showQualityTags) extractChannelQualityTag(channel.name) else null
+                                val qTag = if (showQualityTags && !compactPhoneLandscape) extractChannelQualityTag(channel.name) else null
                                 if (qTag != null) {
                                     Box(
                                         modifier = Modifier
@@ -1557,12 +1581,12 @@ private fun ChannelsColumnList(
                                             .clip(RoundedCornerShape(5.dp))
                                             .background(DiamondProColors.SurfaceElevated)
                                             .border(1.dp, DiamondProColors.BorderLight, RoundedCornerShape(5.dp))
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
                                     ) {
                                         Text(
                                             text = "×$vCount",
                                             color = DiamondProColors.TextSecondary,
-                                            fontSize = 9.5.sp,
+                                            fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -1573,7 +1597,7 @@ private fun ChannelsColumnList(
                                             .clip(RoundedCornerShape(5.dp))
                                             .background(Color(0x33EF4444))
                                             .border(1.dp, Color(0xFFEF4444), RoundedCornerShape(5.dp))
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
                                     ) {
                                         Text(
                                             text = "● REC",
@@ -1595,8 +1619,8 @@ private fun ChannelsColumnList(
                             Text(
                                 text = subtitle,
                                 color = DiamondProColors.TextSecondary,
-                                fontSize = 12.5.sp,
-                                lineHeight = 16.sp,
+                                fontSize = if (compactPhoneLandscape) 11.sp else 12.5.sp,
+                                lineHeight = if (compactPhoneLandscape) 14.sp else 16.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1617,35 +1641,46 @@ private fun ChannelsColumnList(
                                 imageVector = Icons.Rounded.GraphicEq,
                                 contentDescription = null,
                                 tint = DiamondProColors.GoldPrimary,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(if (compactPhoneLandscape) 16.dp else 19.dp)
                             )
                         }
-                        IconButton(
-                            onClick = { onToggleFavorite(channel.id) },
-                            modifier = Modifier.size(34.dp).diamondFocusable(CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = tr("Favorites", "Favoris"),
-                                tint = if (isFav) Color(0xFFFB7185) else DiamondProColors.TextMuted,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(DiamondProColors.GoldTint)
-                                .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(9.dp))
-                                .tvFocusableClickable(shape = RoundedCornerShape(9.dp)) { onOpenFullscreen(channel) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Fullscreen,
-                                contentDescription = tr("Fullscreen", "Plein écran"),
-                                tint = DiamondProColors.GoldPrimary,
-                                modifier = Modifier.size(17.dp)
-                            )
+                        if (compactPhoneLandscape) {
+                            if (isFav) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Favorite,
+                                    contentDescription = tr("Favorites", "Favoris"),
+                                    tint = Color(0xFFFB7185),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { onToggleFavorite(channel.id) },
+                                modifier = Modifier.size(34.dp).diamondFocusable(CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = tr("Favorites", "Favoris"),
+                                    tint = if (isFav) Color(0xFFFB7185) else DiamondProColors.TextMuted,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(DiamondProColors.GoldTint)
+                                    .border(1.dp, DiamondProColors.GoldBorder, RoundedCornerShape(9.dp))
+                                    .tvFocusableClickable(shape = RoundedCornerShape(9.dp)) { onOpenFullscreen(channel) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Fullscreen,
+                                    contentDescription = tr("Fullscreen", "Plein écran"),
+                                    tint = DiamondProColors.GoldPrimary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
                 }

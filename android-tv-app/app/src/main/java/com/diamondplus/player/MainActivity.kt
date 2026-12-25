@@ -41,6 +41,7 @@ import com.diamondplus.player.data.remote.EpgNowNext
 import com.diamondplus.player.data.remote.M3uParser
 import com.diamondplus.player.data.remote.SeriesRichDetail
 import com.diamondplus.player.data.remote.SportsManager
+import com.diamondplus.player.data.remote.SportsMatchItem
 import com.diamondplus.player.data.remote.VodRichDetail
 import com.diamondplus.player.data.remote.XtreamServerAccountInfo
 import com.diamondplus.player.ui.livetv.LiveTvThreeColumnScreen
@@ -71,9 +72,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.ceil
 
@@ -610,13 +614,88 @@ private fun DiamondProRootHost(
         }
     }.collectAsState(initial = emptyList())
 
-    // Lightweight shelves for Home Featured Hero + Latest Movies + Latest Series (fast query, max 24 items each)
-    val homeLatestMovies by remember(isCatalogReady) {
-        if (isCatalogReady) mediaDao.observeAllVodByType("movie", limit = 24) else flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
-    val homeLatestSeries by remember(isCatalogReady) {
-        if (isCatalogReady) mediaDao.observeAllVodByType("series", limit = 24) else flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    // Strictly English (EN) shelves for Home Featured Movies, Latest Movies, and Latest Series
+    val homeLatestMovies by produceState<List<VodEntity>>(
+        initialValue = emptyList(),
+        key1 = isCatalogReady,
+        key2 = totalMoviesCount,
+        key3 = movieCategories
+    ) {
+        if (!isCatalogReady) {
+            value = emptyList()
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            val catMap = movieCategories.associate { it.id to it.name }
+            val englishCatIds = movieCategories
+                .filter { isEnglishCategoryNameForHome(it.name) }
+                .map { it.id }
+                .ifEmpty { listOf("__NONE__") }
+            val candidates = runCatching {
+                mediaDao.getEnglishVodForHome("movie", englishCatIds, limit = 160)
+            }.getOrDefault(emptyList())
+            val strictEnglish = candidates
+                .filter { vod -> isEnglishVodItemForHome(vod, catMap[vod.categoryId].orEmpty()) }
+                .distinctBy { it.id }
+                .sortedByDescending { it.posterUrl.isNotBlank() }
+                .take(24)
+            if (strictEnglish.isNotEmpty()) {
+                strictEnglish
+            } else {
+                val sample = runCatching { mediaDao.getSampleVodByType("movie", limit = 200) }.getOrDefault(emptyList())
+                sample.filter { vod -> isEnglishVodItemForHome(vod, catMap[vod.categoryId].orEmpty()) }
+                    .ifEmpty { sample }
+                    .take(24)
+            }
+        }
+    }
+
+    val homeLatestSeries by produceState<List<VodEntity>>(
+        initialValue = emptyList(),
+        key1 = isCatalogReady,
+        key2 = totalSeriesCount,
+        key3 = seriesCategories
+    ) {
+        if (!isCatalogReady) {
+            value = emptyList()
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            val catMap = seriesCategories.associate { it.id to it.name }
+            val englishCatIds = seriesCategories
+                .filter { isEnglishCategoryNameForHome(it.name) }
+                .map { it.id }
+                .ifEmpty { listOf("__NONE__") }
+            val candidates = runCatching {
+                mediaDao.getEnglishVodForHome("series", englishCatIds, limit = 160)
+            }.getOrDefault(emptyList())
+            val strictEnglish = candidates
+                .filter { vod -> isEnglishVodItemForHome(vod, catMap[vod.categoryId].orEmpty()) }
+                .distinctBy { it.id }
+                .sortedByDescending { it.posterUrl.isNotBlank() }
+                .take(24)
+            if (strictEnglish.isNotEmpty()) {
+                strictEnglish
+            } else {
+                val sample = runCatching { mediaDao.getSampleVodByType("series", limit = 200) }.getOrDefault(emptyList())
+                sample.filter { vod -> isEnglishVodItemForHome(vod, catMap[vod.categoryId].orEmpty()) }
+                    .ifEmpty { sample }
+                    .take(24)
+            }
+        }
+    }
+
+    // Premier League & La Liga live/upcoming matches for Home Sports shelf
+    var homeSportsMatches by remember { mutableStateOf<List<SportsMatchItem>>(emptyList()) }
+    LaunchedEffect(isCatalogReady, reloadNonce) {
+        if (isCatalogReady) {
+            val loaded = runCatching { sportsManager.fetchFeaturedHomeFootballMatches() }
+                .getOrDefault(emptyList())
+            if (loaded.isNotEmpty()) {
+                homeSportsMatches = loaded
+            }
+        }
+    }
 
     // Universal cross-catalog search (searches Live TV + Movies + Series across ALL categories from anywhere)
     val activeAnySearchQuery = when (route) {
@@ -1479,13 +1558,21 @@ private fun DiamondProRootHost(
     val baseDensity = LocalDensity.current
     val screenConfig = LocalConfiguration.current
     val isTvHost = remember(context) { isTvDevice(context) }
-    val scaledDensity = remember(baseDensity, screenConfig.screenWidthDp, isTvHost, localSettings.textSizeScale) {
-        val tabletDensityBoost = if (!isTvHost && screenConfig.screenWidthDp >= 900) {
+    val scaledDensity = remember(
+        baseDensity,
+        screenConfig.screenWidthDp,
+        screenConfig.smallestScreenWidthDp,
+        isTvHost,
+        localSettings.textSizeScale
+    ) {
+        // Apply tablet boost ONLY on real tablets (smallestScreenWidthDp >= 600), NEVER on landscape phones
+        val isTrueTablet = !isTvHost && screenConfig.smallestScreenWidthDp >= 600
+        val tabletDensityBoost = if (isTrueTablet && screenConfig.screenWidthDp >= 900) {
             (screenConfig.screenWidthDp / 980f).coerceIn(1.06f, 1.32f)
         } else {
             1.0f
         }
-        val tabletFontBoost = if (!isTvHost && screenConfig.screenWidthDp >= 600) 1.04f else 1.0f
+        val tabletFontBoost = if (isTrueTablet) 1.04f else 1.0f
         Density(
             density = baseDensity.density * tabletDensityBoost,
             fontScale = baseDensity.fontScale * tabletFontBoost * (localSettings.textSizeScale.coerceIn(85, 125) / 100f)
@@ -1574,6 +1661,7 @@ private fun DiamondProRootHost(
                     continueWatching = continueWatching,
                     latestMovies = homeLatestMovies,
                     latestSeries = homeLatestSeries,
+                    featuredSportsMatches = homeSportsMatches,
                     movieCategories = movieCategories,
                     seriesCategories = seriesCategories,
                     loadStatusMessage = loadStatusMessage,
@@ -1591,6 +1679,17 @@ private fun DiamondProRootHost(
                     onOpenRecordings = { route = ProRoute.RECORDINGS },
                     onOpenLiveTv = { route = ProRoute.LIVE_TV },
                     onOpenSports = { route = ProRoute.SPORTS },
+                    onOpenSportsMatch = { match ->
+                        sportsSessionState.activeFilterName = "FOOTBALL"
+                        sportsSessionState.selectedLeagueFilter = match.leagueName
+                        sportsSessionState.selectedMatch = match
+                        sportsSessionState.mobileShowDetail = true
+                        if (match.startTimeUtcMs > 0L) {
+                            sportsSessionState.selectedDayParam = SimpleDateFormat("yyyyMMdd", Locale.US)
+                                .format(Date(match.startTimeUtcMs))
+                        }
+                        route = ProRoute.SPORTS
+                    },
                     onOpenMovies = { route = ProRoute.MOVIES },
                     onOpenSeries = { route = ProRoute.SERIES },
                     onOpenSearch = {
@@ -2779,3 +2878,46 @@ private fun computeRemainingDaysStatusLabel(startupState: AppStartupState, lang:
         }
     }
 }
+
+private val NON_ENGLISH_PREFIX_REGEX = Regex(
+    """^\s*[\[\(]?(FR|FRA|AR|ARB|DE|GER|GE|ES|ESP|SP|IT|ITA|PT|POR|BR|NL|NLD|TR|TUR|PL|POL|RU|RUS|RO|ROU|AL|ALB|GR|GRE|IN|IND|HI|LAT|LATAM|EX-YU|YU|SE|SWE|NO|NOR|DK|DAN|FI|FIN|CZ|HU|BG|HR|RS|UA|AF|BE|CH|QC|KU|FA|PK|CN|JP|KR|VN|TH|PH|MULTI)[\]\)]?\s*[:|\-/•]""",
+    RegexOption.IGNORE_CASE
+)
+
+private val ENGLISH_TITLE_TAG_REGEX = Regex(
+    """(^\s*[\[\(]?(EN|ENG|UK|US|USA)[\]\)]?\s*[:|\-/•])|([|\-/]\s*(EN|ENG)\s*[|\-/])|(\[(EN|ENG)\])""",
+    RegexOption.IGNORE_CASE
+)
+
+private val NON_ENGLISH_CATEGORY_REGEX = Regex(
+    """\b(FR|FRENCH|FRANCAIS|FRANÇAIS|AR|ARABIC|ARABE|DE|GERMAN|DEUTSCH|ES|SPANISH|ESPANOL|ESPAÑOL|IT|ITALIAN|ITALIANO|PT|PORTUGUESE|BR|BRAZIL|NL|DUTCH|TR|TURKISH|PL|POLISH|RU|RUSSIAN|RO|ROMANIAN|AL|ALBANIAN|GR|GREEK|IN|INDIAN|HINDI|BOLLYWOOD|LATINO|LATAM|EX-YU|SWEDISH|NORWEGIAN|DANISH|FINNISH|ARAB|MAGHREB|TURK|KURD|PERSIAN|MULTI-LANG|MULTILANG|VOSTFR)\b""",
+    RegexOption.IGNORE_CASE
+)
+
+private val ENGLISH_CATEGORY_REGEX = Regex(
+    """\b(EN|ENG|ENGLISH|UK|US|USA|AMERICAN|BRITISH|HOLLYWOOD)\b""",
+    RegexOption.IGNORE_CASE
+)
+
+private fun isEnglishCategoryNameForHome(categoryName: String): Boolean {
+    val clean = categoryName.trim()
+    if (clean.isEmpty()) return false
+    if (NON_ENGLISH_CATEGORY_REGEX.containsMatchIn(clean)) return false
+    return ENGLISH_CATEGORY_REGEX.containsMatchIn(clean)
+}
+
+private fun isEnglishVodItemForHome(vod: VodEntity, categoryName: String): Boolean {
+    val title = vod.title.trim()
+    if (title.isEmpty()) return false
+    // Reject non-Latin scripts (Arabic, Cyrillic, Greek, CJK, etc.)
+    if (title.any { it in '\u0600'..'\u06FF' || it in '\u0400'..'\u04FF' || it in '\u0370'..'\u03FF' }) {
+        return false
+    }
+    // Reject explicit non-English title prefixes like "FR - ...", "GE - ...", "AR - ..."
+    if (NON_ENGLISH_PREFIX_REGEX.containsMatchIn(title)) return false
+    // Accept explicit English title prefixes/tags like "EN - ...", "[EN]", "UK - ...", "US - ..."
+    if (ENGLISH_TITLE_TAG_REGEX.containsMatchIn(title)) return true
+    // Otherwise require an explicitly English category (and not a non-English/multi-lang category)
+    return isEnglishCategoryNameForHome(categoryName)
+}
+

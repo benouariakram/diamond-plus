@@ -61,6 +61,7 @@
           "type": "string",
           "enum": [
             "diamond_neon",
+            "diamond_gold",
             "diamond_navy",
             "diamond_luna",
             "diamond_buddy",
@@ -626,6 +627,7 @@
           "type": "string",
           "enum": [
             "diamond_neon",
+            "diamond_gold",
             "diamond_navy",
             "diamond_luna",
             "diamond_buddy",

@@ -325,7 +325,7 @@ class DiamondCloudSyncService @Inject constructor(
         fun boolVal(value: Boolean): JsonObject = JsonObject().apply { addProperty("booleanValue", value) }
 
         val validThemes = setOf(
-            "diamond_neon", "diamond_navy", "diamond_luna", "diamond_buddy", "diamond_oled",
+            "diamond_neon", "diamond_gold", "diamond_navy", "diamond_luna", "diamond_buddy", "diamond_oled",
             "diamond_marquee", "diamond_pulse", "diamond_light", "diamond_hula", "diamond_mary",
             "diamond_zone", "diamond_ember", "diamond_jade", "diamond_dusk", "diamond_mesa",
             "sapphire_dark", "obsidian_pro", "midnight_cinema"

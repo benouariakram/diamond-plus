@@ -6,6 +6,7 @@
 export type LicenseType = 'trial_7_days' | 'active_yearly' | 'active_lifetime' | 'expired';
 export type AppTheme =
   | 'diamond_neon'
+  | 'diamond_gold'
   | 'diamond_navy'
   | 'diamond_luna'
   | 'diamond_buddy'
@@ -42,6 +43,13 @@ export const DIAMOND_APP_THEMES: DiamondAppThemeOption[] = [
     descEn: 'Signature sapphire dark + electric cyan',
     descFr: 'Saphir sombre signature + cyan électrique',
     swatches: ['#070B14', '#0F172A', '#6366F1', '#00E5FF'],
+  },
+  {
+    id: 'diamond_gold',
+    name: 'Diamond Gold',
+    descEn: 'Deep obsidian black & luxury warm gold',
+    descFr: 'Noir obsidienne profond et or chaud luxe',
+    swatches: ['#07080B', '#151820', '#2B2414', '#EAB308'],
   },
   {
     id: 'diamond_navy',
