@@ -69,6 +69,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -143,6 +144,25 @@ fun buildFastDiamondExoPlayer(
             else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
         )
         setEnableDecoderFallback(true)
+        if (useSoftwareDecoder) {
+            setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                val all = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                    mimeType,
+                    requiresSecureDecoder,
+                    requiresTunnelingDecoder
+                )
+                if (mimeType.startsWith("video/", ignoreCase = true)) {
+                    val sw = all.filter { info ->
+                        info.softwareOnly ||
+                            info.name.startsWith("c2.android.", ignoreCase = true) ||
+                            info.name.startsWith("OMX.google.", ignoreCase = true)
+                    }
+                    if (sw.isNotEmpty()) sw + all.filterNot { it in sw } else all
+                } else {
+                    all
+                }
+            }
+        }
     }
 
     val loadControl = DefaultLoadControl.Builder()

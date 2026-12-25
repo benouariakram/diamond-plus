@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -121,10 +122,13 @@ class DiamondCarSession(
     private var exoPlayer: ExoPlayer? = null
     private var carMediaSession: MediaSession? = null
     private var activeSurface: Surface? = null
+    private var attachedSurface: Surface? = null
     private var queue: List<CarPlayableItem> = emptyList()
     private var currentIndex: Int = -1
     private var isZoomFill: Boolean = true
     private var useSoftwareDecoder: Boolean = false
+    private var hasRenderedVideoFrame: Boolean = false
+    private var videoFrameWatchdogJob: Job? = null
     private var lastSwappedId: String? = null
     private var retriedSoftwareId: String? = null
     private var playerScreenListener: (() -> Unit)? = null
@@ -138,44 +142,77 @@ class DiamondCarSession(
     val isFillMode: Boolean
         get() = isZoomFill
 
-    fun reattachVideoSurface() {
+    fun reattachVideoSurface(force: Boolean = false) {
         val surface = activeSurface ?: return
         val player = exoPlayer ?: return
+        if (!surface.isValid) return
         runCatching {
             player.videoScalingMode = if (isZoomFill) {
                 C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
             } else {
                 C.VIDEO_SCALING_MODE_SCALE_TO_FIT
             }
-            player.setVideoSurface(surface)
+            if (force || attachedSurface !== surface) {
+                player.setVideoSurface(surface)
+                attachedSurface = surface
+            }
+        }
+    }
+
+    private fun scheduleVideoFrameWatchdog() {
+        videoFrameWatchdogJob?.cancel()
+        if (useSoftwareDecoder || hasRenderedVideoFrame) return
+        val active = currentItem ?: return
+        if (retriedSoftwareId == active.id) return
+        videoFrameWatchdogJob = sessionScope.launch {
+            delay(3500L)
+            val player = exoPlayer ?: return@launch
+            val nowActive = currentItem ?: return@launch
+            if (nowActive.id != active.id || hasRenderedVideoFrame || useSoftwareDecoder) return@launch
+            val surface = activeSurface ?: return@launch
+            if (!surface.isValid) return@launch
+            val hasVideoTrack = player.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
+            if (hasVideoTrack && (player.isPlaying || player.playbackState == Player.STATE_READY)) {
+                retriedSoftwareId = nowActive.id
+                useSoftwareDecoder = true
+                releasePlayerAndSession()
+                startStreamUrl(nowActive)
+            }
         }
     }
 
     private val surfaceCallback = object : SurfaceCallback {
         override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
             sessionScope.launch(Dispatchers.Main.immediate) {
-                activeSurface = surfaceContainer.surface
-                reattachVideoSurface()
+                val incoming = surfaceContainer.surface
+                if (incoming != null && incoming.isValid) {
+                    activeSurface = incoming
+                    attachedSurface = null
+                    reattachVideoSurface(force = true)
+                    scheduleVideoFrameWatchdog()
+                }
             }
         }
 
         override fun onVisibleAreaChanged(visibleArea: Rect) {
             sessionScope.launch(Dispatchers.Main.immediate) {
-                reattachVideoSurface()
+                reattachVideoSurface(force = false)
             }
         }
 
         override fun onStableAreaChanged(stableArea: Rect) {
             sessionScope.launch(Dispatchers.Main.immediate) {
-                reattachVideoSurface()
+                reattachVideoSurface(force = false)
             }
         }
 
         override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
             sessionScope.launch(Dispatchers.Main.immediate) {
-                if (activeSurface == surfaceContainer.surface) {
+                videoFrameWatchdogJob?.cancel()
+                if (activeSurface === surfaceContainer.surface) {
                     activeSurface = null
                 }
+                attachedSurface = null
                 runCatching { exoPlayer?.setVideoSurface(null) }
             }
         }
@@ -193,6 +230,10 @@ class DiamondCarSession(
     }
 
     private fun releasePlayerAndSession() {
+        videoFrameWatchdogJob?.cancel()
+        videoFrameWatchdogJob = null
+        attachedSurface = null
+        hasRenderedVideoFrame = false
         runCatching { carMediaSession?.release() }
         carMediaSession = null
         runCatching {
@@ -275,20 +316,30 @@ class DiamondCarSession(
             setAudioAttributes(audioAttributes, true)
             setHandleAudioBecomingNoisy(true)
             setWakeMode(C.WAKE_MODE_NETWORK)
+            videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
             videoScalingMode = if (isZoomFill) {
                 C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
             } else {
                 C.VIDEO_SCALING_MODE_SCALE_TO_FIT
             }
             addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    hasRenderedVideoFrame = true
+                    videoFrameWatchdogJob?.cancel()
+                }
+
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (isPlaying) reattachVideoSurface()
+                    if (isPlaying) {
+                        reattachVideoSurface(force = false)
+                        if (!hasRenderedVideoFrame) scheduleVideoFrameWatchdog()
+                    }
                     playerScreenListener?.invoke()
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) {
-                        reattachVideoSurface()
+                        reattachVideoSurface(force = false)
+                        if (!hasRenderedVideoFrame) scheduleVideoFrameWatchdog()
                     }
                     playerScreenListener?.invoke()
                 }
@@ -327,13 +378,15 @@ class DiamondCarSession(
         }.getOrNull()
 
         exoPlayer = created
-        reattachVideoSurface()
+        reattachVideoSurface(force = true)
         return created
     }
 
     private fun startStreamUrl(item: CarPlayableItem) {
         val cleanUrl = item.streamUrl.trim()
         if (cleanUrl.isBlank()) return
+        hasRenderedVideoFrame = false
+        videoFrameWatchdogJob?.cancel()
         val player = ensurePlayer()
         val metadata = MediaMetadata.Builder()
             .setTitle(item.title)
@@ -346,7 +399,7 @@ class DiamondCarSession(
         if (cleanUrl.contains(".m3u8", ignoreCase = true)) {
             builder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
-        reattachVideoSurface()
+        reattachVideoSurface(force = false)
         player.setMediaItem(builder.build())
         player.prepare()
         player.playWhenReady = true
@@ -476,9 +529,24 @@ private enum class CarSectionType(val label: String) {
 private class CarHomeScreen(
     carContext: CarContext,
     private val session: DiamondCarSession
-) : Screen(carContext) {
+) : Screen(carContext), DefaultLifecycleObserver {
+
+    private var lastActiveId: String? = null
+
+    init {
+        lifecycle.addObserver(this)
+    }
+
+    override fun onStart(owner: LifecycleOwner) {
+        val currentId = session.currentItem?.id
+        if (currentId != lastActiveId) {
+            lastActiveId = currentId
+            invalidate()
+        }
+    }
 
     override fun onGetTemplate(): Template {
+        lastActiveId = session.currentItem?.id
         val listBuilder = ItemList.Builder()
             .setNoItemsMessage("Open Diamonds+ on your phone to load a playlist")
 
@@ -1079,13 +1147,20 @@ private class CarVideoPlayerScreen(
     private val session: DiamondCarSession
 ) : Screen(carContext), DefaultLifecycleObserver {
 
+    private var lastRenderedPlaying: Boolean? = null
+
     init {
         lifecycle.addObserver(this)
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        session.reattachVideoSurface()
-        session.setPlayerScreenListener { invalidate() }
+        session.reattachVideoSurface(force = false)
+        session.setPlayerScreenListener {
+            val nowPlaying = session.isPlayingNow
+            if (nowPlaying != lastRenderedPlaying) {
+                invalidate()
+            }
+        }
     }
 
     override fun onStop(owner: LifecycleOwner) {
@@ -1093,7 +1168,9 @@ private class CarVideoPlayerScreen(
     }
 
     override fun onGetTemplate(): Template {
-        val playPauseIcon = if (session.isPlayingNow) {
+        val playingNow = session.isPlayingNow
+        lastRenderedPlaying = playingNow
+        val playPauseIcon = if (playingNow) {
             buildCarIcon(carContext, R.drawable.ic_car_pause)
         } else {
             buildCarIcon(carContext, R.drawable.ic_car_play)
