@@ -1,1242 +1,1277 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
+  CalendarClock,
   Check,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Cloud,
   Copy,
-  Crown,
+  Cpu,
   Download,
-  ExternalLink,
-  KeyRound,
+  FileCode2,
+  Flame,
   Layers,
-  MessageCircle,
+  Monitor,
   Play,
-  ShieldAlert,
+  Plus,
+  Shield,
+  SlidersHorizontal,
   Smartphone,
-  Sparkles,
+  Tablet,
   Tv,
-  Zap,
+  Users,
+  Volume2,
 } from 'lucide-react';
-import {
-  DEFAULT_PORTAL_SETTINGS,
-  formatMacInput,
-  isValidDeviceKey,
-  isValidMac,
-  type AppSection,
-  type PortalSettings,
-} from '../types/diamond';
+import { DEFAULT_PORTAL_SETTINGS, type AppSection, type PortalSettings } from '../types/diamond';
 import { t, type WebLanguage } from '../lib/i18n';
+import { CheckoutModal, type CheckoutPlan } from './CheckoutModal';
 
 interface LandingPageProps {
   lang?: WebLanguage;
   portalSettings?: PortalSettings;
-  onNavigate: (
-    section: AppSection,
-    options?: { activationTab?: 'activate' | 'reseller' }
-  ) => void;
-  onQuickDeviceAction?: (
+  onNavigate: (section: AppSection, options?: { activationTab?: 'activate' | 'reseller' }) => void;
+  onQuickDeviceAction: (
     mac: string,
     key: string,
     destination: 'portal' | 'activation'
   ) => Promise<{ ok: boolean; error?: string }>;
 }
 
-const HERO_IMAGE = '/src/assets/images/hero_tv_livingroom_1796066861848.jpg';
-const CINEMA_IMAGE = '/src/assets/images/vod_cinema_backdrop_1796066862767.jpg';
-const HARDWARE_IMAGE = '/src/assets/images/android_tv_hardware_1796066864134.jpg';
 const DIAMOND_ICON = '/assets/aistudio/1798293681493_b7d5f257.jpg';
-const GITHUB_ACTIONS_URL =
-  'https://github.com/benouariakram/diamond-plus/actions/workflows/build-apk.yml';
+const GITHUB_RELEASES_URL = 'https://github.com/benouariakram/diamond-plus/releases/latest';
+
+type DeviceTabId = 'android_tv' | 'fire_tv' | 'smartphone' | 'tablet';
+
+const fadeUpViewport = {
+  initial: { opacity: 0, y: 18 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, amount: 0.2 },
+  transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] as const },
+};
 
 export const LandingPage: React.FC<LandingPageProps> = ({
-  lang = 'en',
+  lang = 'fr',
   portalSettings = DEFAULT_PORTAL_SETTINGS,
   onNavigate,
-  onQuickDeviceAction,
 }) => {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [sliderPaused, setSliderPaused] = useState(false);
+  const [activeDeviceTab, setActiveDeviceTab] = useState<DeviceTabId>('android_tv');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
-  const [cinemaImgFailed, setCinemaImgFailed] = useState(false);
-  const [hardwareImgFailed, setHardwareImgFailed] = useState(false);
+  const [checkoutPlan, setCheckoutPlan] = useState<CheckoutPlan | null>(null);
 
-  // Interactive Quick MAC + Key Hub state
-  const [quickMac, setQuickMac] = useState('');
-  const [quickKey, setQuickKey] = useState('');
-  const [quickBusy, setQuickBusy] = useState(false);
-  const [quickError, setQuickError] = useState('');
+  const apkUrl = portalSettings.apkDownloadUrl || GITHUB_RELEASES_URL;
 
-  const coreCapabilities = [
+  const showcaseSlides = [
     {
-      index: '01.',
-      title: t(
-        lang,
-        'Permanent MAC & Device Key Identity + Retained Playlists',
-        'Identité Permanente MAC & Device Key + Playlists Conservées'
-      ),
-      description: t(
-        lang,
-        'Your MAC Address and Device Key are permanently bound to your hardware fingerprint. Even if your customer uninstalls and reinstalls the app, they keep the exact same MAC, Device Key, and all saved playlists.',
-        'Votre Adresse MAC et votre Device Key sont liées de façon permanente à l’empreinte matérielle de votre appareil. Même si votre client désinstalle et réinstalle l’application, il retrouve exactement la même MAC, la même Device Key et toutes ses playlists.'
-      ),
-      span: 'lg:col-span-2',
-    },
-    {
-      index: '02.',
-      title: t(
-        lang,
-        'Two-Way Sync: TV App ↔ Web Portal',
-        'Synchronisation Bidirectionnelle App TV ↔ Site Web'
-      ),
-      description: t(
-        lang,
-        'Add an M3U or Xtream Codes playlist directly from the Android TV app or from this website: it syncs instantaneously both ways on your MAC + Device Key account.',
-        'Ajoutez une playlist M3U ou Xtream Codes directement depuis l’application Android TV ou depuis ce site web : elle est synchronisée instantanément dans les deux sens sur votre compte MAC + Device Key.'
-      ),
-      span: 'lg:col-span-1',
-    },
-    {
-      index: '03.',
-      title: t(
-        lang,
-        'Neon Cyan D-Pad TV Focus & Live TV Quick-Zap (OK Key)',
-        'Focus TV D-Pad Cyan Néon & Quick-Zap Live TV (Touche OK)'
-      ),
-      description: t(
-        lang,
-        'Instant visual tracking on Mi Box and Android TV with a luminous Neon Cyan #00E5FF glow ring on every movie, series, and menu item. In fullscreen Live TV, press OK to open the Quick-Zap drawer and switch categories or channels.',
-        'Repérage visuel instantané sur Mi Box et Android TV grâce à l’anneau lumineux Cyan Néon #00E5FF sur chaque film, série et menu. En plein écran Live TV, appuyez sur OK pour ouvrir le tiroir Quick-Zap et changer de catégorie ou de chaîne.'
-      ),
-      span: 'lg:col-span-1',
-    },
-    {
-      index: '04.',
-      title: t(
-        lang,
-        'Crash-Free Room SQLite Engine (50,000+ Movies & Series)',
-        'Architecture Room SQLite Anti-Crash (50 000+ Séries & Films)'
-      ),
-      description: t(
-        lang,
-        'Streaming batch indexing and hardware pagination. Even the largest Xtream Codes and M3U catalogs load instantaneously without memory overflow or app crashes on TV boxes.',
-        'Indexation en flux continu par lots et pagination matérielle. Même les catalogues Xtream Codes et M3U les plus volumineux s’ouvrent instantanément sans saturation mémoire ni fermeture sur boîtiers TV.'
-      ),
-      span: 'lg:col-span-1',
-    },
-    {
-      index: '05.',
-      title: t(
-        lang,
-        '4K / 60fps AndroidX Media3 Engine & Live Sports Hub',
-        'Moteur 4K / 60fps AndroidX Media3 & Hub Sports en Direct'
-      ),
-      description: t(
-        lang,
-        'Clean Neon Dark TV home screen with live Sports Hub (Football, NBA, Tennis, Boxing & UFC scores that list all playlist channels broadcasting each match), automatic hardware/software decoding switch, live audio & subtitle tracks, Live TV DVR recording, and XMLTV EPG guide.',
-        'Écran d’accueil TV Neon Dark avec Hub Sports en direct (scores Football, NBA, Tennis, Boxe & UFC affichant toutes les chaînes de votre playlist diffusant chaque match), bascule automatique décodage matériel/logiciel, enregistrement Live TV et guide EPG XMLTV.'
-      ),
-      span: 'lg:col-span-1',
-    },
-  ];
-
-  const compatibleDevices = [
-    {
-      name: 'Android TV & Mi Box',
-      detail: t(
-        lang,
-        'High-visibility Neon Cyan #00E5FF D-Pad focus · Quick-Zap OK',
-        'Focus D-Pad Cyan Néon #00E5FF haute visibilité · Quick-Zap OK'
-      ),
-    },
-    {
-      name: 'Google TV 4K',
-      detail: 'Chromecast, Sony Bravia, TCL & Philips',
-    },
-    {
-      name: 'Amazon Fire TV Stick',
-      detail: t(
-        lang,
-        `Fire OS · Direct install code ${portalSettings.downloaderCode}`,
-        `Fire OS · Installation directe code ${portalSettings.downloaderCode}`
-      ),
-    },
-    {
-      name: 'Nvidia Shield TV Pro',
-      detail: t(
-        lang,
-        'Media3 4K HDR 60fps hardware decoding',
-        'Décodage matériel Media3 4K HDR 60fps'
-      ),
-    },
-    {
-      name: t(lang, 'Android Mobile & Tablet', 'Mobile & Tablette Android'),
-      detail: t(
-        lang,
-        'Adaptive touch interface & offline mode',
-        'Interface tactile adaptative & mode hors-ligne'
-      ),
-    },
-  ];
-
-  const pricingPlans = [
-    {
-      index: t(lang, '01 · DISCOVERY', '01 · DÉCOUVERTE'),
-      name: t(
-        lang,
-        `${portalSettings.trialDays}-Day Free Trial`,
-        `Essai Gratuit ${portalSettings.trialDays} Jours`
-      ),
-      priceMad: '0 MAD',
-      priceEur: '0,00 €',
-      period: t(
-        lang,
-        `${portalSettings.trialDays} full days · Automatic on first launch`,
-        `${portalSettings.trialDays} jours complets · Automatique au 1er lancement`
-      ),
-      highlight: false,
-      ctaLabel: t(
-        lang,
-        `Download & Try ${portalSettings.trialDays} Days`,
-        `Télécharger & Essayer ${portalSettings.trialDays} Jours`
-      ),
-      action: 'download' as const,
-      features: [
-        t(
-          lang,
-          'Activated automatically on any new Android TV / Box device',
-          'Activé automatiquement sur tout nouvel appareil Android TV / Box'
-        ),
-        t(
-          lang,
-          'MAC Address, Device Key & playlists retained even after reinstall',
-          'MAC Address, Device Key & playlists conservées même après réinstallation'
-        ),
-        t(
-          lang,
-          'Two-way synchronization: TV Application ↔ Web Portal',
-          'Synchronisation bidirectionnelle Application TV ↔ Portail Web'
-        ),
-        t(
-          lang,
-          `Automatic lock after ${portalSettings.trialDays} days with activation QR code`,
-          `Verrouillage automatique après ${portalSettings.trialDays} jours avec QR code d’activation`
-        ),
+      id: 'home',
+      title: t(lang, 'Modern Cinema Home', 'Accueil moderne'),
+      tags: [
+        t(lang, '4K UHD Interface', 'Interface 4K UHD'),
+        t(lang, 'Instant Launch', 'Lancement instantané'),
+        t(lang, 'Obsidian Gold UI', 'Mode Sombre Luxe'),
       ],
     },
     {
-      index: t(lang, '02 · ANNUAL LICENSE', '02 · LICENCE ANNUELLE'),
-      name: t(lang, 'Standard 1-Year License', 'Licence Standard 1 An'),
-      priceMad: portalSettings.priceYearlyMad,
-      priceEur: portalSettings.priceYearlyEur,
-      period: t(
-        lang,
-        'Valid for 365 days · 1 Reseller Credit',
-        'Validité 365 jours · 1 Crédit Revendeur'
-      ),
-      highlight: false,
-      ctaLabel: t(lang, 'Activate My MAC (1 Year)', 'Activer ma MAC (1 An)'),
-      action: 'activate' as const,
-      features: [
-        t(
-          lang,
-          'Immediate unlock of your TV or Android TV box',
-          'Déblocage immédiat de votre téléviseur ou boîtier Android TV'
-        ),
-        t(
-          lang,
-          'Unlimited M3U / M3U8 playlists & Xtream Codes portals',
-          'Playlists M3U / M3U8 & portails Xtream Codes illimités'
-        ),
-        t(
-          lang,
-          'PIN parental control & remote TV settings',
-          'Contrôle parental par PIN & réglages TV à distance'
-        ),
-        t(
-          lang,
-          'Priority technical support & Media3 updates',
-          'Support technique prioritaire & mises à jour Media3'
-        ),
+      id: 'player',
+      title: t(lang, 'Fluid 4K Player', 'Lecteur 4K fluide'),
+      tags: [
+        t(lang, 'Hardware Decoding', 'Décodage matériel'),
+        t(lang, 'HDR & 60 FPS', 'HDR & 60 FPS'),
+        t(lang, 'Audio & Subtitles', 'Audio & sous-titres'),
       ],
     },
     {
-      index: t(lang, '03 · PRESTIGE LICENSE', '03 · LICENCE PRESTIGE'),
-      name: t(lang, 'Lifetime License', 'Licence À Vie (Lifetime)'),
-      priceMad: portalSettings.priceLifetimeMad,
-      priceEur: portalSettings.priceLifetimeEur,
-      period: t(
-        lang,
-        'One-time payment · 2 Reseller Credits',
-        'Paiement unique · 2 Crédits Revendeur'
-      ),
-      highlight: true,
-      ctaLabel: t(lang, 'Activate My MAC Lifetime', 'Activer ma MAC À Vie'),
-      action: 'activate' as const,
-      features: [
-        t(
-          lang,
-          'Permanent activation with no expiration date',
-          'Activation permanente sans aucune date d’expiration'
-        ),
-        t(
-          lang,
-          'Guaranteed retention of your MAC, Device Key, and playlists',
-          'Conservation garantie de votre MAC, Device Key et playlists'
-        ),
-        t(
-          lang,
-          'All 4K HDR, Quick-Zap & Offline Download features',
-          'Toutes les fonctionnalités 4K HDR, Quick-Zap & Téléchargements'
-        ),
-        t(
-          lang,
-          'Ideal for end customers and turnkey installations',
-          'Idéal pour les clients finaux et installations clés en main'
-        ),
+      id: 'epg',
+      title: t(lang, 'Smart EPG & Schedule', 'Guide EPG & Matchs'),
+      tags: [
+        t(lang, 'XMLTV Timeline', 'Grille XMLTV'),
+        t(lang, 'Live Events Hub', 'Suivi en direct'),
+        t(lang, 'Quick Filters', 'Filtres rapides'),
+      ],
+    },
+    {
+      id: 'profiles',
+      title: t(lang, 'Multi-Profile Sync', 'Gestion multi-profils'),
+      tags: [
+        t(lang, 'Cloud MAC Sync', 'Sync Cloud MAC'),
+        t(lang, 'Parental PIN', 'Contrôle parental'),
+        t(lang, 'Multi-Playlists', 'Multi-playlists'),
       ],
     },
   ];
+
+  // Gentle auto-play on Showcase Slider
+  useEffect(() => {
+    if (sliderPaused) return;
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % showcaseSlides.length);
+    }, 5200);
+    return () => window.clearInterval(timer);
+  }, [sliderPaused, showcaseSlides.length]);
+
+  const marqueeDevices = [
+    { label: 'Android TV', icon: Tv },
+    { label: 'Amazon Fire TV', icon: Flame },
+    { label: 'Android Mobile', icon: Smartphone },
+    { label: t(lang, 'Tablet', 'Tablette'), icon: Tablet },
+    { label: 'Google TV', icon: Monitor },
+  ];
+
+  const deviceTabs: Array<{
+    id: DeviceTabId;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    headline: string;
+    subtitle: string;
+    primaryMethodLabel: string;
+    primaryValue: string;
+    secondaryMethod: string;
+  }> = [
+    {
+      id: 'android_tv',
+      label: 'Android TV',
+      icon: Tv,
+      headline: t(lang, 'Install in 30 seconds on Android TV & Google TV', 'Installation en 30 secondes sur Android TV & Google TV'),
+      subtitle: t(lang, 'Optimized for 10-foot living room screens and D-Pad remotes.', 'Optimisé pour grands écrans 4K et navigation à la télécommande.'),
+      primaryMethodLabel: t(lang, 'Downloader Code', 'Code Downloader'),
+      primaryValue: portalSettings.downloaderCode,
+      secondaryMethod: t(lang, 'Or install directly via APK / Play Store sideload.', 'Ou installez directement via le fichier APK officiel.'),
+    },
+    {
+      id: 'fire_tv',
+      label: 'Fire TV',
+      icon: Flame,
+      headline: t(lang, 'Ready for Amazon Fire TV Stick 4K & Cube', 'Prêt pour Amazon Fire TV Stick 4K & Cube'),
+      subtitle: t(lang, 'Open Downloader on your Fire TV and enter the official code.', 'Ouvrez Downloader sur votre Fire TV et saisissez le code officiel.'),
+      primaryMethodLabel: t(lang, 'Downloader Code', 'Code Downloader'),
+      primaryValue: portalSettings.downloaderCode,
+      secondaryMethod: t(lang, 'Enable "Install unknown apps" for Downloader in Fire OS settings.', 'Activez « Sources inconnues » pour Downloader dans les réglages Fire OS.'),
+    },
+    {
+      id: 'smartphone',
+      label: t(lang, 'Smartphone', 'Smartphone'),
+      icon: Smartphone,
+      headline: t(lang, 'Ultra-fast touch interface for Android phones', 'Interface tactile ultra-rapide sur mobile Android'),
+      subtitle: t(lang, 'Download the universal APK directly and sync your playlists in one tap.', 'Téléchargez l’APK universel et synchronisez vos playlists en un geste.'),
+      primaryMethodLabel: t(lang, 'Direct APK Release', 'Lien APK direct'),
+      primaryValue: `v${portalSettings.appVersion}`,
+      secondaryMethod: t(lang, 'Supports portrait, landscape fullscreen, and PiP mode.', 'Compatible portrait, plein écran paysage et Picture-in-Picture.'),
+    },
+    {
+      id: 'tablet',
+      label: t(lang, 'Tablet', 'Tablette'),
+      icon: Tablet,
+      headline: t(lang, 'Cinema split-view designed for large tablets', 'Affichage cinéma optimisé pour tablettes grand format'),
+      subtitle: t(lang, 'Crisp 4K playback, adaptive typography, and instant cloud settings.', 'Lecture 4K nette, typographie adaptative et synchronisation cloud instantanée.'),
+      primaryMethodLabel: t(lang, 'Direct APK Release', 'Lien APK direct'),
+      primaryValue: `v${portalSettings.appVersion}`,
+      secondaryMethod: t(lang, 'Works on Galaxy Tab, Xiaomi Pad, Lenovo Tab, and Pixel Tablet.', 'Compatible Galaxy Tab, Xiaomi Pad, Lenovo Tab et Pixel Tablet.'),
+    },
+  ];
+
+  const currentDevice = deviceTabs.find((d) => d.id === activeDeviceTab) || deviceTabs[0];
 
   const faqItems = [
     {
-      question: t(
+      q: t(lang, 'How does the 7-day free trial work?', 'Comment fonctionne l’essai gratuit de 7 jours ?'),
+      a: t(
         lang,
-        'If I uninstall and reinstall the app, do I keep my MAC, Device Key, and playlists?',
-        'Si je désinstalle et réinstalle l’application, est-ce que je garde ma MAC, ma Device Key et mes playlists ?'
-      ),
-      answer: t(
-        lang,
-        'Yes, 100%. Your MAC Address and Device Key are permanently generated from the unique hardware fingerprint of your Android TV or box. Even after uninstalling and reinstalling, you recover the exact same MAC Address, Device Key, and all cloud-synced playlists.',
-        'Oui, à 100 %. L’Adresse MAC et la Device Key sont générées de manière permanente à partir de l’identifiant matériel unique de votre téléviseur ou boîtier Android. Même après une désinstallation et une réinstallation, vous retrouvez exactement la même Adresse MAC, la même Device Key et toutes vos playlists sauvegardées dans le Cloud.'
+        'Install Diamond+ on your device to unlock 7 full days of testing with zero card required before choosing a license.',
+        'Installez Diamond+ sur votre appareil pour tester l’ensemble du lecteur pendant 7 jours sans carte bancaire avant toute activation.'
       ),
     },
     {
-      question: t(
+      q: t(lang, 'Does Diamond+ include playlists or media content?', 'Diamond+ inclut-il des playlists ou du contenu ?'),
+      a: t(
         lang,
-        'Are playlists added inside the TV app synced to the website?',
-        'Les playlists ajoutées depuis l’application TV sont-elles synchronisées sur le site web ?'
-      ),
-      answer: t(
-        lang,
-        'Yes. Synchronization is two-way: any playlist added inside the Android TV app is automatically synced to your Web space (MAC + Device Key), and any playlist added on the website appears immediately inside the app.',
-        'Oui. La synchronisation est bidirectionnelle : toute playlist ajoutée depuis l’application Android TV est automatiquement synchronisée sur votre espace Web (MAC + Device Key), et toute playlist ajoutée sur le site Web apparaît instantanément dans l’application.'
+        'No. Diamond+ is strictly a blank software media player. You import and manage your own personal playlists.',
+        'Non. Diamond+ est strictement un lecteur multimédia logiciel vide. Vous ajoutez uniquement vos propres playlists personnelles.'
       ),
     },
     {
-      question: t(
+      q: t(lang, 'Can I transfer my license to a new device?', 'Puis-je transférer ma licence vers un autre appareil ?'),
+      a: t(
         lang,
-        `How does the ${portalSettings.trialDays}-day free trial work?`,
-        `Comment fonctionne la période d’essai gratuite de ${portalSettings.trialDays} jours ?`
-      ),
-      answer: t(
-        lang,
-        `As soon as you install DIAMONDPlus (version v${portalSettings.appVersion}), your device automatically receives a ${portalSettings.trialDays}-day free trial. When it expires, log in on this website with your MAC Address and Device Key to activate a 1-Year (${portalSettings.priceYearlyMad}${portalSettings.priceYearlyEur && portalSettings.priceYearlyEur !== portalSettings.priceYearlyMad ? ` / ${portalSettings.priceYearlyEur}` : ''}) or Lifetime (${portalSettings.priceLifetimeMad}${portalSettings.priceLifetimeEur && portalSettings.priceLifetimeEur !== portalSettings.priceLifetimeMad ? ` / ${portalSettings.priceLifetimeEur}` : ''}) license.`,
-        `Dès l’installation de DIAMONDPlus (version v${portalSettings.appVersion}), votre appareil bénéficie automatiquement de ${portalSettings.trialDays} jours d’essai gratuit. À l’expiration, connectez-vous sur ce site avec votre Adresse MAC et votre Device Key pour activer une licence 1 An (${portalSettings.priceYearlyMad}${portalSettings.priceYearlyEur && portalSettings.priceYearlyEur !== portalSettings.priceYearlyMad ? ` / ${portalSettings.priceYearlyEur}` : ''}) ou À vie (${portalSettings.priceLifetimeMad}${portalSettings.priceLifetimeEur && portalSettings.priceLifetimeEur !== portalSettings.priceLifetimeMad ? ` / ${portalSettings.priceLifetimeEur}` : ''}).`
+        'Yes. If you replace your TV or Android box, contact our support team with your old and new MAC addresses for a quick transfer.',
+        'Oui. En cas de changement d’appareil, notre support transfère rapidement votre licence active vers votre nouvelle adresse MAC.'
       ),
     },
     {
-      question: t(
+      q: t(lang, 'Which devices are supported?', 'Quels appareils sont compatibles ?'),
+      a: t(
         lang,
-        'How do I install DIAMONDPlus on Mi Box, Android TV, or Fire Stick?',
-        'Comment installer DIAMONDPlus sur Mi Box, Android TV ou Fire Stick ?'
-      ),
-      answer: t(
-        lang,
-        `Open the free Downloader app on your TV or box and enter the code ${portalSettings.downloaderCode} to directly download version v${portalSettings.appVersion} of the DIAMONDPlus APK.`,
-        `Ouvrez l’application gratuite Downloader sur votre téléviseur ou boîtier et entrez le code ${portalSettings.downloaderCode} pour télécharger directement la version v${portalSettings.appVersion} de l’APK DIAMONDPlus.`
+        'Android TV, Google TV, Amazon Fire TV, Nvidia Shield, Android smartphones, and tablets.',
+        'Android TV, Google TV, Amazon Fire TV, Nvidia Shield, smartphones et tablettes Android.'
       ),
     },
     {
-      question: t(
+      q: t(lang, 'How fast is technical support?', 'Comment joindre le support technique ?'),
+      a: t(
         lang,
-        'How does Reseller login by MAC Address and Device Key work?',
-        'Comment fonctionne la connexion Revendeur par Adresse MAC et Device Key ?'
-      ),
-      answer: t(
-        lang,
-        'In the "Reseller" tab, each reseller can log in directly with their reseller MAC Address and 6-digit Device Key to activate customer devices or sell/transfer credits.',
-        'Dans l’onglet « Revendeur », chaque revendeur peut se connecter directement avec son Adresse MAC revendeur et sa Device Key à 6 chiffres pour activer les appareils de ses clients ou vendre/transférer des crédits.'
+        'Reach our support team via the Support page or email — guaranteed reply within 24 hours.',
+        'Contactez notre équipe depuis la page Support ou par email — réponse garantie sous 24 heures.'
       ),
     },
   ];
 
-  const handleCopyDownloaderCode = async () => {
-    try {
-      await navigator.clipboard.writeText(portalSettings.downloaderCode);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2200);
-    } catch {
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2200);
+  const handleCopyDownloaderCode = () => {
+    if (navigator.clipboard) {
+      void navigator.clipboard.writeText(portalSettings.downloaderCode);
     }
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 1800);
   };
 
-  const handleQuickSubmit = async (destination: 'portal' | 'activation') => {
-    setQuickError('');
-    if (!isValidMac(quickMac)) {
-      setQuickError(
-        t(
-          lang,
-          'Please enter a valid MAC Address (e.g. 00:1A:79:11:22:33).',
-          'Veuillez saisir une Adresse MAC valide (ex: 00:1A:79:11:22:33).'
-        )
-      );
-      return;
-    }
-    if (!isValidDeviceKey(quickKey)) {
-      setQuickError(
-        t(
-          lang,
-          'Please enter your 6-digit Device Key shown on your TV.',
-          'Veuillez saisir votre Device Key à 6 chiffres affichée sur la TV.'
-        )
-      );
-      return;
-    }
-    if (!onQuickDeviceAction) {
-      onNavigate(destination);
-      return;
-    }
-    setQuickBusy(true);
-    try {
-      const res = await onQuickDeviceAction(quickMac, quickKey, destination);
-      if (!res.ok) {
-        setQuickError(
-          res.error ||
-            t(lang, 'Unable to connect this device.', 'Impossible de connecter cet appareil.')
-        );
-      }
-    } finally {
-      setQuickBusy(false);
+  const openCheckout = (planId: 'yearly' | 'lifetime') => {
+    if (planId === 'yearly') {
+      setCheckoutPlan({
+        id: 'yearly',
+        nameFr: 'Licence Annuelle Diamond+',
+        nameEn: 'Diamond+ Annual License',
+        price: portalSettings.priceYearlyEur || '4,00 €',
+        durationFr: '1 appareil · Validité 12 mois · Licence logicielle',
+        durationEn: '1 device · 12 months validity · Software license',
+      });
+    } else {
+      setCheckoutPlan({
+        id: 'lifetime',
+        nameFr: 'Licence À Vie Diamond+',
+        nameEn: 'Diamond+ Lifetime License',
+        price: portalSettings.priceLifetimeEur || '10,00 €',
+        durationFr: '1 appareil · Activation permanente · Licence logicielle',
+        durationEn: '1 device · Permanent activation · Software license',
+      });
     }
   };
-
-  const whatsappDigits = portalSettings.supportWhatsapp.replace(/[^0-9]/g, '') || '212600000000';
 
   return (
-    <div className="space-y-16 sm:space-y-24 pb-16 sm:pb-24 bg-[#070B14] text-white animate-fade-up">
+    <div className="relative overflow-hidden">
       {/* =================================================================== */}
-      {/* HERO SECTION (DiamondPlus Neon Dark + Glassmorphism)                */}
+      {/* 1. HERO SECTION — APPLE TV & LINEAR LUXURY OBSIDIAN / GOLD          */}
       {/* =================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 lg:pt-14">
-        {portalSettings.announcementText && (
-          <div className="mb-8 rounded-2xl diamond-glass px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm sm:text-base font-semibold text-white">
-              <span className="text-[#00E5FF] font-bold mr-2">
-                {t(lang, 'Notice:', 'Information :')}
-              </span>
-              {portalSettings.announcementText}
-            </div>
-            <span className="text-xs font-mono font-bold text-[#A855F7] tabular-nums">
-              APK v{portalSettings.appVersion} ·{' '}
-              {t(lang, 'Downloader Code', 'Code Downloader')} {portalSettings.downloaderCode}
-            </span>
-          </div>
-        )}
+      <section className="relative pt-14 pb-20 sm:pt-20 sm:pb-28">
+        {/* Subtle 10% Radial Gold Halo */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[780px] h-[520px] rounded-full blur-3xl"
+          style={{
+            background: 'radial-gradient(circle, rgba(226,175,59,0.12) 0%, rgba(13,16,23,0) 70%)',
+          }}
+        />
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-center space-y-6 animate-fade-up-delay-1">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex w-10 h-10 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
-                <img
-                  src={DIAMOND_ICON}
-                  alt="DIAMONDPlus Emblem"
-                  className="w-full h-full object-cover object-center scale-[1.18]"
-                />
-              </span>
-              <div className="space-y-0.5">
-                <div className="text-base font-extrabold tracking-tight leading-none">
-                  <span className="text-white">DIAMOND</span>
-                  <span className="text-[#00E5FF]">Plus</span>
-                </div>
-                <div className="text-[11px] sm:text-xs font-mono font-bold uppercase tracking-[0.14em] text-[#00E5FF]">
-                  {t(
-                    lang,
-                    `ANDROID TV · MI BOX · GOOGLE TV · FIRE STICK · ${portalSettings.trialDays}-DAY TRIAL`,
-                    `ANDROID TV · MI BOX · GOOGLE TV · FIRE STICK · ESSAI ${portalSettings.trialDays} JOURS`
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight leading-[1.08] text-white">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 text-center space-y-8">
+          {/* Gold-bordered Minimalist Badge */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#1A1F29]/90 border border-[#E2AF3B]/45 text-xs sm:text-sm font-medium text-[#F8DF8C] tracking-wide"
+          >
+            <span>
               {t(
                 lang,
-                'The Ultimate 4K IPTV & Media Player Experience on the Big Screen',
-                'L’expérience IPTV & Media Player 4K ultime sur grand écran'
+                'Next-Generation Media Player • 4K UHD',
+                'Lecteur Multimédia Nouvelle Génération • 4K UHD'
+              )}
+            </span>
+          </motion.div>
+
+          {/* Single H1 + 1-Line Subtitle */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.48, delay: 0.06 }}
+            className="max-w-4xl mx-auto space-y-5"
+          >
+            <h1 className="text-4xl sm:text-6xl lg:text-[4.25rem] font-extrabold tracking-tight leading-[1.06] text-white">
+              {lang === 'fr' ? (
+                <>
+                  Votre univers média, fluide sur{' '}
+                  <span className="diamond-gold-text">chaque écran.</span>
+                </>
+              ) : (
+                <>
+                  Your media universe, fluid on{' '}
+                  <span className="diamond-gold-text">every screen.</span>
+                </>
               )}
             </h1>
-
-            <p className="text-base sm:text-lg text-[#94A3B8] leading-relaxed max-w-xl">
+            <p className="text-base sm:text-xl text-[#9BA3B0] max-w-2xl mx-auto font-normal">
               {t(
                 lang,
-                `Engineered for instant remote-control responsiveness. Enjoy a ${portalSettings.trialDays}-day free trial right from installation, keep your exact MAC Address and Device Key even after reinstalling, and sync playlists effortlessly between the TV app and web portal.`,
-                `Conçu pour une réactivité immédiate à la télécommande. Profitez de ${portalSettings.trialDays} jours d’essai gratuit dès l’installation, conservez la même Adresse MAC et Device Key même après réinstallation et synchronisez vos playlists entre l’application et le site web.`
+                'An ultra-fast media player for Android TV, Fire TV, Mobile, and Tablet.',
+                'Un lecteur ultra-rapide pour Android TV, Fire TV, Mobile et Tablette.'
               )}
             </p>
+          </motion.div>
 
-            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => onNavigate('portal')}
-                className="inline-flex items-center justify-center gap-2.5 px-6 py-4 diamond-gradient-cta diamond-neon-glow text-white text-base font-bold rounded-xl transition-all hover:brightness-110 whitespace-nowrap cursor-pointer"
-              >
-                {t(lang, 'MAC Login & Playlists', 'Connexion MAC & Playlists')}
-                <ArrowRight className="w-4 h-4" />
-              </button>
+          {/* 2 Clean Hero CTAs */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.48, delay: 0.12 }}
+            className="flex flex-wrap items-center justify-center gap-4 pt-1"
+          >
+            <a
+              href={apkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl diamond-gradient-cta text-sm sm:text-base font-extrabold whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>{t(lang, 'Download App', 'Télécharger l’app')}</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                const el = document.getElementById('devices');
+                el?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl diamond-gold-outline text-sm sm:text-base font-semibold whitespace-nowrap cursor-pointer"
+            >
+              <span>{t(lang, '7-Day Free Trial', 'Essai gratuit 7 jours')}</span>
+              <ArrowRight className="w-4 h-4 text-[#E2AF3B]" />
+            </button>
+          </motion.div>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('activation', { activationTab: 'activate' })}
-                className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-gradient-to-r from-[#A855F7] to-[#EC4899] hover:brightness-110 text-white text-base font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-[0_0_15px_rgba(168,85,247,0.35)]"
-              >
-                <Zap className="w-4 h-4" />
-                {t(lang, 'Activate License', 'Activer Licence')}
-              </button>
-
-              <a
-                href="#download-section"
-                className="inline-flex items-center justify-center gap-2 px-5 py-4 diamond-glass hover:border-[#00E5FF]/60 text-white text-base font-bold rounded-xl transition-all whitespace-nowrap"
-              >
-                <Download className="w-4 h-4 text-[#00E5FF]" />
-                APK v{portalSettings.appVersion}
-              </a>
-            </div>
-
-            <div className="pt-6 border-t border-[#1E293B] grid grid-cols-3 gap-4 sm:gap-6">
-              <div>
-                <div className="text-xl sm:text-3xl font-extrabold text-[#00E5FF] font-mono tabular-nums">
-                  {portalSettings.trialDays} {t(lang, 'Days', 'Jours')}
-                </div>
-                <div className="text-xs sm:text-sm text-[#94A3B8] mt-1 font-medium">
-                  {t(lang, 'Automatic free trial', 'Essai gratuit automatique')}
-                </div>
-              </div>
-              <div>
-                <div className="text-xl sm:text-3xl font-extrabold text-white font-mono tabular-nums">
-                  4K 60fps
-                </div>
-                <div className="text-xs sm:text-sm text-[#94A3B8] mt-1 font-medium">
-                  {t(lang, 'Permanent MAC & Playlists', 'MAC & Playlists permanentes')}
-                </div>
-              </div>
-              <div>
-                <div className="text-xl sm:text-3xl font-extrabold bg-gradient-to-r from-[#A855F7] to-[#EC4899] bg-clip-text text-transparent font-mono tabular-nums">
-                  {portalSettings.downloaderCode}
-                </div>
-                <div className="text-xs sm:text-sm text-[#94A3B8] mt-1 font-medium">
-                  {t(lang, 'TV Downloader Code', 'Code Downloader TV')}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 flex animate-fade-up-delay-2">
-            <div className="relative w-full rounded-2xl overflow-hidden border border-[#1E293B] bg-[#0F172A] min-h-[320px] sm:min-h-[380px] lg:h-full card-interactive">
-              {!heroImgFailed ? (
-                <img
-                  src={HERO_IMAGE}
-                  alt={t(
-                    lang,
-                    'Modern living room equipped with a 4K OLED TV running DIAMONDPlus media player',
-                    'Salon moderne équipé d’un téléviseur OLED 4K exécutant le lecteur DIAMONDPlus'
-                  )}
-                  referrerPolicy="no-referrer"
-                  onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full bg-[#0F172A] flex items-center justify-center p-8">
-                  <Tv className="w-16 h-16 text-[#00E5FF]" />
-                </div>
-              )}
-
-              <div className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-[#070B14]/45 to-transparent" />
-
-              <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="text-xs text-[#00E5FF] font-mono font-bold uppercase tracking-wider">
-                    {t(
-                      lang,
-                      '10-Foot TV Interface · Pure Neon Diamond Emblem',
-                      'Interface TV 10-Foot · Logo Diamant Néon Épuré'
-                    )}
+          {/* Animated Luxury TV + Smartphone Mockup Visual */}
+          <motion.div
+            initial={{ opacity: 0, y: 26 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="relative max-w-5xl mx-auto pt-10 sm:pt-14"
+          >
+            <div className="relative animate-float-slow">
+              {/* Smart TV Frame */}
+              <div className="relative rounded-2xl sm:rounded-3xl bg-[#1A1F29] p-2 sm:p-3 border border-[#E2AF3B]/30 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.9),0_0_50px_-18px_rgba(226,175,59,0.22)]">
+                <div className="rounded-xl sm:rounded-2xl bg-[#0D1017] overflow-hidden border border-[#6E7787]/20">
+                  {/* Top Bar inside TV Mockup */}
+                  <div className="px-4 sm:px-6 py-3.5 border-b border-[#6E7787]/20 flex items-center justify-between gap-4 bg-[#121620]">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-md overflow-hidden ring-1 ring-[#E2AF3B]/60 bg-[#0D1017]">
+                        <img
+                          src={DIAMOND_ICON}
+                          alt="Diamond+ TV Interface"
+                          className="w-full h-full object-cover object-center scale-[1.18]"
+                        />
+                      </span>
+                      <span className="font-display font-extrabold text-sm tracking-tight">
+                        <span className="text-white">Diamond</span>
+                        <span className="text-[#E2AF3B]">+</span>
+                      </span>
+                    </div>
+                    <div className="hidden sm:flex items-center gap-6 text-xs font-medium text-[#9BA3B0]">
+                      <span className="text-[#F8DF8C] font-semibold">
+                        {t(lang, 'Home', 'Accueil')}
+                      </span>
+                      <span>{t(lang, 'Playlists', 'Playlists')}</span>
+                      <span>{t(lang, 'EPG Guide', 'Guide EPG')}</span>
+                      <span>{t(lang, 'Settings', 'Réglages')}</span>
+                    </div>
+                    <div className="font-mono text-[11px] text-[#9BA3B0] tabular-nums">
+                      4K HDR · 60 FPS
+                    </div>
                   </div>
-                  <p className="text-sm sm:text-base text-white/95 max-w-md font-medium">
-                    {t(
-                      lang,
-                      'Ultra-visible remote focus on Movies, Series, and Live TV with quick category zapping via the OK key in fullscreen.',
-                      'Navigation télécommande ultra-visible sur Films, Séries et Live TV avec zapping rapide des catégories par touche OK en plein écran.'
-                    )}
-                  </p>
+
+                  {/* Hero Player Stage inside TV Mockup */}
+                  <div className="p-5 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-5 items-center text-left">
+                    <div className="md:col-span-7 space-y-4">
+                      <div className="text-xs font-semibold text-[#E2AF3B] tracking-wide">
+                        {t(lang, 'Hardware Engine · Zero Latency', 'Moteur Matériel · Zéro Latence')}
+                      </div>
+                      <div className="text-xl sm:text-3xl font-display font-extrabold text-white leading-tight">
+                        {t(lang, 'Cinema Clarity. Instant Switching.', 'Clarté Cinéma. Zapping Instantané.')}
+                      </div>
+                      {/* Playback Progress Bar */}
+                      <div className="space-y-2 pt-1">
+                        <div className="h-1.5 w-full rounded-full bg-[#1A1F29] overflow-hidden">
+                          <motion.div
+                            initial={{ width: '28%' }}
+                            animate={{ width: ['28%', '74%', '46%'] }}
+                            transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
+                            className="h-full rounded-full diamond-gold-gradient"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-mono text-[#9BA3B0] tabular-nums">
+                          <span>HEVC 10-bit · Dolby Audio</span>
+                          <span className="text-[#F8DF8C]">MAC SYNC OK</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 3 Obsidian/Gold Media Tiles inside TV */}
+                    <div className="md:col-span-5 grid grid-cols-3 gap-2.5">
+                      {[
+                        { label: '4K UHD', icon: Play, active: true },
+                        { label: 'EPG', icon: CalendarClock, active: false },
+                        { label: 'CLOUD', icon: Cloud, active: false },
+                      ].map((tile) => {
+                        const TileIcon = tile.icon;
+                        return (
+                          <div
+                            key={tile.label}
+                            className={`aspect-[3/4] rounded-xl p-3 flex flex-col justify-between border transition-all ${
+                              tile.active
+                                ? 'bg-gradient-to-b from-[#E2AF3B]/20 to-[#1A1F29] border-[#E2AF3B]/70 shadow-[0_0_24px_-8px_rgba(226,175,59,0.5)]'
+                                : 'bg-[#1A1F29]/90 border-[#6E7787]/25'
+                            }`}
+                          >
+                            <TileIcon
+                              className={`w-5 h-5 ${tile.active ? 'text-[#F8DF8C]' : 'text-[#9BA3B0]'}`}
+                            />
+                            <div className="space-y-1.5">
+                              <div className="h-1.5 w-10 rounded-full bg-white/20" />
+                              <div className="text-[10px] font-mono font-bold text-white">
+                                {tile.label}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('tv-preview')}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3 diamond-gradient-cta diamond-neon-glow text-white text-sm font-bold rounded-xl transition-all hover:brightness-110 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Play className="w-4 h-4 text-white" />
-                  {t(lang, 'Android TV Simulator', 'Simulateur Android TV')}
-                </button>
               </div>
-            </div>
-          </div>
-        </div>
 
-        {/* ================================================================= */}
-        {/* INTERACTIVE QUICK MAC + DEVICE KEY ACCESS TERMINAL                */}
-        {/* ================================================================= */}
-        <div className="mt-10 sm:mt-12 rounded-2xl diamond-glass p-5 sm:p-8 glow-card animate-fade-up-delay-3">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-end">
-            <div className="lg:col-span-4 space-y-2">
-              <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF] flex items-center gap-2">
-                <KeyRound className="w-4 h-4" />
-                {t(
-                  lang,
-                  'Quick Client Login (No Email Required)',
-                  'Connexion Rapide Client (Sans e-mail)'
-                )}
-              </div>
-              <h2 className="text-xl font-extrabold text-white">
-                {t(lang, 'Access Your Synced Playlists', 'Accédez à vos Playlists synchronisées')}
-              </h2>
-              <p className="text-sm text-[#94A3B8] leading-relaxed">
-                {t(
-                  lang,
-                  'Find playlists added from your TV app or add new ones remotely by entering your MAC Address and Device Key.',
-                  'Retrouvez les playlists ajoutées depuis votre application TV ou ajoutez-en de nouvelles en saisissant votre Adresse MAC et votre Device Key.'
-                )}
-              </p>
-            </div>
+              {/* TV Stand Subtle Base */}
+              <div className="mx-auto w-32 sm:w-44 h-1.5 rounded-b-full bg-gradient-to-r from-transparent via-[#E2AF3B]/40 to-transparent" />
 
-            <div className="lg:col-span-3 space-y-2">
-              <label htmlFor="quick-mac" className="block text-sm font-bold text-white">
-                {t(lang, 'Device MAC Address', 'Adresse MAC de l’appareil')}
-              </label>
-              <input
-                id="quick-mac"
-                type="text"
-                value={quickMac}
-                onChange={(e) => setQuickMac(formatMacInput(e.target.value))}
-                placeholder="00:1A:79:XX:XX:XX"
-                maxLength={17}
-                className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base font-mono font-bold text-white placeholder:text-slate-600 tracking-wider tabular-nums"
-              />
-            </div>
-
-            <div className="lg:col-span-2 space-y-2">
-              <label htmlFor="quick-key" className="block text-sm font-bold text-white">
-                {t(lang, 'Device Key (6 digits)', 'Device Key (6 chiffres)')}
-              </label>
-              <input
-                id="quick-key"
-                type="text"
-                inputMode="numeric"
-                value={quickKey}
-                onChange={(e) => setQuickKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                placeholder="123456"
-                maxLength={6}
-                className="w-full px-4 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-base font-mono font-bold text-white placeholder:text-slate-600 tracking-[0.22em] tabular-nums"
-              />
-            </div>
-
-            <div className="lg:col-span-3 flex">
-              <button
-                type="button"
-                disabled={quickBusy}
-                onClick={() => void handleQuickSubmit('portal')}
-                className="w-full py-3.5 px-4 diamond-gradient-cta diamond-neon-glow hover:brightness-110 disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer"
+              {/* Overlapping Modern Smartphone Mockup (Desktop/Tablet) */}
+              <motion.div
+                initial={{ opacity: 0, x: 24, y: 12 }}
+                animate={{ opacity: 1, x: 0, y: 0 }}
+                transition={{ duration: 0.65, delay: 0.35 }}
+                className="hidden sm:block absolute -right-2 lg:-right-6 -bottom-6 w-48 lg:w-56 rounded-[1.75rem] bg-[#1A1F29] p-2 border border-[#E2AF3B]/45 shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
               >
-                {quickBusy
-                  ? t(lang, 'Opening...', 'Ouverture...')
-                  : t(lang, 'My Playlists', 'Mes Playlists')}
-              </button>
+                <div className="rounded-[1.35rem] bg-[#0D1017] p-3.5 space-y-3 text-left border border-[#6E7787]/20">
+                  <div className="w-12 h-1 rounded-full bg-[#6E7787]/40 mx-auto" />
+                  <div className="flex items-center justify-between">
+                    <span className="font-display font-extrabold text-xs">
+                      <span className="text-white">Diamond</span>
+                      <span className="text-[#E2AF3B]">+</span>
+                    </span>
+                    <span className="text-[10px] font-mono text-[#F8DF8C]">SYNC</span>
+                  </div>
+                  <div className="h-20 rounded-xl bg-gradient-to-br from-[#E2AF3B]/25 via-[#1A1F29] to-[#0D1017] border border-[#E2AF3B]/40 flex items-center justify-center">
+                    <span className="w-9 h-9 rounded-full diamond-gold-gradient flex items-center justify-center shadow-lg">
+                      <Play className="w-4 h-4 text-[#0D1017] fill-[#0D1017] ml-0.5" />
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="h-2 w-24 rounded-full bg-white/80" />
+                    <div className="h-1.5 w-16 rounded-full bg-[#9BA3B0]/50" />
+                  </div>
+                </div>
+              </motion.div>
             </div>
-          </div>
-
-          {quickError && (
-            <div className="mt-4 text-sm font-semibold text-red-300 bg-red-950/50 border border-red-500/40 rounded-xl px-4 py-3">
-              {quickError}
-            </div>
-          )}
-        </div>
-
-        {/* Mandatory Legal Disclaimer Banner */}
-        <div className="mt-6 rounded-xl diamond-glass px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-4">
-          <ShieldAlert className="w-5 h-5 text-[#00E5FF] shrink-0" />
-          <p className="text-sm text-[#94A3B8] leading-relaxed">
-            <span className="font-bold text-white">
-              {t(lang, 'Legal Notice:', 'Avertissement légal :')}
-            </span>{' '}
-            {t(
-              lang,
-              'DIAMONDPlus is strictly a Media Player. DIAMONDPlus does not provide, sell, recommend, or host any TV channels, M3U playlists, movies, series, or media content. Users must supply their own content.',
-              'DIAMONDPlus est strictement un lecteur multimédia (Media Player). DIAMONDPlus ne fournit, ne vend, ne recommande ni n’héberge aucune chaîne TV, playlist M3U, film, série ou contenu multimédia. Les utilisateurs doivent fournir leurs propres contenus.'
-            )}
-          </p>
+          </motion.div>
         </div>
       </section>
 
       {/* =================================================================== */}
-      {/* COMPATIBILITY STRIP                                                 */}
+      {/* 2. ANIMATED COMPATIBILITY MARQUEE                                   */}
       {/* =================================================================== */}
-      <section className="border-y border-[#1E293B] bg-[#0F172A]/45">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-14">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                {t(
-                  lang,
-                  'Native Compatibility Across All Android & TV Devices',
-                  'Compatibilité native sur tous les appareils Android & TV'
-                )}
-              </h2>
-              <p className="text-sm sm:text-base text-[#94A3B8] mt-1">
-                {t(
-                  lang,
-                  'A single universal APK optimized for D-Pad remotes (Mi Box, Sony, TCL, Fire TV) and touchscreens.',
-                  'Un seul APK universel optimisé pour les télécommandes D-Pad (Mi Box, Sony, TCL, Fire TV) et les écrans tactiles.'
-                )}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('activation', { activationTab: 'reseller' })}
-              className="text-sm sm:text-base font-bold text-[#00E5FF] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
+      <section
+        aria-label={t(lang, 'Supported platforms', 'Appareils compatibles')}
+        className="border-y border-[#6E7787]/20 bg-[#1A1F29]/35 py-6 overflow-hidden"
+      >
+        <div className="animate-diamond-marquee items-center gap-12 sm:gap-16">
+          {[...marqueeDevices, ...marqueeDevices, ...marqueeDevices, ...marqueeDevices].map(
+            (item, idx) => {
+              const IconComp = item.icon;
+              return (
+                <div
+                  key={`${item.label}-${idx}`}
+                  className="group inline-flex items-center gap-3 px-4 text-[#9BA3B0] hover:text-[#F8DF8C] transition-colors duration-200 select-none shrink-0"
+                >
+                  <IconComp className="w-5 h-5 text-[#9BA3B0] group-hover:text-[#E2AF3B] transition-colors" />
+                  <span className="text-sm sm:text-base font-display font-semibold tracking-tight whitespace-nowrap">
+                    {item.label}
+                  </span>
+                </div>
+              );
+            }
+          )}
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* 3. INTERACTIVE APP SHOWCASE SLIDER (4 KEY SCREENS)                  */}
+      {/* =================================================================== */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28">
+        <motion.div
+          {...fadeUpViewport}
+          className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10"
+        >
+          <div className="space-y-2">
+            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+              {t(lang, 'Designed for every screen.', 'Pensé pour chaque écran.')}
+            </h2>
+            <p className="text-base text-[#9BA3B0]">
               {t(
                 lang,
-                'Open Reseller Portal (MAC + Key Login)',
-                'Accéder à l’interface Revendeur (Login MAC + Key)'
+                'Precision interface crafted for speed and clarity.',
+                'Une interface taillée pour la vitesse et la lisibilité.'
               )}
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#1E293B] rounded-2xl diamond-glass overflow-hidden">
-            {compatibleDevices.map((device) => (
-              <div key={device.name} className="p-5 sm:p-6 flex flex-col justify-between gap-2">
-                <div className="text-base font-bold text-white">{device.name}</div>
-                <div className="text-sm text-[#94A3B8] leading-relaxed">{device.detail}</div>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                setActiveSlide((prev) => (prev - 1 + showcaseSlides.length) % showcaseSlides.length)
+              }
+              aria-label={t(lang, 'Previous screen', 'Écran précédent')}
+              className="w-11 h-11 rounded-xl bg-[#1A1F29] border border-[#E2AF3B]/35 hover:border-[#F8DF8C] text-[#F8DF8C] flex items-center justify-center transition-all cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSlide((prev) => (prev + 1) % showcaseSlides.length)}
+              aria-label={t(lang, 'Next screen', 'Écran suivant')}
+              className="w-11 h-11 rounded-xl bg-[#1A1F29] border border-[#E2AF3B]/35 hover:border-[#F8DF8C] text-[#F8DF8C] flex items-center justify-center transition-all cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+        </motion.div>
+
+        <div
+          onMouseEnter={() => setSliderPaused(true)}
+          onMouseLeave={() => setSliderPaused(false)}
+          className="rounded-3xl diamond-glass p-6 sm:p-10 relative overflow-hidden"
+        >
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={showcaseSlides[activeSlide].id}
+              initial={{ opacity: 0, x: 18 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -18 }}
+              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+            >
+              {/* Slide Copy: Strictly 1 short title + 3 concise labels */}
+              <div className="lg:col-span-5 space-y-6">
+                <div className="font-mono text-xs font-bold text-[#E2AF3B] tabular-nums">
+                  0{activeSlide + 1} / 0{showcaseSlides.length}
+                </div>
+                <h3 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+                  {showcaseSlides[activeSlide].title}
+                </h3>
+                <ul className="space-y-3">
+                  {showcaseSlides[activeSlide].tags.map((tag) => (
+                    <li
+                      key={tag}
+                      className="flex items-center gap-3 text-sm sm:text-base font-medium text-[#9BA3B0]"
+                    >
+                      <span className="w-5 h-5 rounded-md bg-[#E2AF3B]/15 border border-[#E2AF3B]/45 flex items-center justify-center shrink-0">
+                        <Check className="w-3.5 h-3.5 text-[#F8DF8C]" />
+                      </span>
+                      <span className="text-white/95">{tag}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
+
+              {/* Bespoke Animated UI Mockup per Slide */}
+              <div className="lg:col-span-7">
+                <div className="aspect-[16/10] rounded-2xl bg-[#0D1017] border border-[#E2AF3B]/30 p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden">
+                  <div
+                    aria-hidden="true"
+                    className="absolute -right-12 -top-12 w-56 h-56 rounded-full blur-3xl pointer-events-none"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(226,175,59,0.18) 0%, transparent 70%)',
+                    }}
+                  />
+
+                  {activeSlide === 0 && (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="font-display font-extrabold text-sm">
+                          <span className="text-white">Diamond</span>
+                          <span className="text-[#E2AF3B]">+</span>
+                        </span>
+                        <span className="text-[11px] font-mono text-[#9BA3B0]">
+                          21:45 · 4K UHD
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-3 my-auto py-4">
+                        {['LIVE', 'VOD', 'EPG'].map((label, i) => (
+                          <div
+                            key={label}
+                            className={`h-28 sm:h-36 rounded-xl p-4 flex flex-col justify-end border ${
+                              i === 0
+                                ? 'bg-gradient-to-tr from-[#E2AF3B]/25 to-[#1A1F29] border-[#E2AF3B]'
+                                : 'bg-[#1A1F29] border-[#6E7787]/25'
+                            }`}
+                          >
+                            <div className="text-xs font-mono font-bold text-white">{label}</div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="h-1.5 w-32 rounded-full diamond-gold-gradient" />
+                    </>
+                  )}
+
+                  {activeSlide === 1 && (
+                    <>
+                      <div className="flex items-center justify-between text-xs font-mono text-[#9BA3B0]">
+                        <span className="text-[#F8DF8C]">MEDIA3 HARDWARE ENGINE</span>
+                        <span>3840×2160 · HDR10</span>
+                      </div>
+                      <div className="my-auto flex items-center justify-center">
+                        <div className="w-16 h-16 rounded-full diamond-gold-gradient flex items-center justify-center shadow-[0_0_40px_rgba(226,175,59,0.45)]">
+                          <Play className="w-7 h-7 text-[#0D1017] fill-[#0D1017] ml-1" />
+                        </div>
+                      </div>
+                      <div className="space-y-2.5">
+                        <div className="h-1.5 w-full rounded-full bg-[#1A1F29] overflow-hidden">
+                          <div className="h-full w-2/3 rounded-full diamond-gold-gradient" />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-mono text-[#9BA3B0]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Volume2 className="w-3.5 h-3.5 text-[#E2AF3B]" /> Multi-Audio
+                          </span>
+                          <span>CC · Subtitles · 0.8s buffer</span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {activeSlide === 2 && (
+                    <>
+                      <div className="flex items-center justify-between text-xs font-mono">
+                        <span className="text-[#F8DF8C] font-bold">XMLTV GUIDE</span>
+                        <span className="text-[#9BA3B0]">LIVE TIMELINE</span>
+                      </div>
+                      <div className="space-y-2.5 my-auto py-3">
+                        {[
+                          { slot: '20:00', pct: '82%', active: true },
+                          { slot: '21:30', pct: '55%', active: false },
+                          { slot: '22:45', pct: '38%', active: false },
+                        ].map((row) => (
+                          <div
+                            key={row.slot}
+                            className={`rounded-xl p-3 border flex items-center gap-4 ${
+                              row.active
+                                ? 'bg-[#E2AF3B]/12 border-[#E2AF3B]/60'
+                                : 'bg-[#1A1F29]/90 border-[#6E7787]/20'
+                            }`}
+                          >
+                            <span className="font-mono text-xs text-[#F8DF8C] tabular-nums">
+                              {row.slot}
+                            </span>
+                            <div className="flex-1 h-2 rounded-full bg-[#0D1017] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  row.active ? 'diamond-gold-gradient' : 'bg-[#6E7787]/45'
+                                }`}
+                                style={{ width: row.pct }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="text-[11px] font-mono text-[#9BA3B0]">
+                        Auto-Refresh · Timezone Offset
+                      </div>
+                    </>
+                  )}
+
+                  {activeSlide === 3 && (
+                    <>
+                      <div className="flex items-center justify-between text-xs font-mono">
+                        <span className="text-[#F8DF8C] font-bold">CLOUD MAC SYNC</span>
+                        <span className="text-[#9BA3B0]">PIN PROTECTED</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 my-auto py-3">
+                        {[
+                          { title: 'Salon TV', code: '00:1A:79:••:••' },
+                          { title: 'Mobile', code: 'SYNCED' },
+                        ].map((card, i) => (
+                          <div
+                            key={card.title}
+                            className={`rounded-xl p-4 border space-y-2 ${
+                              i === 0
+                                ? 'bg-[#E2AF3B]/12 border-[#E2AF3B]/65'
+                                : 'bg-[#1A1F29] border-[#6E7787]/25'
+                            }`}
+                          >
+                            <Users className="w-5 h-5 text-[#F8DF8C]" />
+                            <div className="text-sm font-bold text-white">{card.title}</div>
+                            <div className="text-[11px] font-mono text-[#9BA3B0] tabular-nums">
+                              {card.code}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="text-[11px] font-mono text-[#9BA3B0]">
+                        M3U · Xtream Codes API · Multi-Profiles
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Animated Slide Indicators */}
+          <div className="flex items-center justify-center gap-2.5 pt-8">
+            {showcaseSlides.map((slide, idx) => (
+              <button
+                key={slide.id}
+                type="button"
+                onClick={() => setActiveSlide(idx)}
+                aria-label={slide.title}
+                className="h-2 rounded-full transition-all duration-300 cursor-pointer"
+                style={{
+                  width: activeSlide === idx ? '36px' : '10px',
+                  background:
+                    activeSlide === idx
+                      ? 'linear-gradient(135deg, #F8DF8C 0%, #E2AF3B 50%, #B78322 100%)'
+                      : 'rgba(155, 163, 176, 0.3)',
+                }}
+              />
             ))}
           </div>
         </div>
       </section>
 
       {/* =================================================================== */}
-      {/* CORE CAPABILITIES                                                   */}
+      {/* 4. ASYMMETRIC ANIMATED BENTO GRID (#features)                       */}
       {/* =================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-          <div className="lg:col-span-7 space-y-3">
-            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
-              {t(
-                lang,
-                'ANDROID TV ENGINEERING & CLOUD SYNCHRONIZATION',
-                'INGÉNIERIE ANDROID TV & SYNCHRONISATION CLOUD'
-              )}
-            </div>
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight">
-              {t(
-                lang,
-                'Permanent MAC & Device Key, Synced Playlists, and Total Stability',
-                'MAC et Device Key permanentes, playlists synchronisées et stabilité totale'
-              )}
-            </h2>
-            <p className="text-[#94A3B8] text-base sm:text-lg leading-relaxed max-w-2xl">
-              {t(
-                lang,
-                'Every detail is built for commercial reliability: fixed hardware identifiers after reinstallation, two-way playlist sync, and ultra-smooth D-Pad navigation.',
-                'Chaque détail est conçu pour une expérience commerciale irréprochable : identifiants matériels fixes après réinstallation, synchronisation bidirectionnelle des playlists et navigation D-Pad ultra-fluide.'
-              )}
-            </p>
-          </div>
-          <div className="lg:col-span-5 flex lg:justify-end">
-            <button
-              type="button"
-              onClick={() => onNavigate('activation', { activationTab: 'activate' })}
-              className="inline-flex items-center gap-2 text-base font-bold text-[#00E5FF] hover:text-[#A855F7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {t(
-                lang,
-                'View pricing & activate a MAC',
-                'Consulter les tarifs & activer une MAC'
-              )}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      <section id="features" className="max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28 scroll-mt-24">
+        <motion.div {...fadeUpViewport} className="max-w-2xl space-y-3 mb-12">
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+            {t(lang, 'Built for pure performance.', 'Conçu pour la performance pure.')}
+          </h2>
+          <p className="text-base text-[#9BA3B0]">
+            {t(
+              lang,
+              'Every feature engineered for effortless media playback.',
+              'Chaque option optimisée pour une lecture multimédia sans friction.'
+            )}
+          </p>
+        </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {coreCapabilities.map((cap) => (
-            <div
-              key={cap.index}
-              className={`${cap.span} rounded-2xl diamond-glass p-6 sm:p-7 flex flex-col justify-between space-y-4 card-interactive`}
-            >
-              <div className="space-y-3">
-                <div className="text-sm font-mono font-bold text-[#00E5FF] tabular-nums">
-                  {cap.index}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+          {[
+            {
+              span: 'md:col-span-7',
+              icon: Cpu,
+              title: t(lang, 'Zero-latency 4K / HDR playback engine', 'Moteur de lecture 4K / HDR sans latence'),
+              desc: t(
+                lang,
+                'Hardware-accelerated Media3 decoding for razor-sharp 4K UHD streams.',
+                'Décodage matériel accéléré pour une lecture 4K UHD instantanée.'
+              ),
+            },
+            {
+              span: 'md:col-span-5',
+              icon: Cloud,
+              title: t(lang, 'Instant Cloud Sync', 'Synchronisation Cloud instantanée'),
+              desc: t(
+                lang,
+                'Pair once via MAC Address & Device Key and update remotely.',
+                'Synchronisez à distance avec votre Adresse MAC et Device Key.'
+              ),
+            },
+            {
+              span: 'md:col-span-5',
+              icon: FileCode2,
+              title: t(lang, 'Full M3U & Xtream Codes API support', 'Support complet M3U & Xtream Codes API'),
+              desc: t(
+                lang,
+                'Import personal playlists effortlessly with automatic structure sorting.',
+                'Importez vos playlists personnelles avec organisation automatique.'
+              ),
+            },
+            {
+              span: 'md:col-span-7',
+              icon: Layers,
+              title: t(lang, 'Multi-device UI & TV remote control', 'Interface multi-appareils & télécommande TV'),
+              desc: t(
+                lang,
+                'Native D-Pad focus on living-room TVs and responsive touch on mobile.',
+                'Navigation D-Pad fluide sur TV et gestes tactiles précis sur mobile.'
+              ),
+            },
+            {
+              span: 'md:col-span-6',
+              icon: CalendarClock,
+              title: t(lang, 'Smart EPG guide & live event tracking', 'Guide TV intelligent (EPG) & événements en direct'),
+              desc: t(
+                lang,
+                'Clear XMLTV schedules with instant timezone calibration.',
+                'Grilles XMLTV claires avec ajustement instantané du fuseau horaire.'
+              ),
+            },
+            {
+              span: 'md:col-span-6',
+              icon: SlidersHorizontal,
+              title: t(lang, 'Parental lock, favorites & tracks', 'Contrôle parental, favoris & pistes audio/sous-titres'),
+              desc: t(
+                lang,
+                '4-digit PIN protection, custom lists, and live audio/subtitle switching.',
+                'Code PIN 4 chiffres, favoris et sélection des pistes audio et sous-titres.'
+              ),
+            },
+          ].map((item, idx) => {
+            const IconComp = item.icon;
+            return (
+              <motion.article
+                key={item.title}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.42, delay: idx * 0.05 }}
+                className={`${item.span} rounded-2xl diamond-glass p-7 sm:p-8 card-interactive flex flex-col justify-between gap-6`}
+              >
+                <div className="w-11 h-11 rounded-xl bg-[#0D1017] border border-[#E2AF3B]/35 flex items-center justify-center text-[#F8DF8C]">
+                  <IconComp className="w-5 h-5" />
                 </div>
-                <h3 className="text-xl font-extrabold text-white tracking-tight">
-                  {cap.title}
-                </h3>
-                <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
-                  {cap.description}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Visual rest showcase banner */}
-        <div className="relative rounded-2xl overflow-hidden border border-[#1E293B] bg-[#0F172A] min-h-[280px] sm:h-80">
-          {!cinemaImgFailed ? (
-            <img
-              src={CINEMA_IMAGE}
-              alt={t(
-                lang,
-                'Modern private home theater equipped with DIAMONDPlus 4K media player',
-                'Salle de cinéma privée moderne équipée du lecteur multimédia 4K DIAMONDPlus'
-              )}
-              referrerPolicy="no-referrer"
-              onError={() => setCinemaImgFailed(true)}
-              className="w-full h-full object-cover absolute inset-0"
-            />
-          ) : (
-            <div className="w-full h-full bg-[#0F172A] absolute inset-0" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#070B14]/95 via-[#070B14]/80 to-[#070B14]/40" />
-          <div className="relative z-10 p-6 sm:p-10 flex flex-col justify-center max-w-xl space-y-4">
-            <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
-              {t(
-                lang,
-                'TWO-WAY SYNC: TV APP ↔ WEBSITE',
-                'SYNCHRONISATION BIDIRECTIONNELLE APPLICATION ↔ SITE WEB'
-              )}
-            </div>
-            <h3 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              {t(
-                lang,
-                'Add your playlists on TV or on the Web: everything stays in sync',
-                'Ajoutez vos playlists sur la TV ou sur le Web : tout est synchronisé'
-              )}
-            </h3>
-            <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
-              {t(
-                lang,
-                'Whether the customer adds their playlist inside the Android TV app or from this web portal, they find it automatically synced to their MAC + Device Key account.',
-                'Que le client ajoute sa playlist dans l’application Android TV ou depuis ce portail web, il la retrouve automatiquement synchronisée sur son compte MAC + Device Key.'
-              )}
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => onNavigate('portal')}
-                className="inline-flex items-center gap-2 px-5 py-3 diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {t(lang, 'Open Manage Playlist', 'Ouvrir Manage Playlist')}
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('activation', { activationTab: 'activate' })}
-                className="inline-flex items-center gap-2 px-5 py-3 diamond-glass hover:border-[#00E5FF]/60 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {t(lang, 'Activate Client MAC', 'Activer ma MAC Client')}
-              </button>
-            </div>
-          </div>
+                <div className="space-y-2">
+                  <h3 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#9BA3B0] leading-relaxed">{item.desc}</p>
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
       </section>
 
       {/* =================================================================== */}
-      {/* COMMERCIAL PRICING & TRIAL COMPARISON                               */}
+      {/* 5. INTERACTIVE "COMPATIBLE PARTOUT" DEVICE TABS (#devices)          */}
       {/* =================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3">
-            <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#A855F7]">
-              {t(
-                lang,
-                `OFFICIAL PRICING & ${portalSettings.trialDays}-DAY FREE TRIAL`,
-                `TARIFS OFFICIELS & ESSAI GRATUIT ${portalSettings.trialDays} JOURS`
-              )}
-            </div>
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight">
-              {t(
-                lang,
-                `Try Free for ${portalSettings.trialDays} Days, Activate in 1 Click`,
-                `Testez gratuitement pendant ${portalSettings.trialDays} jours, activez en 1 clic`
-              )}
-            </h2>
-            <p className="text-base sm:text-lg text-[#94A3B8] max-w-2xl leading-relaxed">
-              {t(
-                lang,
-                `No credit card is required during your ${portalSettings.trialDays}-day trial. When your trial period expires, log in on this website with your MAC and Device Key to unlock your device.`,
-                `Aucune carte bancaire n’est demandée pendant vos ${portalSettings.trialDays} jours d’essai. Lorsque votre période d’essai arrive à expiration, connectez-vous sur ce site avec votre MAC et votre Device Key pour débloquer votre appareil.`
-              )}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('activation', { activationTab: 'reseller' })}
-            className="inline-flex items-center gap-2 px-5 py-3 diamond-glass hover:border-[#00E5FF]/60 text-sm font-bold text-[#00E5FF] rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Layers className="w-4 h-4" />
+      <section id="devices" className="max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28 scroll-mt-24">
+        <motion.div {...fadeUpViewport} className="text-center max-w-2xl mx-auto space-y-3 mb-12">
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+            {t(lang, 'Compatible everywhere.', 'Compatible partout.')}
+          </h2>
+          <p className="text-base text-[#9BA3B0]">
             {t(
               lang,
-              'Reseller Login (MAC + Device Key)',
-              'Connexion Revendeur (MAC + Device Key)'
+              'Choose your device for instant installation.',
+              'Sélectionnez votre appareil pour une installation rapide.'
             )}
-          </button>
+          </p>
+        </motion.div>
+
+        {/* Gold-Underlined Interactive Tabs */}
+        <div
+          role="tablist"
+          aria-label={t(lang, 'Device installation tabs', 'Onglets d’installation par appareil')}
+          className="flex flex-wrap items-center justify-center gap-2 sm:gap-6 border-b border-[#6E7787]/25 mb-8"
+        >
+          {deviceTabs.map((tab) => {
+            const TabIcon = tab.icon;
+            const active = activeDeviceTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => setActiveDeviceTab(tab.id)}
+                className={`relative pb-4 px-3 sm:px-4 inline-flex items-center gap-2 text-sm sm:text-base font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  active ? 'text-white' : 'text-[#9BA3B0] hover:text-white'
+                }`}
+              >
+                <TabIcon className={`w-4 h-4 ${active ? 'text-[#E2AF3B]' : 'text-[#9BA3B0]'}`} />
+                <span>{tab.label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="diamondDeviceTabUnderline"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 diamond-gold-gradient"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-          {pricingPlans.map((plan) => (
-            <div
-              key={plan.name}
-              className={`rounded-2xl p-6 sm:p-8 flex flex-col justify-between space-y-8 card-interactive ${
-                plan.highlight
-                  ? 'bg-[#0F172A]/95 border-2 border-[#00E5FF] diamond-neon-glow'
-                  : 'diamond-glass'
-              }`}
-            >
-              <div className="space-y-5">
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`text-xs font-mono font-bold uppercase tracking-wider ${
-                      plan.highlight ? 'text-[#00E5FF]' : 'text-[#A855F7]'
-                    }`}
+        {/* Dynamic Installation Panel */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={currentDevice.id}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.25 }}
+            className="rounded-3xl diamond-glass p-7 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+          >
+            <div className="lg:col-span-7 space-y-4">
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                {currentDevice.headline}
+              </h3>
+              <p className="text-sm sm:text-base text-[#9BA3B0]">{currentDevice.subtitle}</p>
+              <p className="text-xs sm:text-sm text-[#9BA3B0]/85">{currentDevice.secondaryMethod}</p>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <a
+                  href={apkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl diamond-gradient-cta text-sm font-extrabold whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{t(lang, 'Download APK', 'Télécharger l’APK')}</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('portal')}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl diamond-gold-outline text-sm font-semibold whitespace-nowrap cursor-pointer"
+                >
+                  <span>{t(lang, 'Manage Playlist', 'Gérer Playlist')}</span>
+                  <ArrowRight className="w-4 h-4 text-[#E2AF3B]" />
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 rounded-2xl bg-[#0D1017] border border-[#E2AF3B]/35 p-6 space-y-4">
+              <div className="text-xs font-semibold text-[#9BA3B0]">
+                {currentDevice.primaryMethodLabel}
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-3xl sm:text-4xl font-mono font-extrabold diamond-gold-text tabular-nums">
+                  {currentDevice.primaryValue}
+                </span>
+                {(currentDevice.id === 'android_tv' || currentDevice.id === 'fire_tv') && (
+                  <button
+                    type="button"
+                    onClick={handleCopyDownloaderCode}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1A1F29] border border-[#E2AF3B]/35 hover:border-[#F8DF8C] text-xs font-semibold text-[#F8DF8C] transition-colors cursor-pointer"
                   >
-                    {plan.index}
+                    {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedCode ? t(lang, 'Copied', 'Copié') : t(lang, 'Copy', 'Copier')}</span>
+                  </button>
+                )}
+              </div>
+              <div className="pt-2 border-t border-[#6E7787]/20 flex items-center justify-between text-xs text-[#9BA3B0]">
+                <span>{t(lang, 'Universal Build', 'Version universelle')}</span>
+                <span className="font-mono text-white">APK v{portalSettings.appVersion}</span>
+              </div>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </section>
+
+      {/* =================================================================== */}
+      {/* 6. HOW IT WORKS — 3 ANIMATED STEPS WITH GIANT GOLD NUMBERS          */}
+      {/* =================================================================== */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28">
+        <motion.div {...fadeUpViewport} className="text-center max-w-2xl mx-auto space-y-3 mb-14">
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+            {t(lang, 'Ready in 3 steps.', 'Prêt en 3 étapes.')}
+          </h2>
+          <p className="text-base text-[#9BA3B0]">
+            {t(
+              lang,
+              'Install, pair, and play your personal playlists seamlessly.',
+              'Installez, associez et lancez vos playlists personnelles en quelques secondes.'
+            )}
+          </p>
+        </motion.div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[
+            {
+              num: '01',
+              title: t(lang, 'Install Diamond+', 'Téléchargez Diamond+'),
+              desc: t(
+                lang,
+                'Download Diamond+ on your TV, Fire Stick, phone, or tablet.',
+                'Téléchargez Diamond+ sur votre appareil.'
+              ),
+            },
+            {
+              num: '02',
+              title: t(lang, 'Get MAC & Device Key', 'Récupérez MAC & Device Key'),
+              desc: t(
+                lang,
+                'Find your unique MAC address and 6-digit Device Key on launch.',
+                'Récupérez votre adresse MAC et votre Device Key.'
+              ),
+            },
+            {
+              num: '03',
+              title: t(lang, 'Sync & Enjoy', 'Synchronisez en ligne'),
+              desc: t(
+                lang,
+                'Sync your personal playlist online and enjoy smooth 4K playback.',
+                'Synchronisez votre playlist personnelle en ligne et profitez.'
+              ),
+            },
+          ].map((step, idx) => (
+            <motion.div
+              key={step.num}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.45, delay: idx * 0.1 }}
+              className="rounded-2xl diamond-glass p-8 space-y-5 card-interactive"
+            >
+              <div className="text-5xl sm:text-6xl font-display font-extrabold diamond-gold-text tabular-nums leading-none">
+                {step.num}
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-xl font-bold text-white">{step.title}</h3>
+                <p className="text-sm text-[#9BA3B0] leading-relaxed">{step.desc}</p>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* 7. TRANSPARENT PRICING (#pricing — STRIPE & PAYPAL OPTIMIZED)       */}
+      {/* =================================================================== */}
+      <section id="pricing" className="max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28 scroll-mt-24">
+        <motion.div {...fadeUpViewport} className="text-center max-w-2xl mx-auto space-y-3 mb-14">
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+            {t(lang, 'Simple, transparent licensing.', 'Tarifs clairs et transparents.')}
+          </h2>
+          <p className="text-sm sm:text-base text-[#F8DF8C] font-medium">
+            {t(
+              lang,
+              'One-time secure payment • Software license only',
+              'Paiement unique sécurisé • Licence logicielle uniquement'
+            )}
+          </p>
+        </motion.div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+          {/* Plan 1: Free 7-Day Trial */}
+          <motion.div
+            {...fadeUpViewport}
+            className="rounded-2xl diamond-glass p-8 flex flex-col justify-between gap-8 card-interactive"
+          >
+            <div className="space-y-5">
+              <div className="text-sm font-semibold text-[#9BA3B0]">
+                {t(lang, 'Free Trial (7 Days)', 'Essai Gratuit (7 jours)')}
+              </div>
+              <div className="text-4xl sm:text-5xl font-display font-extrabold text-white tabular-nums">
+                0 €
+              </div>
+              <p className="text-sm text-[#9BA3B0]">
+                {t(
+                  lang,
+                  'Test every player feature on your screen before purchasing.',
+                  'Testez toutes les fonctions du lecteur avant tout achat.'
+                )}
+              </p>
+              <ul className="space-y-3 pt-2 text-sm text-white/90">
+                {[
+                  t(lang, 'Full 4K / HDR playback engine', 'Moteur de lecture 4K / HDR complet'),
+                  t(lang, 'Cloud MAC & Device Key sync', 'Synchronisation Cloud MAC & Key'),
+                  t(lang, 'No credit card required', 'Aucune carte bancaire requise'),
+                ].map((f) => (
+                  <li key={f} className="flex items-center gap-2.5">
+                    <Check className="w-4 h-4 text-[#E2AF3B] shrink-0" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <a
+              href={apkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-3.5 px-5 rounded-xl diamond-gold-outline text-sm font-bold text-center cursor-pointer"
+            >
+              {t(lang, 'Start 7-Day Trial', 'Démarrer l’essai gratuit')}
+            </a>
+          </motion.div>
+
+          {/* Plan 2: Annual License */}
+          <motion.div
+            {...fadeUpViewport}
+            className="rounded-2xl diamond-glass p-8 flex flex-col justify-between gap-8 card-interactive"
+          >
+            <div className="space-y-5">
+              <div className="text-sm font-semibold text-[#9BA3B0]">
+                {t(lang, 'Annual License', 'Licence Annuelle')}
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-4xl sm:text-5xl font-display font-extrabold text-white tabular-nums">
+                  {portalSettings.priceYearlyEur || '4,00 €'}
+                </span>
+                <span className="text-sm text-[#9BA3B0]">/ {t(lang, 'year', 'an')}</span>
+              </div>
+              <p className="text-sm text-[#9BA3B0]">
+                {t(
+                  lang,
+                  'One-time payment for 12 months of uninterrupted software access.',
+                  'Paiement unique pour 12 mois de licence logicielle.'
+                )}
+              </p>
+              <ul className="space-y-3 pt-2 text-sm text-white/90">
+                {[
+                  t(lang, '1 device activation (MAC)', 'Activation pour 1 appareil (MAC)'),
+                  t(lang, 'Unlimited playlist updates', 'Mises à jour playlist illimitées'),
+                  t(lang, 'Free app updates & support', 'Mises à jour et support inclus'),
+                ].map((f) => (
+                  <li key={f} className="flex items-center gap-2.5">
+                    <Check className="w-4 h-4 text-[#E2AF3B] shrink-0" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openCheckout('yearly')}
+              className="w-full py-3.5 px-5 rounded-xl diamond-gold-outline text-sm font-bold cursor-pointer"
+            >
+              {t(lang, 'Activate Annual License', 'Activer la licence annuelle')}
+            </button>
+          </motion.div>
+
+          {/* Plan 3: Lifetime License (Popular Highlighted with Metallic Gold Border) */}
+          <motion.div
+            {...fadeUpViewport}
+            className="relative rounded-2xl p-[1.5px] diamond-gold-gradient shadow-[0_24px_60px_-20px_rgba(226,175,59,0.35)]"
+          >
+            <div className="h-full rounded-[15px] bg-[#1A1F29] p-8 flex flex-col justify-between gap-8">
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[#F8DF8C]">
+                    {t(lang, 'Lifetime License', 'Licence À Vie')}
                   </span>
-                  {plan.highlight ? (
-                    <Crown className="w-5 h-5 text-[#00E5FF]" />
-                  ) : (
-                    <Sparkles className="w-4 h-4 text-[#94A3B8]" />
+                  <span className="px-3 py-1 rounded-full diamond-gold-gradient text-[#0D1017] text-[11px] font-extrabold tracking-wide">
+                    {t(lang, 'Popular', 'Populaire')}
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-4xl sm:text-5xl font-display font-extrabold diamond-gold-text tabular-nums">
+                    {portalSettings.priceLifetimeEur || '10,00 €'}
+                  </span>
+                  <span className="text-sm text-[#9BA3B0]">
+                    / {t(lang, 'once', 'à vie')}
+                  </span>
+                </div>
+                <p className="text-sm text-[#9BA3B0]">
+                  {t(
+                    lang,
+                    'Pay once, unlock Diamond+ permanently with zero renewal.',
+                    'Payez une seule fois, profitez de Diamond+ définitivement.'
                   )}
-                </div>
-
-                <div>
-                  <h3 className="text-2xl font-extrabold text-white">{plan.name}</h3>
-                  <div className="mt-3 flex items-baseline gap-3">
-                    <span className="text-3xl sm:text-4xl font-extrabold text-white font-mono tabular-nums">
-                      {plan.priceMad}
-                    </span>
-                    {plan.priceEur && plan.priceEur !== plan.priceMad && (
-                      <span className="text-base font-mono font-bold text-[#00E5FF] tabular-nums">
-                        ({plan.priceEur})
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-sm text-[#94A3B8] mt-1.5 font-medium">{plan.period}</div>
-                </div>
-
-                <ul className="space-y-3.5 pt-5 border-t border-[#1E293B] text-sm sm:text-base text-slate-200">
-                  {plan.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <Check className="w-5 h-5 text-[#00E5FF] shrink-0 mt-0.5" />
-                      <span>{feat}</span>
+                </p>
+                <ul className="space-y-3 pt-2 text-sm text-white">
+                  {[
+                    t(lang, 'Permanent single-device license', 'Licence permanente (1 appareil)'),
+                    t(lang, 'All future 4K & UI upgrades', 'Toutes les futures mises à jour'),
+                    t(lang, 'Priority MAC transfer support', 'Support prioritaire transfert MAC'),
+                  ].map((f) => (
+                    <li key={f} className="flex items-center gap-2.5">
+                      <Check className="w-4 h-4 text-[#F8DF8C] shrink-0" />
+                      <span>{f}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              {plan.action === 'download' ? (
-                <a
-                  href="#download-section"
-                  className="w-full py-4 px-5 bg-[#070B14] hover:border-[#00E5FF]/60 border border-[#1E293B] text-white text-base font-bold rounded-xl transition-all text-center"
-                >
-                  {plan.ctaLabel}
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('activation', { activationTab: 'activate' })}
-                  className={`w-full py-4 px-5 text-base font-bold rounded-xl transition-all cursor-pointer ${
-                    plan.highlight
-                      ? 'diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white'
-                      : 'bg-gradient-to-r from-[#A855F7] to-[#EC4899] hover:brightness-110 text-white shadow-[0_0_15px_rgba(168,85,247,0.3)]'
-                  }`}
-                >
-                  {plan.ctaLabel}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => openCheckout('lifetime')}
+                className="w-full py-3.5 px-5 rounded-xl diamond-gradient-cta text-sm font-extrabold cursor-pointer"
+              >
+                {t(lang, 'Activate Lifetime License', 'Activer la licence À Vie')}
+              </button>
             </div>
-          ))}
+          </motion.div>
+        </div>
+
+        {/* Software-Only Compliance Note */}
+        <div className="mt-8 flex items-center justify-center gap-2 text-xs sm:text-sm text-[#9BA3B0] text-center">
+          <Shield className="w-4 h-4 text-[#E2AF3B] shrink-0" />
+          <span>
+            {t(
+              lang,
+              'Software license only — Diamond+ does not provide any media content, streams, or playlists.',
+              'Licence logicielle uniquement — Diamond+ ne fournit aucun contenu, flux ou playlist.'
+            )}
+          </span>
         </div>
       </section>
 
       {/* =================================================================== */}
-      {/* DOWNLOAD APK & DOWNLOADER CODE SECTION                              */}
+      {/* 8. FAQ ACCORDION (#faq — 5 REASSURING Q&As + ROTATING GOLD "+")     */}
       {/* =================================================================== */}
-      <section id="download-section" className="max-w-7xl mx-auto px-4 sm:px-6 scroll-mt-24">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-7 rounded-2xl diamond-glass p-6 sm:p-10 flex flex-col justify-between space-y-8">
-            <div className="space-y-4">
-              <div className="flex items-center gap-3.5">
-                <span className="inline-flex w-14 h-14 rounded-2xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
-                  <img
-                    src={DIAMOND_ICON}
-                    alt="DIAMONDPlus App Icon"
-                    className="w-full h-full object-cover object-center scale-[1.18]"
-                  />
-                </span>
-                <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#00E5FF]">
-                  {t(
-                    lang,
-                    `OFFICIAL DOWNLOAD · VERSION ${portalSettings.appVersion} (ANDROID TV & MOBILE)`,
-                    `TÉLÉCHARGEMENT OFFICIEL · VERSION ${portalSettings.appVersion} (ANDROID TV & MOBILE)`
-                  )}
-                </div>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                {t(
-                  lang,
-                  `Install DIAMONDPlus and start your ${portalSettings.trialDays}-day free trial`,
-                  `Installez DIAMONDPlus et démarrez vos ${portalSettings.trialDays} jours d’essai gratuit`
-                )}
-              </h2>
-              <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
-                {t(
-                  lang,
-                  'Download the universal Android TV / Mobile APK directly or enter the Downloader code on your Mi Box, Google TV, or Amazon Fire Stick.',
-                  'Téléchargez directement l’APK universel Android TV / Mobile ou saisissez le code Downloader sur votre Mi Box, Google TV ou Amazon Fire Stick.'
-                )}
-              </p>
-            </div>
+      <section id="faq" className="max-w-4xl mx-auto px-4 sm:px-6 py-20 sm:py-28 scroll-mt-24">
+        <motion.div {...fadeUpViewport} className="text-center space-y-3 mb-12">
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+            {t(lang, 'Frequently asked questions.', 'Questions fréquentes.')}
+          </h2>
+          <p className="text-base text-[#9BA3B0]">
+            {t(lang, 'Clear answers before you activate.', 'Des réponses claires avant activation.')}
+          </p>
+        </motion.div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-5 space-y-3">
-                <div className="text-sm font-bold text-[#94A3B8]">
-                  {t(
-                    lang,
-                    'Downloader Code (Android TV / Fire TV)',
-                    'Code Downloader (Android TV / Fire TV)'
-                  )}
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-wider text-[#00E5FF] tabular-nums">
-                    {portalSettings.downloaderCode}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyDownloaderCode}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F172A] hover:border-[#00E5FF]/60 border border-[#1E293B] text-xs font-bold text-white rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {copiedCode ? (
-                      <>
-                        <Check className="w-4 h-4 text-emerald-400" />
-                        {t(lang, 'Copied', 'Copié')}
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4 text-[#00E5FF]" />
-                        {t(lang, 'Copy', 'Copier')}
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-5 flex flex-col justify-between space-y-3">
-                <div className="text-sm font-bold text-[#94A3B8]">
-                  {t(
-                    lang,
-                    'Direct Android / USB Flash Install',
-                    'Installation directe Android / Clé USB'
-                  )}
-                </div>
-                <a
-                  href={portalSettings.apkDownloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap"
-                >
-                  <Download className="w-4 h-4" />
-                  {t(lang, 'Download APK', 'Télécharger l’APK')} v{portalSettings.appVersion}
-                </a>
-                <a
-                  href={GITHUB_ACTIONS_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#00E5FF] hover:underline transition-colors"
-                >
-                  {t(lang, 'Check GitHub Actions build', 'Vérifier la compilation GitHub Actions')}
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-[#1E293B] grid grid-cols-1 sm:grid-cols-3 gap-5">
-              <div className="space-y-1.5">
-                <div className="text-sm font-mono font-bold text-[#00E5FF]">
-                  01. {t(lang, `${portalSettings.trialDays}-Day Trial`, `Essai ${portalSettings.trialDays} Jours`)}
-                </div>
-                <p className="text-sm text-[#94A3B8] leading-relaxed">
-                  {t(
-                    lang,
-                    `Install the APK via code ${portalSettings.downloaderCode}: your ${portalSettings.trialDays}-day free trial activates immediately.`,
-                    `Installez l’APK via le code ${portalSettings.downloaderCode} : vos ${portalSettings.trialDays} jours d’essai gratuit s’activent immédiatement.`
-                  )}
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-sm font-mono font-bold text-[#A855F7]">
-                  02. {t(lang, 'Permanent MAC', 'MAC Permanente')}
-                </div>
-                <p className="text-sm text-[#94A3B8] leading-relaxed">
-                  {t(
-                    lang,
-                    'Your MAC Address and Device Key never change, even if you reinstall the application.',
-                    'Votre Adresse MAC et votre Device Key ne changent jamais, même si vous réinstallez l’application.'
-                  )}
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-sm font-mono font-bold text-[#EC4899]">
-                  03. {t(lang, 'Synced Playlists', 'Playlists Synchronisées')}
-                </div>
-                <p className="text-sm text-[#94A3B8] leading-relaxed">
-                  {t(
-                    lang,
-                    'Add your playlists from the TV app or from this website: everything is synced automatically.',
-                    'Ajoutez vos listes depuis l’application TV ou depuis ce site web : tout est synchronisé automatiquement.'
-                  )}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 rounded-2xl overflow-hidden diamond-glass flex flex-col">
-            <div className="relative flex-1 min-h-[240px]">
-              {!hardwareImgFailed ? (
-                <img
-                  src={HARDWARE_IMAGE}
-                  alt={t(
-                    lang,
-                    '4K Android TV streaming box and D-Pad remote control',
-                    'Boîtier streaming Android TV 4K et télécommande D-Pad'
-                  )}
-                  referrerPolicy="no-referrer"
-                  onError={() => setHardwareImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full bg-[#070B14] flex items-center justify-center">
-                  <Smartphone className="w-12 h-12 text-[#00E5FF]" />
-                </div>
-              )}
-            </div>
-            <div className="p-6 space-y-2 border-t border-[#1E293B] bg-[#0F172A]/90">
-              <div className="text-base font-extrabold text-white">
-                {t(
-                  lang,
-                  '100% D-Pad Remote Control Support',
-                  'Télécommande D-Pad 100 % prise en charge'
-                )}
-              </div>
-              <p className="text-sm text-[#94A3B8] leading-relaxed">
-                {t(
-                  lang,
-                  'Ultra-visible Neon Cyan #00E5FF glow border on every Movie/Series card, fullscreen Quick-Zap category drawer with the OK button, and clean glowing diamond emblem on the home screen.',
-                  'Contour lumineux Cyan Néon #00E5FF ultra-visible sur chaque carte Film/Série, tiroir Quick-Zap des catégories en plein écran avec la touche OK et logo diamant lumineux sur la page d’accueil.'
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* FAQ ACCORDION & WHATSAPP SUPPORT                                    */}
-      {/* =================================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10">
-          <div className="lg:col-span-4 space-y-5">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              {t(lang, 'Frequently Asked Questions', 'Questions fréquentes')}
-            </h2>
-            <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
-              {t(
-                lang,
-                'Everything you need to know about permanent MAC & playlist retention, TV ↔ Web sync, and the reseller portal.',
-                'Tout savoir sur la conservation permanente de la MAC et des playlists, la synchronisation TV ↔ Web et l’espace revendeur.'
-              )}
-            </p>
-
-            <div className="rounded-2xl diamond-glass p-6 space-y-4">
-              <div className="text-base font-extrabold text-white">
-                {t(lang, 'Customer & Reseller Support', 'Support Client & Revendeurs')}
-              </div>
-              <p className="text-sm text-[#94A3B8] leading-relaxed">
-                {t(
-                  lang,
-                  'Our team assists you with activating your TV or opening a MAC + Device Key reseller terminal with a credit package.',
-                  'Notre équipe vous accompagne pour l’activation de votre téléviseur ou l’ouverture d’un terminal revendeur MAC + Device Key avec pack de crédits.'
-                )}
-              </p>
-              <div className="space-y-2.5">
+        <div className="space-y-3">
+          {faqItems.map((item, idx) => {
+            const isOpen = openFaqIndex === idx;
+            return (
+              <div
+                key={item.q}
+                className={`rounded-2xl diamond-glass overflow-hidden transition-colors ${
+                  isOpen ? 'border-[#E2AF3B]/50' : ''
+                }`}
+              >
                 <button
                   type="button"
-                  onClick={() => onNavigate('contact')}
-                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-3 diamond-gradient-cta diamond-neon-glow hover:brightness-110 text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                  className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left cursor-pointer"
                 >
-                  {t(lang, 'Contact Us / Become a Reseller', 'Nous contacter / Devenir Revendeur')}
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <a
-                  href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
-                    t(
-                      lang,
-                      'Hello, I would like to activate my device or get a DIAMONDPlus reseller credit pack.',
-                      'Bonjour, je souhaite activer mon appareil ou obtenir un pack revendeur DIAMONDPlus.'
-                    )
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 w-full px-4 py-3 bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  {t(lang, 'Direct WhatsApp Support', 'Assistance WhatsApp Directe')}
-                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
-                </a>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-8 divide-y divide-[#1E293B] rounded-2xl diamond-glass overflow-hidden">
-            {faqItems.map((item, idx) => {
-              const isOpen = openFaqIndex === idx;
-              return (
-                <div key={item.question}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                    aria-expanded={isOpen}
-                    className="w-full px-5 sm:px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#00E5FF]/5 transition-colors cursor-pointer"
+                  <span className="text-base sm:text-lg font-bold text-white">{item.q}</span>
+                  <motion.span
+                    animate={{ rotate: isOpen ? 45 : 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="w-8 h-8 rounded-lg bg-[#0D1017] border border-[#E2AF3B]/35 flex items-center justify-center text-[#F8DF8C] shrink-0"
                   >
-                    <span className="text-base sm:text-lg font-bold text-white">
-                      {item.question}
-                    </span>
-                    <ChevronDown
-                      className={`w-5 h-5 text-[#94A3B8] shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-180 text-[#00E5FF]' : ''
-                      }`}
-                    />
-                  </button>
+                    <Plus className="w-4 h-4" />
+                  </motion.span>
+                </button>
+                <AnimatePresence initial={false}>
                   {isOpen && (
-                    <div className="px-5 sm:px-6 pb-6 text-sm sm:text-base text-[#94A3B8] leading-relaxed">
-                      {item.answer}
-                    </div>
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-6 pb-5 text-sm sm:text-base text-[#9BA3B0] leading-relaxed border-t border-[#6E7787]/15 pt-4">
+                        {item.a}
+                      </div>
+                    </motion.div>
                   )}
-                </div>
-              );
-            })}
-          </div>
+                </AnimatePresence>
+              </div>
+            );
+          })}
         </div>
       </section>
+
+      {/* Stripe / PayPal Compliant Checkout Modal */}
+      <CheckoutModal
+        open={Boolean(checkoutPlan)}
+        plan={checkoutPlan}
+        lang={lang}
+        onClose={() => setCheckoutPlan(null)}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 };

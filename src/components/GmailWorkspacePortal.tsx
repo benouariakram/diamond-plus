@@ -367,16 +367,15 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
       <section className="max-w-4xl mx-auto px-6 py-16">
         <div className="rounded-2xl diamond-glass p-8 sm:p-12 space-y-8">
           <div className="space-y-3">
-            <div className="text-xs font-mono font-bold text-[#00E5FF]">
+            <div className="text-xs font-mono font-bold text-[#E2AF3B]">
               Intégration Google Workspace · Gmail
             </div>
             <h1 className="text-3xl font-extrabold text-white tracking-tight">
               Centre E-mail & Support Clients Gmail
             </h1>
-            <p className="text-sm text-[#94A3B8] leading-relaxed max-w-2xl">
+            <p className="text-sm text-[#9BA3B0] leading-relaxed max-w-2xl">
               Connectez votre compte Gmail pour consulter vos demandes clients, répondre directement
-              depuis <span className="font-bold text-white">DIAMOND</span>
-              <span className="font-bold text-[#00E5FF]">Plus</span> et envoyer en un clic les
+              depuis <span className="font-bold text-white">Diamond</span><span className="font-bold text-[#E2AF3B]">+</span> et envoyer en un clic les
               confirmations d’activation de licences (Adresse MAC, Device Key et guide
               d’installation).
             </p>
@@ -392,21 +391,21 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-5 space-y-1.5">
+            <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-5 space-y-1.5">
               <div className="text-sm font-semibold text-white">Boîte de réception</div>
-              <p className="text-xs text-[#94A3B8] leading-relaxed">
+              <p className="text-xs text-[#9BA3B0] leading-relaxed">
                 Lisez, recherchez et organisez vos messages clients directement dans votre espace.
               </p>
             </div>
-            <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-5 space-y-1.5">
+            <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-5 space-y-1.5">
               <div className="text-sm font-semibold text-white">Reçus d’activation</div>
-              <p className="text-xs text-[#94A3B8] leading-relaxed">
+              <p className="text-xs text-[#9BA3B0] leading-relaxed">
                 Pré-remplissez automatiquement la MAC, la Device Key et la date d’expiration.
               </p>
             </div>
-            <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-5 space-y-1.5">
+            <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-5 space-y-1.5">
               <div className="text-sm font-semibold text-white">Contrôle explicite</div>
-              <p className="text-xs text-[#94A3B8] leading-relaxed">
+              <p className="text-xs text-[#9BA3B0] leading-relaxed">
                 Chaque envoi, brouillon ou suppression demande votre confirmation explicite.
               </p>
             </div>
@@ -449,7 +448,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
             </button>
 
             {authUser?.email && (
-              <span className="text-xs text-[#94A3B8]">
+              <span className="text-xs text-[#9BA3B0]">
                 Session active : {authUser.email} — autorisez l’accès Gmail pour continuer.
               </span>
             )}
@@ -474,7 +473,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
       {/* Header Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="text-xs font-medium text-[#00E5FF]">
+          <div className="text-xs font-medium text-[#E2AF3B]">
             Gmail connecté · {authUser?.email ?? 'Compte Google'}
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
@@ -486,9 +485,9 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
             type="button"
             onClick={() => void loadMessages(activeFolder, searchQuery)}
             disabled={loadingList}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl diamond-glass hover:border-[#00E5FF]/50 text-xs font-semibold text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl diamond-glass hover:border-[#E2AF3B]/50 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#00E5FF] ${loadingList ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-[#E2AF3B] ${loadingList ? 'animate-spin' : ''}`} />
             Actualiser
           </button>
           <button
@@ -497,7 +496,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
               setMode('compose');
               setErrorMsg('');
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl diamond-gradient-cta text-xs font-bold text-white transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl diamond-gradient-cta text-xs font-bold text-[#0D1017] transition-all cursor-pointer"
           >
             <FileEdit className="w-3.5 h-3.5" />
             Nouveau message
@@ -508,13 +507,13 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
       {errorMsg && (
         <div
           role="alert"
-          className="text-xs text-pink-200 bg-pink-500/15 border border-pink-500/40 rounded-xl px-4 py-3 flex items-center justify-between gap-4"
+          className="text-xs text-rose-200 bg-rose-500/12 border border-rose-500/35 rounded-xl px-4 py-3 flex items-center justify-between gap-4"
         >
           <span>{errorMsg}</span>
           <button
             type="button"
             onClick={() => setErrorMsg('')}
-            className="text-pink-200 hover:text-white cursor-pointer"
+            className="text-rose-200 hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -532,7 +531,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Folders + Search + Message List */}
         <div className="lg:col-span-5 rounded-2xl diamond-glass overflow-hidden">
-          <div className="p-4 border-b border-[#1E293B] space-y-3">
+          <div className="p-4 border-b border-[rgba(110,119,135,0.25)] space-y-3">
             <div className="flex flex-wrap gap-2">
               {folders.map((f) => (
                 <button
@@ -541,8 +540,8 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                   onClick={() => setActiveFolder(f.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     activeFolder === f.id
-                      ? 'bg-[#00E5FF] text-[#070B14] diamond-neon-glow'
-                      : 'bg-[#070B14] text-[#94A3B8] hover:text-white border border-[#1E293B]'
+                      ? 'diamond-gold-gradient text-[#0D1017] diamond-neon-glow'
+                      : 'bg-[#0D1017] text-[#9BA3B0] hover:text-white border border-[rgba(110,119,135,0.25)]'
                   }`}
                 >
                   {f.label}
@@ -558,33 +557,33 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
               className="flex gap-2"
             >
               <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#9BA3B0] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Rechercher un client, une MAC..."
-                  className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-xs text-white placeholder:text-slate-500"
+                  className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#0D1017] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-xs text-white placeholder:text-[#6E7787]"
                 />
               </div>
               <button
                 type="submit"
-                className="px-3 py-2 rounded-lg bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-xs font-medium text-white cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-[#0D1017] hover:bg-[#222938] border border-[rgba(110,119,135,0.25)] text-xs font-medium text-white cursor-pointer"
               >
                 Filtrer
               </button>
             </form>
           </div>
 
-          <div className="divide-y divide-[#1E293B] max-h-[560px] overflow-y-auto">
+          <div className="divide-y divide-[rgba(110,119,135,0.18)] max-h-[560px] overflow-y-auto">
             {loadingList ? (
-              <div className="p-8 text-center text-xs text-[#94A3B8]">
+              <div className="p-8 text-center text-xs text-[#9BA3B0]">
                 Chargement des messages Gmail...
               </div>
             ) : messages.length === 0 ? (
               <div className="p-8 text-center space-y-2">
-                <Inbox className="w-6 h-6 text-[#94A3B8] mx-auto" />
-                <p className="text-xs text-[#94A3B8]">Aucun message dans ce dossier.</p>
+                <Inbox className="w-6 h-6 text-[#9BA3B0] mx-auto" />
+                <p className="text-xs text-[#9BA3B0]">Aucun message dans ce dossier.</p>
               </div>
             ) : (
               messages.map((msg) => {
@@ -595,32 +594,32 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                     type="button"
                     onClick={() => void handleOpenMessage(msg)}
                     className={`w-full text-left p-4 transition-colors cursor-pointer ${
-                      isSelected ? 'bg-[#00E5FF]/10 border-l-2 border-[#00E5FF]' : 'hover:bg-[#162036]/60'
+                      isSelected ? 'bg-[#E2AF3B]/12 ring-1 ring-inset ring-[#E2AF3B]/35' : 'hover:bg-[#222938]/55'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span
                         className={`text-xs truncate ${
-                          msg.isUnread ? 'font-bold text-white' : 'font-medium text-slate-300'
+                          msg.isUnread ? 'font-bold text-white' : 'font-medium text-[#D0D6E0]'
                         }`}
                       >
                         {msg.from}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {msg.isStarred && <Star className="w-3 h-3 text-[#00E5FF] fill-[#00E5FF]" />}
+                        {msg.isStarred && <Star className="w-3 h-3 text-[#E2AF3B] fill-[#E2AF3B]" />}
                         {msg.isUnread && (
-                          <span className="w-2 h-2 rounded-full bg-[#00E5FF]" aria-label="Non lu" />
+                          <span className="w-2 h-2 rounded-full bg-[#E2AF3B]" aria-label="Non lu" />
                         )}
                       </div>
                     </div>
                     <div
                       className={`text-xs truncate mb-1 ${
-                        msg.isUnread ? 'font-semibold text-white' : 'text-slate-200'
+                        msg.isUnread ? 'font-semibold text-white' : 'text-[#E5E9F0]'
                       }`}
                     >
                       {msg.subject}
                     </div>
-                    <p className="text-[11px] text-[#94A3B8] line-clamp-2">{msg.snippet}</p>
+                    <p className="text-[11px] text-[#9BA3B0] line-clamp-2">{msg.snippet}</p>
                   </button>
                 );
               })
@@ -632,33 +631,33 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
         <div className="lg:col-span-7 rounded-2xl diamond-glass p-6 sm:p-7 min-h-[560px]">
           {mode === 'compose' ? (
             <form onSubmit={requestSendEmail} className="space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#1E293B]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[rgba(110,119,135,0.25)]">
                 <div>
                   <h2 className="text-lg font-bold text-white">Rédiger un e-mail via Gmail</h2>
-                  <p className="text-xs text-[#94A3B8]">
-                    Utilisez un modèle DIAMONDPlus ou rédigez un message personnalisé.
+                  <p className="text-xs text-[#9BA3B0]">
+                    Utilisez un modèle Diamond+ ou rédigez un message personnalisé.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMode('reader')}
-                  className="text-xs text-[#94A3B8] hover:text-white cursor-pointer self-start sm:self-auto"
+                  className="text-xs text-[#9BA3B0] hover:text-white cursor-pointer self-start sm:self-auto"
                 >
                   Fermer l’éditeur
                 </button>
               </div>
 
-              {/* Quick DIAMONDPlus Device Template Bar */}
+              {/* Quick Diamond+ Device Template Bar */}
               {devices.length > 0 && (
-                <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 space-y-3">
-                  <div className="text-xs font-medium text-[#00E5FF]">
-                    Modèles rapides DIAMONDPlus (pré-remplissage MAC & Device Key)
+                <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-4 space-y-3">
+                  <div className="text-xs font-medium text-[#E2AF3B]">
+                    Modèles rapides Diamond+ (pré-remplissage MAC & Device Key)
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <select
                       value={selectedDeviceId}
                       onChange={(e) => setSelectedDeviceId(e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-lg bg-[#0F172A] border border-[#1E293B] text-xs font-mono text-white"
+                      className="flex-1 px-3 py-2 rounded-lg bg-[#1A1F29] border border-[rgba(110,119,135,0.25)] text-xs font-mono text-white"
                     >
                       {devices.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -669,14 +668,14 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                     <button
                       type="button"
                       onClick={() => applyDeviceTemplate('activation')}
-                      className="px-3 py-2 rounded-lg bg-[#0F172A] hover:bg-[#162036] border border-[#1E293B] text-xs font-medium text-white whitespace-nowrap cursor-pointer"
+                      className="px-3 py-2 rounded-lg bg-[#1A1F29] hover:bg-[#222938] border border-[rgba(110,119,135,0.25)] text-xs font-medium text-white whitespace-nowrap cursor-pointer"
                     >
                       Reçu d’activation
                     </button>
                     <button
                       type="button"
                       onClick={() => applyDeviceTemplate('setup')}
-                      className="px-3 py-2 rounded-lg bg-[#0F172A] hover:bg-[#162036] border border-[#1E293B] text-xs font-medium text-white whitespace-nowrap cursor-pointer"
+                      className="px-3 py-2 rounded-lg bg-[#1A1F29] hover:bg-[#222938] border border-[rgba(110,119,135,0.25)] text-xs font-medium text-white whitespace-nowrap cursor-pointer"
                     >
                       Guide d’installation
                     </button>
@@ -686,7 +685,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
 
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="gmail-to" className="block text-xs font-medium text-[#94A3B8]">
+                  <label htmlFor="gmail-to" className="block text-xs font-medium text-[#9BA3B0]">
                     Destinataire (À)
                   </label>
                   <input
@@ -696,12 +695,12 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                     value={toInput}
                     onChange={(e) => setToInput(e.target.value)}
                     placeholder="client@exemple.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm text-white placeholder:text-slate-500"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-sm text-white placeholder:text-[#6E7787]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="gmail-subject" className="block text-xs font-medium text-[#94A3B8]">
+                  <label htmlFor="gmail-subject" className="block text-xs font-medium text-[#9BA3B0]">
                     Objet
                   </label>
                   <input
@@ -710,13 +709,13 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                     required
                     value={subjectInput}
                     onChange={(e) => setSubjectInput(e.target.value)}
-                    placeholder="Confirmation d'activation DIAMONDPlus"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm text-white placeholder:text-slate-500"
+                    placeholder="Confirmation d'activation Diamond+"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-sm text-white placeholder:text-[#6E7787]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="gmail-body" className="block text-xs font-medium text-[#94A3B8]">
+                  <label htmlFor="gmail-body" className="block text-xs font-medium text-[#9BA3B0]">
                     Message
                   </label>
                   <textarea
@@ -726,7 +725,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                     value={bodyInput}
                     onChange={(e) => setBodyInput(e.target.value)}
                     placeholder="Saisissez votre message..."
-                    className="w-full px-3.5 py-3 rounded-xl bg-[#070B14] border border-[#1E293B] focus:border-[#00E5FF] focus:outline-none text-sm text-white placeholder:text-slate-500 leading-relaxed"
+                    className="w-full px-3.5 py-3 rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-sm text-white placeholder:text-[#6E7787] leading-relaxed"
                   />
                 </div>
               </div>
@@ -735,13 +734,13 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                 <button
                   type="button"
                   onClick={requestSaveDraft}
-                  className="px-4 py-2.5 rounded-xl bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-xs font-semibold text-white cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-[#0D1017] hover:bg-[#222938] border border-[rgba(110,119,135,0.25)] text-xs font-semibold text-white cursor-pointer"
                 >
                   Enregistrer en brouillon
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl diamond-gradient-cta text-xs font-bold text-white cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl diamond-gradient-cta text-xs font-bold text-[#0D1017] cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   Envoyer via Gmail
@@ -749,12 +748,12 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
               </div>
             </form>
           ) : loadingDetail ? (
-            <div className="h-full flex items-center justify-center py-24 text-xs text-[#94A3B8]">
+            <div className="h-full flex items-center justify-center py-24 text-xs text-[#9BA3B0]">
               Chargement du contenu de l’e-mail...
             </div>
           ) : selectedMessage ? (
             <div className="space-y-6">
-              <div className="space-y-3 pb-5 border-b border-[#1E293B]">
+              <div className="space-y-3 pb-5 border-b border-[rgba(110,119,135,0.25)]">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <h2 className="text-xl font-bold text-white leading-snug">
                     {selectedMessage.subject}
@@ -763,7 +762,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                     <button
                       type="button"
                       onClick={handleReplyToSelected}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00E5FF] hover:bg-[#38EDFF] text-xs font-bold text-[#070B14] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg diamond-gold-gradient hover:brightness-105 text-xs font-bold text-[#0D1017] cursor-pointer"
                     >
                       <Reply className="w-3.5 h-3.5" />
                       Répondre
@@ -777,7 +776,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                           markAsUnread: !selectedMessage.isUnread,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-xs font-medium text-white cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D1017] hover:bg-[#222938] border border-[rgba(110,119,135,0.25)] text-xs font-medium text-white cursor-pointer"
                     >
                       {selectedMessage.isUnread ? (
                         <>
@@ -800,14 +799,14 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                           star: !selectedMessage.isStarred,
                         })
                       }
-                      className="p-1.5 rounded-lg bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-[#94A3B8] hover:text-[#00E5FF] cursor-pointer"
+                      className="p-1.5 rounded-lg bg-[#0D1017] hover:bg-[#222938] border border-[rgba(110,119,135,0.25)] text-[#9BA3B0] hover:text-[#E2AF3B] cursor-pointer"
                       aria-label={
                         selectedMessage.isStarred ? 'Retirer des favoris' : 'Ajouter aux favoris'
                       }
                     >
                       <Star
                         className={`w-4 h-4 ${
-                          selectedMessage.isStarred ? 'text-[#00E5FF] fill-[#00E5FF]' : ''
+                          selectedMessage.isStarred ? 'text-[#E2AF3B] fill-[#E2AF3B]' : ''
                         }`}
                       />
                     </button>
@@ -819,7 +818,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                           message: selectedMessage,
                         })
                       }
-                      className="p-1.5 rounded-lg bg-[#070B14] hover:bg-pink-500/20 border border-[#1E293B] hover:border-pink-500/40 text-[#94A3B8] hover:text-[#EC4899] cursor-pointer"
+                      className="p-1.5 rounded-lg bg-[#0D1017] hover:bg-rose-500/20 border border-[rgba(110,119,135,0.25)] hover:border-rose-500/35 text-[#9BA3B0] hover:text-rose-400 cursor-pointer"
                       aria-label="Déplacer vers la corbeille"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -827,38 +826,38 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                   </div>
                 </div>
 
-                <div className="text-xs text-[#94A3B8] space-y-1">
+                <div className="text-xs text-[#9BA3B0] space-y-1">
                   <div>
-                    <span className="text-slate-500">De :</span>{' '}
+                    <span className="text-[#6E7787]">De :</span>{' '}
                     <span className="text-white">{selectedMessage.from}</span>
                   </div>
                   {selectedMessage.to && (
                     <div>
-                      <span className="text-slate-500">À :</span>{' '}
-                      <span className="text-slate-300">{selectedMessage.to}</span>
+                      <span className="text-[#6E7787]">À :</span>{' '}
+                      <span className="text-[#D0D6E0]">{selectedMessage.to}</span>
                     </div>
                   )}
                   {selectedMessage.date && (
                     <div>
-                      <span className="text-slate-500">Date :</span> {selectedMessage.date}
+                      <span className="text-[#6E7787]">Date :</span> {selectedMessage.date}
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-5 text-sm text-slate-200 whitespace-pre-wrap break-words leading-relaxed max-h-[380px] overflow-y-auto">
+              <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-5 text-sm text-[#E5E9F0] whitespace-pre-wrap break-words leading-relaxed max-h-[380px] overflow-y-auto">
                 {selectedMessage.bodyText || selectedMessage.snippet || '(Message vide)'}
               </div>
             </div>
           ) : (
             <div className="h-full flex flex-col items-center justify-center py-24 text-center space-y-3">
-              <Mail className="w-8 h-8 text-[#94A3B8]" />
+              <Mail className="w-8 h-8 text-[#9BA3B0]" />
               <div className="text-sm font-medium text-white">
                 Sélectionnez un e-mail pour le lire
               </div>
-              <p className="text-xs text-[#94A3B8] max-w-sm">
+              <p className="text-xs text-[#9BA3B0] max-w-sm">
                 Ou cliquez sur « Nouveau message » pour envoyer une confirmation d’activation
-                DIAMONDPlus directement depuis votre adresse Gmail.
+                Diamond+ directement depuis votre adresse Gmail.
               </p>
             </div>
           )}
@@ -872,12 +871,12 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-[#070B14]/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0D1017]/80 backdrop-blur-md flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-lg rounded-2xl diamond-glass border border-[#00E5FF]/30 p-6 space-y-5 shadow-2xl">
+          <div className="w-full max-w-lg rounded-2xl diamond-glass border border-[#E2AF3B]/30 p-6 space-y-5 shadow-2xl">
             <div className="flex items-start gap-3">
-              <div className="p-2 rounded-lg bg-[#00E5FF]/15 border border-[#00E5FF]/40 shrink-0">
-                <AlertTriangle className="w-5 h-5 text-[#00E5FF]" />
+              <div className="p-2 rounded-lg bg-[#E2AF3B]/15 border border-[#E2AF3B]/40 shrink-0">
+                <AlertTriangle className="w-5 h-5 text-[#E2AF3B]" />
               </div>
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-white">
@@ -893,27 +892,27 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                       ? 'Ajouter ce message aux favoris Gmail ?'
                       : 'Retirer ce message des favoris Gmail ?')}
                 </h3>
-                <p className="text-xs text-[#94A3B8]">
+                <p className="text-xs text-[#9BA3B0]">
                   Vérifiez les détails ci-dessous avant d’appliquer cette action sur votre compte
                   Gmail.
                 </p>
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#070B14] border border-[#1E293B] p-4 space-y-2 text-xs">
+            <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-4 space-y-2 text-xs">
               {(pendingMutation.kind === 'send' || pendingMutation.kind === 'draft') && (
                 <>
-                  <div className="text-[#94A3B8]">
-                    <span className="text-slate-500">Destinataire :</span>{' '}
+                  <div className="text-[#9BA3B0]">
+                    <span className="text-[#6E7787]">Destinataire :</span>{' '}
                     <span className="text-white font-medium">
                       {pendingMutation.to || '(Non spécifié)'}
                     </span>
                   </div>
-                  <div className="text-[#94A3B8]">
-                    <span className="text-slate-500">Objet :</span>{' '}
+                  <div className="text-[#9BA3B0]">
+                    <span className="text-[#6E7787]">Objet :</span>{' '}
                     <span className="text-white font-medium">{pendingMutation.subject}</span>
                   </div>
-                  <div className="pt-2 border-t border-[#1E293B] text-slate-300 whitespace-pre-wrap max-h-40 overflow-y-auto">
+                  <div className="pt-2 border-t border-[rgba(110,119,135,0.25)] text-[#D0D6E0] whitespace-pre-wrap max-h-40 overflow-y-auto">
                     {pendingMutation.body}
                   </div>
                 </>
@@ -923,12 +922,12 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                 pendingMutation.kind === 'toggleRead' ||
                 pendingMutation.kind === 'toggleStar') && (
                 <>
-                  <div className="text-[#94A3B8]">
-                    <span className="text-slate-500">Expéditeur :</span>{' '}
+                  <div className="text-[#9BA3B0]">
+                    <span className="text-[#6E7787]">Expéditeur :</span>{' '}
                     <span className="text-white font-medium">{pendingMutation.message.from}</span>
                   </div>
-                  <div className="text-[#94A3B8]">
-                    <span className="text-slate-500">Objet :</span>{' '}
+                  <div className="text-[#9BA3B0]">
+                    <span className="text-[#6E7787]">Objet :</span>{' '}
                     <span className="text-white font-medium">
                       {pendingMutation.message.subject}
                     </span>
@@ -942,7 +941,7 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                 type="button"
                 disabled={executingMutation}
                 onClick={() => setPendingMutation(null)}
-                className="px-4 py-2 rounded-lg bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] text-xs font-semibold text-[#94A3B8] hover:text-white cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-[#0D1017] hover:bg-[#222938] border border-[rgba(110,119,135,0.25)] text-xs font-semibold text-[#9BA3B0] hover:text-white cursor-pointer"
               >
                 Annuler
               </button>
@@ -950,10 +949,10 @@ export const GmailWorkspacePortal: React.FC<GmailWorkspacePortalProps> = ({
                 type="button"
                 disabled={executingMutation}
                 onClick={() => void executeConfirmedMutation()}
-                className={`px-4 py-2 rounded-lg text-xs font-bold text-white cursor-pointer disabled:opacity-60 ${
+                className={`px-4 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-60 ${
                   pendingMutation.kind === 'trash'
-                    ? 'bg-pink-600 hover:bg-pink-700'
-                    : 'diamond-gradient-cta'
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                    : 'diamond-gradient-cta text-[#0D1017]'
                 }`}
               >
                 {executingMutation

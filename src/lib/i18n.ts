@@ -2,7 +2,7 @@ import type { AppSection } from '../types/diamond';
 
 export type WebLanguage = 'en' | 'fr';
 
-const WEB_LANG_STORAGE_KEY = 'diamondplus_web_lang_v2';
+const WEB_LANG_STORAGE_KEY = 'diamondplus_web_lang_v3';
 
 export function loadWebLanguage(): WebLanguage {
   try {
@@ -11,9 +11,9 @@ export function loadWebLanguage(): WebLanguage {
       return raw;
     }
   } catch {
-    // Fallback to English default
+    // Fallback to French default matching brand brief
   }
-  return 'en';
+  return 'fr';
 }
 
 export function saveWebLanguage(lang: WebLanguage): void {
@@ -29,24 +29,34 @@ export function t(lang: WebLanguage, en: string, fr: string): string {
 }
 
 export const SECTION_ROUTES: Record<AppSection, string> = {
-  landing: '/accueil',
+  landing: '/',
   portal: '/playlist',
   activation: '/revendeur',
   admin: '/admin',
   contact: '/contact',
   'tv-preview': '/tv-preview',
+  terms: '/terms',
+  'refund-policy': '/refund-policy',
+  'privacy-policy': '/privacy-policy',
+  disclaimer: '/disclaimer',
+  about: '/about',
 };
 
 export function resolveSectionFromUrl(pathname: string, search: string): AppSection {
   const cleanPath = pathname.trim().toLowerCase().replace(/\/+$/, '');
-  if (cleanPath === '/accueil' || cleanPath === '/home') return 'landing';
+  if (cleanPath === '' || cleanPath === '/accueil' || cleanPath === '/home') return 'landing';
   if (cleanPath === '/playlist' || cleanPath === '/playlists') return 'portal';
   if (cleanPath === '/revendeur' || cleanPath === '/reseller' || cleanPath === '/activation') {
     return 'activation';
   }
   if (cleanPath === '/admin') return 'admin';
-  if (cleanPath === '/contact') return 'contact';
+  if (cleanPath === '/contact' || cleanPath === '/support') return 'contact';
   if (cleanPath === '/tv-preview') return 'tv-preview';
+  if (cleanPath === '/terms' || cleanPath === '/cgv' || cleanPath === '/cgu') return 'terms';
+  if (cleanPath === '/refund-policy' || cleanPath === '/remboursement') return 'refund-policy';
+  if (cleanPath === '/privacy-policy' || cleanPath === '/confidentialite') return 'privacy-policy';
+  if (cleanPath === '/disclaimer' || cleanPath === '/dmca') return 'disclaimer';
+  if (cleanPath === '/about' || cleanPath === '/mentions-legales') return 'about';
 
   const params = new URLSearchParams(search);
   const tabParam = (params.get('tab') || '').toLowerCase();
@@ -58,15 +68,14 @@ export function resolveSectionFromUrl(pathname: string, search: string): AppSect
   if (tabParam === 'portal' || tabParam === 'playlist' || hasMacParam) {
     return 'portal';
   }
-  if (tabParam === 'admin') {
-    return 'admin';
-  }
-  if (tabParam === 'contact') {
-    return 'contact';
-  }
-  if (tabParam === 'accueil') {
-    return 'landing';
-  }
+  if (tabParam === 'admin') return 'admin';
+  if (tabParam === 'contact') return 'contact';
+  if (tabParam === 'terms') return 'terms';
+  if (tabParam === 'refund-policy') return 'refund-policy';
+  if (tabParam === 'privacy-policy') return 'privacy-policy';
+  if (tabParam === 'disclaimer') return 'disclaimer';
+  if (tabParam === 'about') return 'about';
+  if (tabParam === 'accueil') return 'landing';
 
   return 'landing';
 }

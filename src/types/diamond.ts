@@ -367,7 +367,12 @@ export type AppSection =
   | 'activation'
   | 'admin'
   | 'contact'
-  | 'tv-preview';
+  | 'tv-preview'
+  | 'terms'
+  | 'refund-policy'
+  | 'privacy-policy'
+  | 'disclaimer'
+  | 'about';
 
 /**
  * Normalizes an email address into the exact Firestore document ID used by /resellerInvites.

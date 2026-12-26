@@ -1,61 +1,53 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-obsidian: #070B14;
-  --color-surface: #0F172A;
-  --color-surface-elevated: #162036;
-  --color-border-subtle: #1E293B;
-  --color-cyan-diamond: #00E5FF;
-  --color-violet-neon: #A855F7;
-  --color-magenta-neon: #EC4899;
-  --color-indigo-neon: #6366F1;
-  --color-fuchsia-neon: #D946EF;
+  --color-obsidian: #0D1017;
+  --color-surface: #1A1F29;
+  --color-surface-elevated: #222938;
+  --color-border-subtle: rgba(110, 119, 135, 0.25);
+  --color-gold-diamond: #E2AF3B;
+  --color-gold-champagne: #F8DF8C;
+  --color-gold-deep: #B78322;
+  --color-silver-muted: #9BA3B0;
 }
 
 @layer base {
   html {
-    background-color: #070B14;
+    background-color: #0D1017;
     color: #FFFFFF;
     font-family: var(--font-sans);
     font-size: 16px;
-    line-height: 1.6;
+    line-height: 1.55;
     scroll-behavior: smooth;
     overflow-x: hidden;
     color-scheme: dark;
   }
 
-  @media (min-width: 640px) {
-    html {
-      font-size: 17px;
-    }
-  }
-
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
     color: #FFFFFF;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
     text-wrap: balance;
   }
 
   body {
-    background-color: #070B14;
+    background-color: #0D1017;
     background-image:
-      radial-gradient(ellipse 80% 50% at 15% -10%, rgba(0, 229, 255, 0.08), transparent 60%),
-      radial-gradient(ellipse 70% 45% at 85% 0%, rgba(168, 85, 247, 0.09), transparent 60%);
+      radial-gradient(ellipse 75% 42% at 50% -8%, rgba(226, 175, 59, 0.10), transparent 65%);
     color: #FFFFFF;
-    font-weight: 500;
+    font-weight: 400;
     overflow-x: hidden;
     max-width: 100vw;
   }
 
   *:focus-visible {
-    outline: 2px solid #00E5FF;
+    outline: 2px solid #E2AF3B;
     outline-offset: 2px;
-    box-shadow: 0 0 15px rgba(0, 229, 255, 0.35);
+    box-shadow: 0 0 18px rgba(226, 175, 59, 0.35);
   }
 }
 
@@ -63,32 +55,106 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* DiamondPlus Neon Dark Utility Classes */
+/* Luxury Obsidian & Metallic Gold Design System */
 .diamond-glass {
-  background-color: rgba(15, 23, 42, 0.8);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid #1E293B;
+  background-color: rgba(26, 31, 41, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(110, 119, 135, 0.25);
+}
+
+.diamond-gold-gradient {
+  background-image: linear-gradient(135deg, #F8DF8C 0%, #E2AF3B 50%, #B78322 100%);
+}
+
+.diamond-gold-text {
+  background-image: linear-gradient(135deg, #F8DF8C 0%, #E2AF3B 52%, #B78322 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .diamond-gradient-cta {
-  background-image: linear-gradient(135deg, #00E5FF 0%, #6366F1 50%, #D946EF 100%);
-  box-shadow: 0 0 15px rgba(0, 229, 255, 0.35);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+  background-image: linear-gradient(135deg, #F8DF8C 0%, #E2AF3B 50%, #B78322 100%);
+  color: #0D1017;
+  box-shadow: 0 8px 26px -8px rgba(226, 175, 59, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.2s ease;
 }
 
 .diamond-gradient-cta:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 0 22px rgba(0, 229, 255, 0.55), 0 0 28px rgba(217, 70, 239, 0.28);
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 12px 32px -6px rgba(248, 223, 140, 0.52), 0 0 24px rgba(226, 175, 59, 0.28);
+}
+
+.diamond-gold-outline {
+  background-color: rgba(26, 31, 41, 0.85);
+  border: 1px solid rgba(226, 175, 59, 0.38);
+  color: #FFFFFF;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.diamond-gold-outline:hover {
+  border-color: rgba(248, 223, 140, 0.8);
+  background-color: rgba(226, 175, 59, 0.1);
+  box-shadow: 0 0 22px -4px rgba(248, 223, 140, 0.25);
+  transform: translateY(-1px);
 }
 
 .diamond-neon-glow {
-  box-shadow: 0 0 15px rgba(0, 229, 255, 0.35);
+  box-shadow: 0 0 20px rgba(226, 175, 59, 0.22);
 }
 
 .diamond-gradient-border {
-  border: 1px solid rgba(0, 229, 255, 0.45);
-  box-shadow: 0 0 18px rgba(0, 229, 255, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(226, 175, 59, 0.5);
+  box-shadow: 0 0 32px -12px rgba(226, 175, 59, 0.3), inset 0 1px 0 rgba(248, 223, 140, 0.14);
+}
+
+.card-interactive {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.25s ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-3px);
+  border-color: rgba(248, 223, 140, 0.55);
+  box-shadow: 0 0 28px -10px rgba(248, 223, 140, 0.25), 0 18px 38px -18px rgba(0, 0, 0, 0.75);
+}
+
+/* Smooth infinite marquee */
+@keyframes diamondMarquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-diamond-marquee {
+  display: flex;
+  width: max-content;
+  animation: diamondMarquee 28s linear infinite;
+}
+
+.animate-diamond-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes diamondFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.animate-float-slow {
+  animation: diamondFloatSlow 6s ease-in-out infinite;
 }
 
 @keyframes diamondFadeUp {
@@ -102,60 +168,27 @@
   }
 }
 
-@keyframes diamondPulseGlow {
-  0%, 100% {
-    box-shadow: 0 0 15px rgba(0, 229, 255, 0.25);
-  }
-  50% {
-    box-shadow: 0 0 24px rgba(0, 229, 255, 0.45), 0 0 36px rgba(168, 85, 247, 0.2);
-  }
-}
-
 .animate-fade-up {
-  animation: diamondFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: diamondFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.animate-fade-up-delay-1 {
-  animation: diamondFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
-}
-
-.animate-fade-up-delay-2 {
-  animation: diamondFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
-}
-
-.card-interactive {
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.25s ease;
-}
-
-.card-interactive:hover {
-  transform: translateY(-3px);
-  border-color: rgba(0, 229, 255, 0.55);
-  box-shadow: 0 0 18px rgba(0, 229, 255, 0.25), 0 14px 32px -12px rgba(0, 0, 0, 0.65);
-}
-
-.glow-card {
-  animation: diamondPulseGlow 4s ease-in-out infinite;
-}
-
-/* Dark neon scrollbar */
+/* Luxury obsidian scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #070B14;
+  background: #0D1017;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1E293B;
+  background: #283040;
   border-radius: 5px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #00E5FF;
+  background: #E2AF3B;
 }
 
 @media (prefers-reduced-motion: reduce) {

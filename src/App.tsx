@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Globe, Menu, X } from 'lucide-react';
+import { CreditCard, Globe, Lock, Menu, ShieldCheck, X } from 'lucide-react';
 import {
   auth,
   clearCachedAccessToken,
@@ -66,6 +66,7 @@ import { ActivationResellerPortal } from './components/ActivationResellerPortal'
 import { AndroidTvPreview } from './components/AndroidTvPreview';
 import { AdminDashboard } from './components/AdminDashboard';
 import { ContactPage } from './components/ContactPage';
+import { LegalPages, type LegalPageId } from './components/LegalPages';
 
 function DiamondPlusWorkspace() {
   const initialQuery = useMemo(() => {
@@ -281,7 +282,7 @@ function DiamondPlusWorkspace() {
       setActiveSection(section);
       setMobileMenuOpen(false);
       if (typeof window !== 'undefined') {
-        const targetPath = SECTION_ROUTES[section] || '/accueil';
+        const targetPath = SECTION_ROUTES[section] || '/';
         if (window.location.pathname !== targetPath) {
           try {
             window.history.pushState({ section }, '', targetPath);
@@ -293,6 +294,21 @@ function DiamondPlusWorkspace() {
       }
     },
     []
+  );
+
+  const handleAnchorNavigate = useCallback(
+    (anchorId: string) => {
+      setMobileMenuOpen(false);
+      if (activeSection !== 'landing') {
+        handleNavigate('landing');
+        window.setTimeout(() => {
+          document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth' });
+        }, 120);
+      } else {
+        document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth' });
+      }
+    },
+    [activeSection, handleNavigate]
   );
 
   const handleSignInGoogle = async () => {
@@ -772,151 +788,198 @@ function DiamondPlusWorkspace() {
     }
   };
 
-  const navItems: { id: AppSection; label: string; href: string }[] = [
-    { id: 'landing', label: t(lang, 'Home', 'Accueil'), href: SECTION_ROUTES.landing },
-    { id: 'portal', label: t(lang, 'Playlist', 'Playlist'), href: SECTION_ROUTES.portal },
-    { id: 'activation', label: t(lang, 'Reseller', 'Revendeur'), href: SECTION_ROUTES.activation },
-    { id: 'admin', label: t(lang, 'Admin', 'Admin'), href: SECTION_ROUTES.admin },
-    { id: 'contact', label: t(lang, 'Contact', 'Contact'), href: SECTION_ROUTES.contact },
+  const headerLinks: Array<{
+    key: string;
+    label: string;
+    href: string;
+    onClick: () => void;
+    active?: boolean;
+  }> = [
+    {
+      key: 'features',
+      label: t(lang, 'Features', 'Fonctionnalités'),
+      href: '/#features',
+      onClick: () => handleAnchorNavigate('features'),
+    },
+    {
+      key: 'devices',
+      label: t(lang, 'Devices', 'Appareils'),
+      href: '/#devices',
+      onClick: () => handleAnchorNavigate('devices'),
+    },
+    {
+      key: 'pricing',
+      label: t(lang, 'Pricing', 'Tarifs'),
+      href: '/#pricing',
+      onClick: () => handleAnchorNavigate('pricing'),
+    },
+    {
+      key: 'faq',
+      label: 'FAQ',
+      href: '/#faq',
+      onClick: () => handleAnchorNavigate('faq'),
+    },
+    {
+      key: 'contact',
+      label: t(lang, 'Support', 'Support'),
+      href: SECTION_ROUTES.contact,
+      onClick: () => handleNavigate('contact'),
+      active: activeSection === 'contact',
+    },
   ];
 
+  const isLegalSection = (s: AppSection): s is LegalPageId =>
+    s === 'terms' ||
+    s === 'refund-policy' ||
+    s === 'privacy-policy' ||
+    s === 'disclaimer' ||
+    s === 'about';
+
   return (
-    <div className="min-h-screen bg-[#070B14] text-white flex flex-col overflow-x-hidden">
+    <div className="min-h-screen bg-[#0D1017] text-white flex flex-col overflow-x-hidden">
       {/* =================================================================== */}
-      {/* TOP BAR CONTRACT (3 zones + Distinct Route Links + EN/FR Switcher)  */}
+      {/* STICKY FROSTED OBSIDIAN HEADER (#0D1017/80)                         */}
       {/* =================================================================== */}
-      <header className="sticky top-0 z-40 bg-[#0F172A]/80 backdrop-blur-xl border-b border-[#1E293B]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-18 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+      <header className="sticky top-0 z-40 bg-[#0D1017]/80 backdrop-blur-xl border-b border-[#6E7787]/25">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-4 lg:gap-8">
+          {/* Brand Logo: Golden Diamond Icon + "Diamond" (#FFFFFF) + "+" (#E2AF3B) */}
           <a
             href={SECTION_ROUTES.landing}
             onClick={(e) => {
               e.preventDefault();
               handleNavigate('landing');
             }}
-            className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-display font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-display font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
+            <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#E2AF3B]/55 bg-[#0E1116]">
               <img
                 src="/assets/aistudio/1798293681493_b7d5f257.jpg"
-                alt="DIAMONDPlus"
+                alt="Diamond+"
                 className="w-full h-full object-cover object-center scale-[1.18]"
               />
             </span>
             <span className="tracking-tight">
-              <span className="text-white font-extrabold">DIAMOND</span>
-              <span className="text-[#00E5FF] font-extrabold">Plus</span>
+              <span className="text-white font-extrabold">Diamond</span>
+              <span className="text-[#E2AF3B] font-extrabold">+</span>
             </span>
           </a>
 
-          {/* Zone 2: 5 Concise Single-Line Navigation Links with Distinct URLs */}
+          {/* Center Navigation Links (5 concise single-line links) */}
           <nav
             aria-label={t(lang, 'Main navigation', 'Navigation principale')}
-            className="hidden md:flex items-center gap-6 lg:gap-8 text-base font-semibold"
+            className="hidden lg:flex items-center gap-7 text-sm font-medium"
           >
-            {navItems.map((item) => {
-              const active = activeSection === item.id;
-              return (
-                <a
-                  key={item.id}
-                  href={item.href}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleNavigate(item.id);
-                  }}
-                  className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'text-[#00E5FF] border-[#00E5FF]'
-                      : 'text-[#94A3B8] border-transparent hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </a>
-              );
-            })}
+            {headerLinks.map((item) => (
+              <a
+                key={item.key}
+                href={item.href}
+                onClick={(e) => {
+                  e.preventDefault();
+                  item.onClick();
+                }}
+                className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  item.active
+                    ? 'text-[#F8DF8C] border-[#E2AF3B]'
+                    : 'text-[#9BA3B0] border-transparent hover:text-white'
+                }`}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
-          {/* Zone 3: Language Switcher (Default EN | 2nd FR) + Primary Action */}
-          <div className="hidden md:flex items-center gap-3 shrink-0">
+          {/* Right Actions: FR/EN Switcher + Secondary "Gérer Playlist" + Primary Gold "Activer la licence" */}
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
             <div
               role="group"
               aria-label={t(lang, 'Language selector', 'Sélecteur de langue')}
-              className="inline-flex items-center p-1 bg-[#070B14] border border-[#1E293B] rounded-xl text-xs font-bold"
+              className="inline-flex items-center p-1 bg-[#1A1F29] border border-[#6E7787]/25 rounded-lg text-xs font-semibold"
             >
-              <Globe className="w-3.5 h-3.5 text-[#00E5FF] ml-1.5 mr-1" />
-              <button
-                type="button"
-                onClick={() => handleSelectLanguage('en')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  lang === 'en'
-                    ? 'bg-[#00E5FF] text-[#070B14] diamond-neon-glow'
-                    : 'text-[#94A3B8] hover:text-white'
-                }`}
-              >
-                EN
-              </button>
+              <Globe className="w-3.5 h-3.5 text-[#E2AF3B] ml-1.5 mr-1" />
               <button
                 type="button"
                 onClick={() => handleSelectLanguage('fr')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
                   lang === 'fr'
-                    ? 'bg-[#00E5FF] text-[#070B14] diamond-neon-glow'
-                    : 'text-[#94A3B8] hover:text-white'
+                    ? 'diamond-gold-gradient text-[#0D1017] font-bold'
+                    : 'text-[#9BA3B0] hover:text-white'
                 }`}
               >
                 FR
               </button>
+              <button
+                type="button"
+                onClick={() => handleSelectLanguage('en')}
+                className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                  lang === 'en'
+                    ? 'diamond-gold-gradient text-[#0D1017] font-bold'
+                    : 'text-[#9BA3B0] hover:text-white'
+                }`}
+              >
+                EN
+              </button>
             </div>
+
+            <a
+              href={SECTION_ROUTES.portal}
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavigate('portal');
+              }}
+              className="px-4 py-2.5 diamond-gold-outline text-xs font-semibold rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t(lang, 'Manage Playlist', 'Gérer Playlist')}
+            </a>
 
             {authUser ? (
               <button
                 type="button"
                 onClick={() => void signOutUser()}
-                className="px-4 py-2.5 bg-[#070B14] hover:bg-[#162036] border border-[#1E293B] hover:border-[#00E5FF]/50 text-sm font-bold text-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2.5 diamond-gradient-cta text-xs font-extrabold rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t(lang, 'Sign Out', 'Déconnexion')}
               </button>
             ) : (
               <a
-                href={SECTION_ROUTES.portal}
+                href="/#pricing"
                 onClick={(e) => {
                   e.preventDefault();
-                  handleNavigate('portal');
+                  handleAnchorNavigate('pricing');
                 }}
-                className="px-5 py-2.5 diamond-gradient-cta text-white text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2.5 diamond-gradient-cta text-xs font-extrabold rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {t(lang, 'Manage Playlist', 'Gérer ma Playlist')}
+                {t(lang, 'Activate License', 'Activer la licence')}
               </a>
             )}
           </div>
 
-          {/* Mobile Controls: Language Toggle + Menu Trigger */}
-          <div className="flex md:hidden items-center gap-2">
-            <div className="inline-flex items-center p-0.5 bg-[#070B14] border border-[#1E293B] rounded-lg text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => handleSelectLanguage('en')}
-                className={`px-2 py-1 rounded-md cursor-pointer ${
-                  lang === 'en' ? 'bg-[#00E5FF] text-[#070B14]' : 'text-[#94A3B8]'
-                }`}
-              >
-                EN
-              </button>
+          {/* Mobile Controls */}
+          <div className="flex lg:hidden items-center gap-2">
+            <div className="inline-flex items-center p-0.5 bg-[#1A1F29] border border-[#6E7787]/25 rounded-lg text-xs font-bold">
               <button
                 type="button"
                 onClick={() => handleSelectLanguage('fr')}
                 className={`px-2 py-1 rounded-md cursor-pointer ${
-                  lang === 'fr' ? 'bg-[#00E5FF] text-[#070B14]' : 'text-[#94A3B8]'
+                  lang === 'fr' ? 'diamond-gold-gradient text-[#0D1017]' : 'text-[#9BA3B0]'
                 }`}
               >
                 FR
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectLanguage('en')}
+                className={`px-2 py-1 rounded-md cursor-pointer ${
+                  lang === 'en' ? 'diamond-gold-gradient text-[#0D1017]' : 'text-[#9BA3B0]'
+                }`}
+              >
+                EN
               </button>
             </div>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Menu"
-              className="p-2 text-[#94A3B8] hover:text-[#00E5FF] cursor-pointer"
+              className="p-2 text-[#9BA3B0] hover:text-[#F8DF8C] cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -925,45 +988,45 @@ function DiamondPlusWorkspace() {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-[#1E293B] bg-[#0F172A]/95 backdrop-blur-xl px-4 sm:px-6 py-4 space-y-2 shadow-2xl animate-fade-up">
-            {navItems.map((item) => (
+          <div className="lg:hidden border-t border-[#6E7787]/25 bg-[#0D1017]/95 backdrop-blur-xl px-4 sm:px-6 py-4 space-y-2 shadow-2xl animate-fade-up">
+            {headerLinks.map((item) => (
               <a
-                key={item.id}
+                key={item.key}
                 href={item.href}
                 onClick={(e) => {
                   e.preventDefault();
-                  handleNavigate(item.id);
+                  item.onClick();
                 }}
-                className={`block w-full text-left py-2.5 px-3 rounded-xl text-base font-bold transition-colors ${
-                  activeSection === item.id
-                    ? 'bg-[#00E5FF]/15 text-[#00E5FF] border border-[#00E5FF]/40'
-                    : 'text-[#94A3B8] hover:bg-[#162036] hover:text-white'
+                className={`block w-full text-left py-2.5 px-3 rounded-xl text-sm font-semibold transition-colors ${
+                  item.active
+                    ? 'bg-[#E2AF3B]/15 text-[#F8DF8C] border border-[#E2AF3B]/40'
+                    : 'text-[#9BA3B0] hover:bg-[#1A1F29] hover:text-white'
                 }`}
               >
                 {item.label}
               </a>
             ))}
-            <div className="pt-3 border-t border-[#1E293B]">
-              {authUser ? (
-                <button
-                  type="button"
-                  onClick={() => void signOutUser()}
-                  className="w-full py-3 bg-[#070B14] border border-[#1E293B] text-sm font-bold text-white rounded-xl"
-                >
-                  {t(lang, 'Sign Out', 'Déconnexion')} ({authUser.email})
-                </button>
-              ) : (
-                <a
-                  href={SECTION_ROUTES.portal}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleNavigate('portal');
-                  }}
-                  className="block w-full text-center py-3 diamond-gradient-cta text-white text-sm font-bold rounded-xl"
-                >
-                  {t(lang, 'Manage Playlist', 'Gérer ma Playlist')}
-                </a>
-              )}
+            <div className="pt-3 border-t border-[#6E7787]/25 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <a
+                href={SECTION_ROUTES.portal}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNavigate('portal');
+                }}
+                className="block w-full text-center py-3 diamond-gold-outline text-sm font-semibold rounded-xl"
+              >
+                {t(lang, 'Manage Playlist', 'Gérer Playlist')}
+              </a>
+              <a
+                href="/#pricing"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleAnchorNavigate('pricing');
+                }}
+                className="block w-full text-center py-3 diamond-gradient-cta text-sm font-extrabold rounded-xl"
+              >
+                {t(lang, 'Activate License', 'Activer la licence')}
+              </a>
             </div>
           </div>
         )}
@@ -1076,6 +1139,15 @@ function DiamondPlusWorkspace() {
           />
         )}
 
+        {isLegalSection(activeSection) && (
+          <LegalPages
+            page={activeSection}
+            lang={lang}
+            portalSettings={portalSettings}
+            onNavigate={handleNavigate}
+          />
+        )}
+
         {activeSection === 'tv-preview' && previewDevice && (
           <AndroidTvPreview
             device={previewDevice}
@@ -1086,80 +1158,158 @@ function DiamondPlusWorkspace() {
       </main>
 
       {/* =================================================================== */}
-      {/* QUIET FOOTER WITH MANDATORY LEGAL DISCLAIMER & DISTINCT LINKS       */}
+      {/* PRO & STRIPE/PAYPAL COMPLIANT FOOTER                                */}
       {/* =================================================================== */}
-      <footer className="border-t border-[#1E293B] bg-[#0F172A]/80 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-5 space-y-3">
-              <div className="inline-flex items-center gap-2.5 text-xl font-display font-extrabold text-white">
-                <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
+      <footer className="border-t border-[#6E7787]/25 bg-[#0D1017]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-10">
+          {/* Mandatory High-Visibility Legal Disclaimer Banner */}
+          <div className="rounded-2xl bg-[#1A1F29] border border-[#E2AF3B]/30 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-[#0D1017] border border-[#E2AF3B]/40 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5 text-[#E2AF3B]" />
+            </div>
+            <p className="text-xs sm:text-sm text-[#9BA3B0] leading-relaxed">
+              <strong className="text-white">
+                {t(lang, 'Legal Disclaimer:', 'Avertissement :')}
+              </strong>{' '}
+              {t(
+                lang,
+                'Diamond+ is strictly a software media player. We do not sell, host, or provide any streams, channels, or playlists.',
+                'Diamond+ est strictement un lecteur multimédia logiciel. Nous ne vendons, n’hébergeons ni ne fournissons aucun flux, chaîne ou playlist.'
+              )}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 items-start">
+            {/* Brand & Contact */}
+            <div className="lg:col-span-4 space-y-4">
+              <div className="inline-flex items-center gap-2.5 text-xl font-display font-extrabold">
+                <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#E2AF3B]/55 bg-[#0E1116]">
                   <img
                     src="/assets/aistudio/1798293681493_b7d5f257.jpg"
-                    alt="DIAMONDPlus"
+                    alt="Diamond+"
                     className="w-full h-full object-cover object-center scale-[1.18]"
                   />
                 </span>
                 <span>
-                  <span className="text-white">DIAMOND</span>
-                  <span className="text-[#00E5FF]">Plus</span>
+                  <span className="text-white">Diamond</span>
+                  <span className="text-[#E2AF3B]">+</span>
                 </span>
               </div>
-              <p className="text-sm text-[#94A3B8] leading-relaxed max-w-md">
+              <p className="text-sm text-[#9BA3B0] max-w-xs">
                 {t(
                   lang,
-                  'Mandatory legal notice: DIAMONDPlus is strictly a Media Player. DIAMONDPlus does not provide, sell, distribute, or host any TV channels, M3U playlists, Xtream credentials, or audiovisual content.',
-                  'Avertissement légal obligatoire : DIAMONDPlus est uniquement un lecteur multimédia (Media Player). DIAMONDPlus ne fournit, ne vend, ne distribue et n’héberge aucune chaîne de télévision, playlist M3U, identifiant Xtream ou contenu audiovisuel.'
+                  'Next-generation 4K UHD software media player for TV, mobile, and tablet.',
+                  'Lecteur multimédia logiciel 4K UHD pour TV, mobile et tablette.'
                 )}
               </p>
-            </div>
-
-            <div className="lg:col-span-4 space-y-2.5">
-              <div className="text-sm font-bold text-white">Navigation</div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-[#94A3B8]">
-                {navItems.map((item) => (
-                  <a
-                    key={item.id}
-                    href={item.href}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleNavigate(item.id);
-                    }}
-                    className="hover:text-[#00E5FF] transition-colors cursor-pointer"
-                  >
-                    {item.label}
-                  </a>
-                ))}
-              </div>
-            </div>
-
-            <div className="lg:col-span-3 space-y-2.5">
-              <div className="text-sm font-bold text-white">
-                {t(lang, 'Support & Application', 'Support & Application')}
-              </div>
-              <div className="text-sm text-[#94A3B8] space-y-1.5 font-mono tabular-nums">
+              <div className="text-xs font-mono text-[#9BA3B0] space-y-1">
                 <div>
-                  {t(lang, 'TV Downloader Code:', 'Code Downloader TV :')}{' '}
-                  <span className="text-[#00E5FF] font-bold">{portalSettings.downloaderCode}</span>
+                  Support :{' '}
+                  <a
+                    href={`mailto:${portalSettings.supportEmail}`}
+                    className="text-[#F8DF8C] hover:underline"
+                  >
+                    {portalSettings.supportEmail}
+                  </a>
                 </div>
                 <div>
-                  {t(lang, 'APK Version:', 'Version APK :')}{' '}
-                  <span className="text-white font-semibold">v{portalSettings.appVersion}</span>
+                  Downloader :{' '}
+                  <span className="text-white font-semibold tabular-nums">
+                    {portalSettings.downloaderCode}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Product & Portals */}
+            <div className="lg:col-span-3 space-y-3">
+              <div className="text-sm font-bold text-white">
+                {t(lang, 'Application & Portals', 'Application & Portails')}
+              </div>
+              <ul className="space-y-2 text-sm text-[#9BA3B0]">
+                {[
+                  { label: t(lang, 'Manage Playlist', 'Gérer Playlist'), section: 'portal' as AppSection },
+                  { label: t(lang, 'Reseller Portal', 'Espace Revendeur'), section: 'activation' as AppSection },
+                  { label: t(lang, 'Administration', 'Administration'), section: 'admin' as AppSection },
+                  { label: t(lang, 'Support & Contact', 'Support & Contact'), section: 'contact' as AppSection },
+                ].map((link) => (
+                  <li key={link.section}>
+                    <a
+                      href={SECTION_ROUTES[link.section]}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleNavigate(link.section);
+                      }}
+                      className="hover:text-[#F8DF8C] transition-colors cursor-pointer"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Legal & Compliance Pages (All 6 routes) */}
+            <div className="lg:col-span-3 space-y-3">
+              <div className="text-sm font-bold text-white">
+                {t(lang, 'Legal & Compliance', 'Légal & Conformité')}
+              </div>
+              <ul className="space-y-2 text-sm text-[#9BA3B0]">
+                {[
+                  { label: t(lang, 'Terms of Service & Sale', 'CGU & CGV'), section: 'terms' as AppSection },
+                  { label: t(lang, 'Refund Policy', 'Politique de remboursement'), section: 'refund-policy' as AppSection },
+                  { label: t(lang, 'Privacy Policy (GDPR)', 'Confidentialité (RGPD)'), section: 'privacy-policy' as AppSection },
+                  { label: t(lang, 'Disclaimer & DMCA', 'Avertissement & DMCA'), section: 'disclaimer' as AppSection },
+                  { label: t(lang, 'About & Legal Notice', 'À propos & Mentions légales'), section: 'about' as AppSection },
+                ].map((link) => (
+                  <li key={link.section}>
+                    <a
+                      href={SECTION_ROUTES[link.section]}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleNavigate(link.section);
+                      }}
+                      className="hover:text-[#F8DF8C] transition-colors cursor-pointer"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Secure Payment Trust */}
+            <div className="lg:col-span-2 space-y-3">
+              <div className="text-sm font-bold text-white">
+                {t(lang, 'Secure Payments', 'Paiements sécurisés')}
+              </div>
+              <div className="space-y-2 text-xs text-[#9BA3B0]">
+                <div className="flex items-center gap-2 text-white font-semibold">
+                  <CreditCard className="w-4 h-4 text-[#E2AF3B]" />
+                  <span>Stripe Verified</span>
+                </div>
+                <div className="flex items-center gap-2 text-white font-semibold">
+                  <ShieldCheck className="w-4 h-4 text-[#E2AF3B]" />
+                  <span>PayPal Buyer Safe</span>
+                </div>
+                <div className="flex items-center gap-2 text-white font-semibold">
+                  <Lock className="w-4 h-4 text-[#E2AF3B]" />
+                  <span>SSL 256-bit HTTPS</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 border-t border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm text-[#94A3B8]">
+          <div className="pt-6 border-t border-[#6E7787]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#9BA3B0]">
             <span>
-              © {new Date().getFullYear()} DIAMONDPlus Media Player.{' '}
+              © {new Date().getFullYear()} Diamond+ Media Player.{' '}
               {t(lang, 'All rights reserved.', 'Tous droits réservés.')}
             </span>
             <span>
               {t(
                 lang,
-                'No media content is included with the application.',
-                'Aucun contenu multimédia n’est fourni avec l’application.'
+                'Software Media Player only · Zero media content included.',
+                'Lecteur multimédia logiciel uniquement · Aucun contenu inclus.'
               )}
             </span>
           </div>
