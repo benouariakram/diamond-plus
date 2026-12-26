@@ -796,11 +796,11 @@ function DiamondPlusWorkspace() {
             }}
             className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-display font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-black">
+            <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
               <img
-                src="/assets/aistudio/Gemini_Generated_Image_jngqnzjngqnzjngq_1a9b0047.jpeg"
+                src="/assets/aistudio/1798293681493_b7d5f257.jpg"
                 alt="DIAMONDPlus"
-                className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                className="w-full h-full object-cover object-center scale-[1.18]"
               />
             </span>
             <span className="tracking-tight">
@@ -1093,11 +1093,11 @@ function DiamondPlusWorkspace() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-3">
               <div className="inline-flex items-center gap-2.5 text-xl font-display font-extrabold text-white">
-                <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-black">
+                <span className="inline-flex w-8 h-8 rounded-lg overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
                   <img
-                    src="/assets/aistudio/Gemini_Generated_Image_jngqnzjngqnzjngq_1a9b0047.jpeg"
+                    src="/assets/aistudio/1798293681493_b7d5f257.jpg"
                     alt="DIAMONDPlus"
-                    className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                    className="w-full h-full object-cover object-center scale-[1.18]"
                   />
                 </span>
                 <span>

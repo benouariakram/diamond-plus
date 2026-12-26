@@ -44,7 +44,7 @@ interface LandingPageProps {
 const HERO_IMAGE = '/src/assets/images/hero_tv_livingroom_1796066861848.jpg';
 const CINEMA_IMAGE = '/src/assets/images/vod_cinema_backdrop_1796066862767.jpg';
 const HARDWARE_IMAGE = '/src/assets/images/android_tv_hardware_1796066864134.jpg';
-const DIAMOND_ICON = '/assets/aistudio/Gemini_Generated_Image_jngqnzjngqnzjngq_1a9b0047.jpeg';
+const DIAMOND_ICON = '/assets/aistudio/1798293681493_b7d5f257.jpg';
 const GITHUB_ACTIONS_URL =
   'https://github.com/benouariakram/diamond-plus/actions/workflows/build-apk.yml';
 
@@ -437,11 +437,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6 animate-fade-up-delay-1">
             <div className="flex items-center gap-3">
-              <span className="inline-flex w-10 h-10 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-black">
+              <span className="inline-flex w-10 h-10 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
                 <img
                   src={DIAMOND_ICON}
                   alt="DIAMONDPlus Emblem"
-                  className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                  className="w-full h-full object-cover object-center scale-[1.18]"
                 />
               </span>
               <div className="space-y-0.5">
@@ -976,11 +976,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="lg:col-span-7 rounded-2xl diamond-glass p-6 sm:p-10 flex flex-col justify-between space-y-8">
             <div className="space-y-4">
               <div className="flex items-center gap-3.5">
-                <span className="inline-flex w-14 h-14 rounded-2xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-black">
+                <span className="inline-flex w-14 h-14 rounded-2xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
                   <img
                     src={DIAMOND_ICON}
                     alt="DIAMONDPlus App Icon"
-                    className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                    className="w-full h-full object-cover object-center scale-[1.18]"
                   />
                 </span>
                 <div className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#00E5FF]">

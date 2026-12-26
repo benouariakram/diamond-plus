@@ -67,7 +67,7 @@ type SettingsTabId = 'account' | 'language' | 'hide' | 'parental' | 'clear';
 const LIVE_TV_ART = '/src/assets/images/browse_live_tv_card_1796080640481.jpg';
 const MOVIES_ART = '/src/assets/images/browse_movies_card_1796080642043.jpg';
 const SERIES_ART = '/src/assets/images/browse_series_card_1796080642335.jpg';
-const DIAMOND_ICON = '/assets/aistudio/Gemini_Generated_Image_jngqnzjngqnzjngq_1a9b0047.jpeg';
+const DIAMOND_ICON = '/assets/aistudio/1798293681493_b7d5f257.jpg';
 
 const LANGUAGES = [
   { flag: '🇬🇧', name: 'English', sub: 'English', code: 'en' as AppLanguage },
@@ -221,11 +221,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             <div className="lg:col-span-5 bg-[#070B14] p-8 flex flex-col items-center justify-evenly gap-6">
               <div className="text-center space-y-2">
                 <div className="inline-flex items-center gap-2.5 text-2xl font-extrabold text-white">
-                  <span className="inline-flex w-11 h-11 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
+                  <span className="inline-flex w-11 h-11 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
                     <img
                       src={DIAMOND_ICON}
                       alt="DIAMONDPlus"
-                      className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                      className="w-full h-full object-cover object-center scale-[1.18]"
                     />
                   </span>
                   <span>
@@ -336,11 +336,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
             {viewportMode !== 'mobile' && (
               <aside className="w-24 sm:w-28 bg-[#0F172A]/85 border-r border-[#1E293B] p-3 flex flex-col items-center gap-4 shrink-0">
                 <div className="pt-1">
-                  <span className="inline-flex w-11 h-11 rounded-xl overflow-hidden bg-[#070B14] ring-1 ring-[#00E5FF]/50 diamond-neon-glow">
+                  <span className="inline-flex w-11 h-11 rounded-xl overflow-hidden bg-[#0E1116] ring-1 ring-[#F5C542]/60 diamond-neon-glow">
                     <img
                       src={DIAMOND_ICON}
                       alt="DIAMONDPlus"
-                      className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                      className="w-full h-full object-cover object-center scale-[1.18]"
                     />
                   </span>
                 </div>
@@ -584,11 +584,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
                   <div className="inline-flex items-center gap-2.5 text-lg font-extrabold text-white">
-                    <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
+                    <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
                       <img
                         src={DIAMOND_ICON}
                         alt="DIAMONDPlus"
-                        className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                        className="w-full h-full object-cover object-center scale-[1.18]"
                       />
                     </span>
                     <span>
@@ -682,11 +682,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
           <div className="p-7 sm:p-9 flex flex-col justify-between flex-1 gap-6 min-h-[540px]">
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-2.5 text-lg font-extrabold text-white">
-                <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 diamond-neon-glow bg-[#070B14]">
+                <span className="inline-flex w-9 h-9 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 diamond-neon-glow bg-[#0E1116]">
                   <img
                     src={DIAMOND_ICON}
                     alt="DIAMONDPlus"
-                    className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                    className="w-full h-full object-cover object-center scale-[1.18]"
                   />
                 </span>
                 <span>
@@ -1192,11 +1192,11 @@ export const AndroidTvPreview: React.FC<AndroidTvPreviewProps> = ({
                 Live TV
               </button>
               <span className="hidden sm:inline-flex items-center gap-2 text-xs font-extrabold text-white">
-                <span className="inline-flex w-7 h-7 rounded-lg overflow-hidden shrink-0 ring-1 ring-[#00E5FF]/50 bg-[#070B14]">
+                <span className="inline-flex w-7 h-7 rounded-lg overflow-hidden shrink-0 ring-1 ring-[#F5C542]/60 bg-[#0E1116]">
                   <img
                     src={DIAMOND_ICON}
                     alt="DIAMONDPlus"
-                    className="w-full h-full object-cover object-[50%_18%] scale-[1.32]"
+                    className="w-full h-full object-cover object-center scale-[1.18]"
                   />
                 </span>
                 <span>

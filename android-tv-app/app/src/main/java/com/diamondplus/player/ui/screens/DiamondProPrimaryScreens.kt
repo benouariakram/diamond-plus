@@ -93,7 +93,19 @@ fun SettingUpSplitScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            DiamondProLogo(compact = false, showProBadge = false, showText = true)
+            Image(
+                painter = painterResource(id = R.drawable.ic_diamond_brand_full),
+                contentDescription = "DIAMONDPlus",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .size(if (isCompact) 132.dp else 164.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(
+                        width = 1.dp,
+                        color = DiamondProColors.GoldPrimary.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+            )
             Spacer(Modifier.height(14.dp))
             Text(
                 text = tr("Your cinema, ready in an instant.", "Votre cinéma, prêt en un instant."),
