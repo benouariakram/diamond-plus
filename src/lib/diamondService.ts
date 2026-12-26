@@ -1771,6 +1771,22 @@ function mapPortalSettingsDoc(data: DocumentData): PortalSettings {
     supportWhatsapp: String(data.supportWhatsapp ?? DEFAULT_PORTAL_SETTINGS.supportWhatsapp),
     supportEmail: String(data.supportEmail ?? DEFAULT_PORTAL_SETTINGS.supportEmail),
     announcementText: String(data.announcementText ?? DEFAULT_PORTAL_SETTINGS.announcementText),
+    paymentStripeEnabled:
+      typeof data.paymentStripeEnabled === 'boolean'
+        ? data.paymentStripeEnabled
+        : DEFAULT_PORTAL_SETTINGS.paymentStripeEnabled,
+    paymentPaypalEnabled:
+      typeof data.paymentPaypalEnabled === 'boolean'
+        ? data.paymentPaypalEnabled
+        : DEFAULT_PORTAL_SETTINGS.paymentPaypalEnabled,
+    paymentWhatsappEnabled:
+      typeof data.paymentWhatsappEnabled === 'boolean'
+        ? data.paymentWhatsappEnabled
+        : DEFAULT_PORTAL_SETTINGS.paymentWhatsappEnabled,
+    stripeYearlyUrl: String(data.stripeYearlyUrl ?? DEFAULT_PORTAL_SETTINGS.stripeYearlyUrl),
+    stripeLifetimeUrl: String(data.stripeLifetimeUrl ?? DEFAULT_PORTAL_SETTINGS.stripeLifetimeUrl),
+    paypalYearlyUrl: String(data.paypalYearlyUrl ?? DEFAULT_PORTAL_SETTINGS.paypalYearlyUrl),
+    paypalLifetimeUrl: String(data.paypalLifetimeUrl ?? DEFAULT_PORTAL_SETTINGS.paypalLifetimeUrl),
     updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
   };
 }
@@ -1831,9 +1847,41 @@ export function subscribePortalSettings(
   );
 }
 
+function validateOptionalHttpsUrlOrThrow(label: string, rawUrl: string): string {
+  const trimmed = rawUrl.trim().slice(0, 2000);
+  if (!trimmed) return '';
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`${label} invalide : veuillez saisir une URL HTTPS complète (ex: https://...).`);
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error(`${label} doit utiliser le protocole sécurisé https://.`);
+  }
+  return trimmed;
+}
+
 export async function savePortalSettingsAdmin(
   settings: PortalSettings
 ): Promise<PortalSettings> {
+  const stripeYearlyUrl = validateOptionalHttpsUrlOrThrow(
+    'Lien Stripe (1 An)',
+    settings.stripeYearlyUrl || ''
+  );
+  const stripeLifetimeUrl = validateOptionalHttpsUrlOrThrow(
+    'Lien Stripe (À vie)',
+    settings.stripeLifetimeUrl || ''
+  );
+  const paypalYearlyUrl = validateOptionalHttpsUrlOrThrow(
+    'Lien PayPal (1 An)',
+    settings.paypalYearlyUrl || ''
+  );
+  const paypalLifetimeUrl = validateOptionalHttpsUrlOrThrow(
+    'Lien PayPal (À vie)',
+    settings.paypalLifetimeUrl || ''
+  );
+
   const clean: PortalSettings = {
     downloaderCode: settings.downloaderCode.trim().slice(0, 20) || DEFAULT_PORTAL_SETTINGS.downloaderCode,
     appVersion: settings.appVersion.trim().slice(0, 32) || DEFAULT_PORTAL_SETTINGS.appVersion,
@@ -1853,6 +1901,13 @@ export async function savePortalSettingsAdmin(
     supportEmail:
       settings.supportEmail.trim().slice(0, 120) || DEFAULT_PORTAL_SETTINGS.supportEmail,
     announcementText: settings.announcementText.trim().slice(0, 500),
+    paymentStripeEnabled: Boolean(settings.paymentStripeEnabled),
+    paymentPaypalEnabled: Boolean(settings.paymentPaypalEnabled),
+    paymentWhatsappEnabled: Boolean(settings.paymentWhatsappEnabled),
+    stripeYearlyUrl,
+    stripeLifetimeUrl,
+    paypalYearlyUrl,
+    paypalLifetimeUrl,
     updatedAt: new Date().toISOString(),
   };
 
@@ -1871,6 +1926,13 @@ export async function savePortalSettingsAdmin(
       supportWhatsapp: clean.supportWhatsapp,
       supportEmail: clean.supportEmail,
       announcementText: clean.announcementText,
+      paymentStripeEnabled: clean.paymentStripeEnabled,
+      paymentPaypalEnabled: clean.paymentPaypalEnabled,
+      paymentWhatsappEnabled: clean.paymentWhatsappEnabled,
+      stripeYearlyUrl: clean.stripeYearlyUrl,
+      stripeLifetimeUrl: clean.stripeLifetimeUrl,
+      paypalYearlyUrl: clean.paypalYearlyUrl,
+      paypalLifetimeUrl: clean.paypalLifetimeUrl,
       updatedAt: serverTimestamp(),
     });
     return clean;

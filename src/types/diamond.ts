@@ -206,6 +206,8 @@ export const BOOTSTRAPPED_ADMIN_EMAIL = 'startime.iptv@gmail.com';
 export const DOWNLOADER_CODE = '849201';
 export const ADMIN_INFINITE_CREDITS = 999999;
 
+export type PaymentMethodId = 'stripe' | 'paypal' | 'whatsapp';
+
 export interface PortalSettings {
   downloaderCode: string;
   appVersion: string;
@@ -218,6 +220,13 @@ export interface PortalSettings {
   supportWhatsapp: string;
   supportEmail: string;
   announcementText: string;
+  paymentStripeEnabled: boolean;
+  paymentPaypalEnabled: boolean;
+  paymentWhatsappEnabled: boolean;
+  stripeYearlyUrl: string;
+  stripeLifetimeUrl: string;
+  paypalYearlyUrl: string;
+  paypalLifetimeUrl: string;
   updatedAt?: string;
 }
 
@@ -235,6 +244,13 @@ export const DEFAULT_PORTAL_SETTINGS: PortalSettings = {
   supportEmail: 'startime.iptv@gmail.com',
   announcementText:
     'Essai gratuit de 15 jours inclus automatiquement sur chaque nouvel appareil Android TV, Mi Box et Fire Stick.',
+  paymentStripeEnabled: true,
+  paymentPaypalEnabled: true,
+  paymentWhatsappEnabled: true,
+  stripeYearlyUrl: '',
+  stripeLifetimeUrl: '',
+  paypalYearlyUrl: '',
+  paypalLifetimeUrl: '',
 };
 
 export interface ResellerTerminal {

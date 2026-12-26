@@ -1264,11 +1264,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* Stripe / PayPal Compliant Checkout Modal */}
+      {/* Stripe / PayPal / WhatsApp Compliant Checkout Modal */}
       <CheckoutModal
         open={Boolean(checkoutPlan)}
         plan={checkoutPlan}
         lang={lang}
+        portalSettings={portalSettings}
         onClose={() => setCheckoutPlan(null)}
         onNavigate={onNavigate}
       />

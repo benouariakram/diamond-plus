@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Coins,
+  CreditCard,
   Crown,
   Dices,
   Download,
@@ -13,6 +14,7 @@ import {
   Inbox,
   KeyRound,
   Mail,
+  MessageCircle,
   MessageSquare,
   Plus,
   RefreshCw,
@@ -25,6 +27,7 @@ import {
   Upload,
   UserPlus,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -452,9 +455,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const updated = await savePortalSettingsAdmin(settingsForm);
       setSettingsForm(updated);
       onPortalSettingsUpdated?.(updated);
+      const activeGateways = [
+        updated.paymentStripeEnabled ? 'Stripe' : null,
+        updated.paymentPaypalEnabled ? 'PayPal' : null,
+        updated.paymentWhatsappEnabled ? 'WhatsApp' : null,
+      ].filter(Boolean);
+      const gatewaysLabel =
+        activeGateways.length > 0 ? activeGateways.join(', ') : t(lang, 'None (Support fallback)', 'Aucun (Support)');
       notify(
         'ok',
-        `Paramètres du site enregistrés : Code Downloader ${updated.downloaderCode} · Version ${updated.appVersion} · Prix 1 An ${updated.priceYearlyMad} / À vie ${updated.priceLifetimeMad}.`
+        t(
+          lang,
+          `Settings saved: Downloader ${updated.downloaderCode} · ${updated.appVersion} · Active Payments: ${gatewaysLabel}.`,
+          `Paramètres enregistrés : Downloader ${updated.downloaderCode} · ${updated.appVersion} · Paiements actifs : ${gatewaysLabel}.`
+        )
       );
     } catch (err) {
       notify(
@@ -966,7 +980,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-[#0D1017] border border-[rgba(110,119,135,0.25)] rounded-xl w-full sm:w-fit">
         {(
           [
-            ['settings', t(lang, 'Site Settings, Pricing & Version', 'Paramètres Site, Prix & Version')],
+            ['settings', t(lang, 'Site Settings, Pricing & Payments', 'Paramètres Site, Prix & Paiements')],
             ['resellers', `${t(lang, 'MAC+Key Resellers', 'Revendeurs MAC+Key')} (${resellerTerminals.length})`],
             ['devices', `${t(lang, 'Devices & Users', 'Appareils & Utilisateurs')} (${allAdminDevices.length})`],
             ['messages', `${t(lang, 'Contact Messages', 'Messages Contact')} (${unreadMessagesCount})`],
@@ -1233,6 +1247,442 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
           </div>
+
+          {/* =============================================================== */}
+          {/* 4. PAYMENT METHODS CONTROL CENTER (STRIPE, PAYPAL & WHATSAPP)   */}
+          {/* =============================================================== */}
+          {(() => {
+            const activePaymentCount =
+              (settingsForm.paymentStripeEnabled ? 1 : 0) +
+              (settingsForm.paymentPaypalEnabled ? 1 : 0) +
+              (settingsForm.paymentWhatsappEnabled ? 1 : 0);
+
+            return (
+              <div className="pt-6 border-t border-[rgba(110,119,135,0.25)] space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E2AF3B]">
+                      <CreditCard className="w-4 h-4" />
+                      {t(
+                        lang,
+                        '4. Payment Methods (ON / OFF Control)',
+                        '4. Méthodes de Paiement (Contrôle ON / OFF)'
+                      )}
+                    </div>
+                    <h3 className="text-lg sm:text-xl font-extrabold text-white">
+                      {t(
+                        lang,
+                        'Stripe, PayPal & WhatsApp Checkout Gateways',
+                        'Passerelles de Paiement Stripe, PayPal & WhatsApp'
+                      )}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#9BA3B0]">
+                      {t(
+                        lang,
+                        'Switch any method ON or OFF at any time. Changes sync live to both the Home Pricing Checkout and the Activation page.',
+                        'Activez (ON) ou désactivez (OFF) chaque méthode à tout moment. Synchronisé en direct sur le Checkout Accueil et la page d’Activation.'
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-mono font-bold tabular-nums ${
+                        activePaymentCount > 0
+                          ? 'bg-[#E2AF3B]/15 border-[#E2AF3B]/45 text-[#F8DF8C]'
+                          : 'bg-rose-500/12 border-rose-500/40 text-rose-300'
+                      }`}
+                    >
+                      {activePaymentCount}/3 {t(lang, 'ACTIVE', 'ACTIF(S)')}
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={savingSettings}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 diamond-gradient-cta disabled:opacity-50 text-[#0D1017] text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      {savingSettings
+                        ? t(lang, 'Saving...', 'Sauvegarde...')
+                        : t(lang, 'Save Payments', 'Enregistrer Paiements')}
+                    </button>
+                  </div>
+                </div>
+
+                {activePaymentCount === 0 && (
+                  <div className="rounded-xl bg-amber-500/10 border border-[#E2AF3B]/40 px-4 py-3 text-xs text-[#F8DF8C] flex items-center gap-2.5">
+                    <ShieldCheck className="w-4 h-4 shrink-0 text-[#E2AF3B]" />
+                    <span>
+                      {t(
+                        lang,
+                        'All three payment methods are currently OFF. Customers will see a Contact Support fallback card instead of checkout buttons.',
+                        'Les trois méthodes de paiement sont actuellement sur OFF. Les clients verront un message « Contacter le Support » à la place des boutons de paiement.'
+                      )}
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                  {/* STRIPE CARD */}
+                  <div
+                    className={`rounded-xl bg-[#0D1017] border p-5 space-y-4 transition-all ${
+                      settingsForm.paymentStripeEnabled
+                        ? 'border-[#E2AF3B]/55 shadow-[0_0_24px_rgba(226,175,59,0.08)]'
+                        : 'border-[rgba(110,119,135,0.25)] opacity-80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
+                            settingsForm.paymentStripeEnabled
+                              ? 'bg-[#E2AF3B]/15 border-[#E2AF3B]/45 text-[#F8DF8C]'
+                              : 'bg-[#1A1F29] border-[rgba(110,119,135,0.25)] text-[#6E7787]'
+                          }`}
+                        >
+                          <CreditCard className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-base font-extrabold text-white">Stripe</div>
+                          <div
+                            className={`text-[11px] font-mono font-bold tracking-wider ${
+                              settingsForm.paymentStripeEnabled
+                                ? 'text-[#E2AF3B]'
+                                : 'text-[#6E7787]'
+                            }`}
+                          >
+                            {settingsForm.paymentStripeEnabled
+                              ? t(lang, 'ON · ACTIVE', 'ON · ACTIVÉ')
+                              : t(lang, 'OFF · DISABLED', 'OFF · DÉSACTIVÉ')}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settingsForm.paymentStripeEnabled}
+                        aria-label="Toggle Stripe payment"
+                        onClick={() =>
+                          setSettingsForm((prev) => ({
+                            ...prev,
+                            paymentStripeEnabled: !prev.paymentStripeEnabled,
+                          }))
+                        }
+                        className={`relative inline-flex h-8 w-16 shrink-0 items-center rounded-full border transition-all cursor-pointer ${
+                          settingsForm.paymentStripeEnabled
+                            ? 'bg-[#E2AF3B]/25 border-[#E2AF3B] justify-end pr-1'
+                            : 'bg-[#1A1F29] border-[rgba(110,119,135,0.35)] justify-start pl-1'
+                        }`}
+                      >
+                        <span
+                          className={`absolute text-[10px] font-mono font-extrabold select-none ${
+                            settingsForm.paymentStripeEnabled
+                              ? 'left-2 text-[#F8DF8C]'
+                              : 'right-2 text-[#6E7787]'
+                          }`}
+                        >
+                          {settingsForm.paymentStripeEnabled ? 'ON' : 'OFF'}
+                        </span>
+                        <span
+                          className={`h-6 w-6 rounded-full transition-all ${
+                            settingsForm.paymentStripeEnabled
+                              ? 'diamond-gold-gradient shadow-md'
+                              : 'bg-[#6E7787]'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div
+                      className={`space-y-3 transition-opacity ${
+                        settingsForm.paymentStripeEnabled ? 'opacity-100' : 'opacity-50'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-[#9BA3B0]">
+                          {t(
+                            lang,
+                            'Stripe Payment Link — 1 Year (HTTPS)',
+                            'Lien de Paiement Stripe — 1 An (HTTPS)'
+                          )}
+                        </label>
+                        <input
+                          type="url"
+                          maxLength={2000}
+                          value={settingsForm.stripeYearlyUrl}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({
+                              ...prev,
+                              stripeYearlyUrl: e.target.value,
+                            }))
+                          }
+                          placeholder="https://buy.stripe.com/..."
+                          className="w-full px-3 py-2 rounded-lg bg-[#1A1F29] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-xs font-mono text-white placeholder:text-[#6E7787]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-[#9BA3B0]">
+                          {t(
+                            lang,
+                            'Stripe Payment Link — Lifetime (HTTPS)',
+                            'Lien de Paiement Stripe — À Vie (HTTPS)'
+                          )}
+                        </label>
+                        <input
+                          type="url"
+                          maxLength={2000}
+                          value={settingsForm.stripeLifetimeUrl}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({
+                              ...prev,
+                              stripeLifetimeUrl: e.target.value,
+                            }))
+                          }
+                          placeholder="https://buy.stripe.com/..."
+                          className="w-full px-3 py-2 rounded-lg bg-[#1A1F29] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-xs font-mono text-white placeholder:text-[#6E7787]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* PAYPAL CARD */}
+                  <div
+                    className={`rounded-xl bg-[#0D1017] border p-5 space-y-4 transition-all ${
+                      settingsForm.paymentPaypalEnabled
+                        ? 'border-[#E2AF3B]/55 shadow-[0_0_24px_rgba(226,175,59,0.08)]'
+                        : 'border-[rgba(110,119,135,0.25)] opacity-80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
+                            settingsForm.paymentPaypalEnabled
+                              ? 'bg-[#E2AF3B]/15 border-[#E2AF3B]/45 text-[#F8DF8C]'
+                              : 'bg-[#1A1F29] border-[rgba(110,119,135,0.25)] text-[#6E7787]'
+                          }`}
+                        >
+                          <Wallet className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-base font-extrabold text-white">PayPal</div>
+                          <div
+                            className={`text-[11px] font-mono font-bold tracking-wider ${
+                              settingsForm.paymentPaypalEnabled
+                                ? 'text-[#E2AF3B]'
+                                : 'text-[#6E7787]'
+                            }`}
+                          >
+                            {settingsForm.paymentPaypalEnabled
+                              ? t(lang, 'ON · ACTIVE', 'ON · ACTIVÉ')
+                              : t(lang, 'OFF · DISABLED', 'OFF · DÉSACTIVÉ')}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settingsForm.paymentPaypalEnabled}
+                        aria-label="Toggle PayPal payment"
+                        onClick={() =>
+                          setSettingsForm((prev) => ({
+                            ...prev,
+                            paymentPaypalEnabled: !prev.paymentPaypalEnabled,
+                          }))
+                        }
+                        className={`relative inline-flex h-8 w-16 shrink-0 items-center rounded-full border transition-all cursor-pointer ${
+                          settingsForm.paymentPaypalEnabled
+                            ? 'bg-[#E2AF3B]/25 border-[#E2AF3B] justify-end pr-1'
+                            : 'bg-[#1A1F29] border-[rgba(110,119,135,0.35)] justify-start pl-1'
+                        }`}
+                      >
+                        <span
+                          className={`absolute text-[10px] font-mono font-extrabold select-none ${
+                            settingsForm.paymentPaypalEnabled
+                              ? 'left-2 text-[#F8DF8C]'
+                              : 'right-2 text-[#6E7787]'
+                          }`}
+                        >
+                          {settingsForm.paymentPaypalEnabled ? 'ON' : 'OFF'}
+                        </span>
+                        <span
+                          className={`h-6 w-6 rounded-full transition-all ${
+                            settingsForm.paymentPaypalEnabled
+                              ? 'diamond-gold-gradient shadow-md'
+                              : 'bg-[#6E7787]'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div
+                      className={`space-y-3 transition-opacity ${
+                        settingsForm.paymentPaypalEnabled ? 'opacity-100' : 'opacity-50'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-[#9BA3B0]">
+                          {t(
+                            lang,
+                            'PayPal Checkout Link — 1 Year (HTTPS)',
+                            'Lien de Paiement PayPal — 1 An (HTTPS)'
+                          )}
+                        </label>
+                        <input
+                          type="url"
+                          maxLength={2000}
+                          value={settingsForm.paypalYearlyUrl}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({
+                              ...prev,
+                              paypalYearlyUrl: e.target.value,
+                            }))
+                          }
+                          placeholder="https://www.paypal.com/ncp/payment/..."
+                          className="w-full px-3 py-2 rounded-lg bg-[#1A1F29] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-xs font-mono text-white placeholder:text-[#6E7787]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-[#9BA3B0]">
+                          {t(
+                            lang,
+                            'PayPal Checkout Link — Lifetime (HTTPS)',
+                            'Lien de Paiement PayPal — À Vie (HTTPS)'
+                          )}
+                        </label>
+                        <input
+                          type="url"
+                          maxLength={2000}
+                          value={settingsForm.paypalLifetimeUrl}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({
+                              ...prev,
+                              paypalLifetimeUrl: e.target.value,
+                            }))
+                          }
+                          placeholder="https://www.paypal.com/ncp/payment/..."
+                          className="w-full px-3 py-2 rounded-lg bg-[#1A1F29] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-xs font-mono text-white placeholder:text-[#6E7787]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* WHATSAPP CARD */}
+                  <div
+                    className={`rounded-xl bg-[#0D1017] border p-5 space-y-4 transition-all ${
+                      settingsForm.paymentWhatsappEnabled
+                        ? 'border-[#E2AF3B]/55 shadow-[0_0_24px_rgba(226,175,59,0.08)]'
+                        : 'border-[rgba(110,119,135,0.25)] opacity-80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
+                            settingsForm.paymentWhatsappEnabled
+                              ? 'bg-[#E2AF3B]/15 border-[#E2AF3B]/45 text-[#F8DF8C]'
+                              : 'bg-[#1A1F29] border-[rgba(110,119,135,0.25)] text-[#6E7787]'
+                          }`}
+                        >
+                          <MessageCircle className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-base font-extrabold text-white">WhatsApp</div>
+                          <div
+                            className={`text-[11px] font-mono font-bold tracking-wider ${
+                              settingsForm.paymentWhatsappEnabled
+                                ? 'text-[#E2AF3B]'
+                                : 'text-[#6E7787]'
+                            }`}
+                          >
+                            {settingsForm.paymentWhatsappEnabled
+                              ? t(lang, 'ON · ACTIVE', 'ON · ACTIVÉ')
+                              : t(lang, 'OFF · DISABLED', 'OFF · DÉSACTIVÉ')}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settingsForm.paymentWhatsappEnabled}
+                        aria-label="Toggle WhatsApp payment"
+                        onClick={() =>
+                          setSettingsForm((prev) => ({
+                            ...prev,
+                            paymentWhatsappEnabled: !prev.paymentWhatsappEnabled,
+                          }))
+                        }
+                        className={`relative inline-flex h-8 w-16 shrink-0 items-center rounded-full border transition-all cursor-pointer ${
+                          settingsForm.paymentWhatsappEnabled
+                            ? 'bg-[#E2AF3B]/25 border-[#E2AF3B] justify-end pr-1'
+                            : 'bg-[#1A1F29] border-[rgba(110,119,135,0.35)] justify-start pl-1'
+                        }`}
+                      >
+                        <span
+                          className={`absolute text-[10px] font-mono font-extrabold select-none ${
+                            settingsForm.paymentWhatsappEnabled
+                              ? 'left-2 text-[#F8DF8C]'
+                              : 'right-2 text-[#6E7787]'
+                          }`}
+                        >
+                          {settingsForm.paymentWhatsappEnabled ? 'ON' : 'OFF'}
+                        </span>
+                        <span
+                          className={`h-6 w-6 rounded-full transition-all ${
+                            settingsForm.paymentWhatsappEnabled
+                              ? 'diamond-gold-gradient shadow-md'
+                              : 'bg-[#6E7787]'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div
+                      className={`space-y-3 transition-opacity ${
+                        settingsForm.paymentWhatsappEnabled ? 'opacity-100' : 'opacity-50'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-[#9BA3B0]">
+                          {t(
+                            lang,
+                            'WhatsApp Payment & Activation Number',
+                            'Numéro WhatsApp de Paiement & Activation'
+                          )}
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.PHONE_MAX}
+                          value={settingsForm.supportWhatsapp}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({
+                              ...prev,
+                              supportWhatsapp: e.target.value,
+                            }))
+                          }
+                          placeholder="+212 600 000 000"
+                          className="w-full px-3 py-2 rounded-lg bg-[#1A1F29] border border-[rgba(110,119,135,0.25)] focus:border-[#E2AF3B] focus:outline-none text-xs font-mono font-bold text-[#F8DF8C] placeholder:text-[#6E7787]"
+                        />
+                      </div>
+
+                      <p className="text-[11px] text-[#9BA3B0] leading-relaxed">
+                        {t(
+                          lang,
+                          'Automatically opens WhatsApp with the customer’s MAC address, selected license plan, and price pre-filled.',
+                          'Ouvre automatiquement WhatsApp avec l’adresse MAC du client, la formule choisie et le prix pré-remplis.'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </form>
       )}
 

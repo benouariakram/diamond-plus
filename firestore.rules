@@ -91,6 +91,10 @@ service cloud.firestore {
       return url is string && (url.size() == 0 || isSafeHttpUrl(url));
     }
 
+    function isOptionalHttpsUrl(url) {
+      return url is string && (url.size() == 0 || (url.size() <= 2000 && url.matches('^https://.+')));
+    }
+
     function requiredCreditsForLicense(licenseType) {
       return licenseType == 'active_lifetime' ? 2 : 1;
     }
@@ -323,7 +327,10 @@ service cloud.firestore {
         data.keys().hasOnly([
           'downloaderCode', 'appVersion', 'apkDownloadUrl', 'trialDays',
           'priceYearlyMad', 'priceYearlyEur', 'priceLifetimeMad', 'priceLifetimeEur',
-          'supportWhatsapp', 'supportEmail', 'announcementText', 'updatedAt'
+          'supportWhatsapp', 'supportEmail', 'announcementText',
+          'paymentStripeEnabled', 'paymentPaypalEnabled', 'paymentWhatsappEnabled',
+          'stripeYearlyUrl', 'stripeLifetimeUrl', 'paypalYearlyUrl', 'paypalLifetimeUrl',
+          'updatedAt'
         ]) &&
         data.downloaderCode is string && data.downloaderCode.size() >= 3 && data.downloaderCode.size() <= 20 &&
         data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
@@ -336,6 +343,13 @@ service cloud.firestore {
         data.supportWhatsapp is string && data.supportWhatsapp.size() >= 3 && data.supportWhatsapp.size() <= 40 &&
         data.supportEmail is string && data.supportEmail.size() >= 3 && data.supportEmail.size() <= 120 &&
         data.announcementText is string && data.announcementText.size() <= 500 &&
+        (!('paymentStripeEnabled' in data) || data.paymentStripeEnabled is bool) &&
+        (!('paymentPaypalEnabled' in data) || data.paymentPaypalEnabled is bool) &&
+        (!('paymentWhatsappEnabled' in data) || data.paymentWhatsappEnabled is bool) &&
+        (!('stripeYearlyUrl' in data) || isOptionalHttpsUrl(data.stripeYearlyUrl)) &&
+        (!('stripeLifetimeUrl' in data) || isOptionalHttpsUrl(data.stripeLifetimeUrl)) &&
+        (!('paypalYearlyUrl' in data) || isOptionalHttpsUrl(data.paypalYearlyUrl)) &&
+        (!('paypalLifetimeUrl' in data) || isOptionalHttpsUrl(data.paypalLifetimeUrl)) &&
         data.updatedAt is timestamp;
     }
 

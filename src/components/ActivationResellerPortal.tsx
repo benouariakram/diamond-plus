@@ -5,22 +5,28 @@ import {
   ArrowRightLeft,
   Ban,
   Check,
+  CheckCircle2,
   Coins,
+  CreditCard,
   Crown,
   Download,
   ExternalLink,
   FileSpreadsheet,
+  Headphones,
   History,
   KeyRound,
   ListVideo,
+  Lock,
   LogIn,
   LogOut,
+  Mail,
   MessageCircle,
   Search,
   Send,
   ShieldCheck,
   Trash2,
   Upload,
+  Wallet,
   Zap,
 } from 'lucide-react';
 import {
@@ -34,6 +40,7 @@ import {
   type AppSection,
   type DiamondDevice,
   type LicenseType,
+  type PaymentMethodId,
   type PortalSettings,
   type ResellerProfile,
   type ResellerTerminal,
@@ -48,6 +55,11 @@ import {
   subscribeResellerTerminalLive,
   transferCreditsWithResellerTerminal,
 } from '../lib/diamondService';
+import {
+  buildWhatsappActivationUrl,
+  getEnabledPaymentMethods,
+  getPaymentCheckoutUrl,
+} from '../lib/payments';
 import { t, type WebLanguage } from '../lib/i18n';
 import {
   downloadCustomersExcelTemplate,
@@ -250,22 +262,57 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
     [visibleDevices]
   );
 
-  const whatsappDigits = (portalSettings.supportWhatsapp || '+212600000000').replace(
-    /[^0-9]/g,
-    ''
+  const enabledPaymentMethods = useMemo(
+    () => getEnabledPaymentMethods(portalSettings),
+    [portalSettings]
   );
+  const [clientPaymentMethod, setClientPaymentMethod] = useState<PaymentMethodId>(
+    enabledPaymentMethods[0] || 'whatsapp'
+  );
+  const [clientComplianceAccepted, setClientComplianceAccepted] = useState(false);
+  const [clientOrderRef, setClientOrderRef] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (
+      enabledPaymentMethods.length > 0 &&
+      !enabledPaymentMethods.includes(clientPaymentMethod)
+    ) {
+      setClientPaymentMethod(enabledPaymentMethods[0]);
+    }
+  }, [enabledPaymentMethods, clientPaymentMethod]);
+
+  const selectedPlanKey: 'yearly' | 'lifetime' =
+    selectedPlan === 'active_lifetime' ? 'lifetime' : 'yearly';
+
+  const selectedPlanPrice =
+    selectedPlan === 'active_lifetime'
+      ? `${portalSettings.priceLifetimeMad}${portalSettings.priceLifetimeEur && portalSettings.priceLifetimeEur !== portalSettings.priceLifetimeMad ? ` / ${portalSettings.priceLifetimeEur}` : ''}`
+      : `${portalSettings.priceYearlyMad}${portalSettings.priceYearlyEur && portalSettings.priceYearlyEur !== portalSettings.priceYearlyMad ? ` / ${portalSettings.priceYearlyEur}` : ''}`;
+
   const selectedPlanLabel =
     selectedPlan === 'active_lifetime'
-      ? `${t(lang, 'Lifetime License', 'Licence À Vie')} (${portalSettings.priceLifetimeMad}${portalSettings.priceLifetimeEur && portalSettings.priceLifetimeEur !== portalSettings.priceLifetimeMad ? ` / ${portalSettings.priceLifetimeEur}` : ''})`
-      : `${t(lang, '1-Year License', 'Licence 1 An')} (${portalSettings.priceYearlyMad}${portalSettings.priceYearlyEur && portalSettings.priceYearlyEur !== portalSettings.priceYearlyMad ? ` / ${portalSettings.priceYearlyEur}` : ''})`;
+      ? `${t(lang, 'Lifetime License', 'Licence À Vie')} (${selectedPlanPrice})`
+      : `${t(lang, '1-Year License', 'Licence 1 An')} (${selectedPlanPrice})`;
 
-  const whatsappActivationUrl = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
-    t(
-      lang,
-      `Hello Diamond+ Support, I would like to activate my device.\nPlan: ${selectedPlanLabel}${targetMac.trim() ? `\nMAC Address: ${targetMac.trim()}` : ''}${targetKey.trim() ? `\nDevice Key: ${targetKey.trim()}` : ''}`,
-      `Bonjour Support Diamond+, je souhaite activer mon appareil.\nFormule : ${selectedPlanLabel}${targetMac.trim() ? `\nAdresse MAC : ${targetMac.trim()}` : ''}${targetKey.trim() ? `\nDevice Key : ${targetKey.trim()}` : ''}`
-    )
-  )}`;
+  const whatsappActivationUrl = useMemo(
+    () =>
+      buildWhatsappActivationUrl({
+        settings: portalSettings,
+        lang,
+        plan: selectedPlanKey,
+        priceLabel: selectedPlanPrice,
+        macAddress: targetMac,
+        deviceKey: targetKey,
+      }),
+    [portalSettings, lang, selectedPlanKey, selectedPlanPrice, targetMac, targetKey]
+  );
+
+  const activeExternalCheckoutUrl = useMemo(() => {
+    if (clientPaymentMethod === 'whatsapp') {
+      return whatsappActivationUrl;
+    }
+    return getPaymentCheckoutUrl(portalSettings, clientPaymentMethod, selectedPlanKey);
+  }, [clientPaymentMethod, whatsappActivationUrl, portalSettings, selectedPlanKey]);
 
   const handleResellerMacLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -827,94 +874,297 @@ export const ActivationResellerPortal: React.FC<ActivationResellerPortalProps> =
             </div>
           </div>
 
-          {/* Right Panel: Contact Support via WhatsApp to Activate */}
+          {/* Right Panel: Dynamic Payment Methods (Stripe, PayPal, WhatsApp) or Support Fallback */}
           <div className="lg:col-span-5 rounded-2xl diamond-glass diamond-gradient-border p-6 sm:p-8 space-y-5">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold tracking-wider text-[#E2AF3B]">
-                <MessageCircle className="w-4 h-4" />
-                {t(lang, 'Official Activation Support', 'Support d’Activation Officiel')}
-              </div>
-              <h2 className="text-xl font-extrabold text-white">
-                {t(
-                  lang,
-                  'Contact Support via WhatsApp to Activate',
-                  'Contacter le support par WhatsApp pour activer'
-                )}
-              </h2>
-              <p className="text-sm text-[#9BA3B0] leading-relaxed">
-                {t(
-                  lang,
-                  'Enter your MAC Address and 6-digit Device Key from your TV screen, then reach our support team on WhatsApp.',
-                  'Saisissez votre Adresse MAC et votre Device Key à 6 chiffres affichées sur votre TV, puis contactez notre support WhatsApp.'
-                )}
-              </p>
-            </div>
+            {enabledPaymentMethods.length === 0 ? (
+              <div className="space-y-5 text-center py-4">
+                <div className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center bg-[#E2AF3B]/15 border border-[#E2AF3B]/45">
+                  <Headphones className="w-7 h-7 text-[#F8DF8C]" />
+                </div>
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold tracking-wider text-[#E2AF3B]">
+                    <ShieldCheck className="w-4 h-4" />
+                    {t(lang, 'Official Activation Support', 'Support d’Activation Officiel')}
+                  </div>
+                  <h2 className="text-xl font-extrabold text-white">
+                    {t(lang, 'Contact Support to Activate', 'Contactez le Support pour Activer')}
+                  </h2>
+                  <p className="text-sm text-[#9BA3B0] leading-relaxed">
+                    {t(
+                      lang,
+                      'Online payment gateways are temporarily paused. Reach our support team directly with your MAC address to activate your license.',
+                      'Les moyens de paiement en ligne sont temporairement désactivés. Contactez notre support avec votre adresse MAC pour activer votre licence.'
+                    )}
+                  </p>
+                </div>
 
-            <div className="space-y-3.5">
-              <div className="space-y-1.5">
-                <label className="text-xs sm:text-sm font-semibold text-white">
-                  {t(lang, 'Your Device MAC Address (optional)', 'Votre Adresse MAC (optionnelle)')}
+                <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-4 text-left space-y-2 text-xs font-mono">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#9BA3B0]">{t(lang, 'Formula', 'Formule')}</span>
+                    <span className="text-[#F8DF8C] font-bold">{selectedPlanLabel}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#9BA3B0]">{t(lang, 'Email', 'Email')}</span>
+                    <a
+                      href={`mailto:${portalSettings.supportEmail}`}
+                      className="text-white hover:text-[#F8DF8C] truncate"
+                    >
+                      {portalSettings.supportEmail}
+                    </a>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('contact')}
+                  className="w-full py-3.5 px-5 diamond-gradient-cta text-[#0D1017] text-sm sm:text-base font-bold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Mail className="w-4 h-4" />
+                  <span>{t(lang, 'Contact Support Team', 'Contacter l’équipe Support')}</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold tracking-wider text-[#E2AF3B]">
+                    <ShieldCheck className="w-4 h-4" />
+                    {t(lang, 'Official License Activation', 'Activation de Licence Officielle')}
+                  </div>
+                  <h2 className="text-xl font-extrabold text-white">
+                    {t(
+                      lang,
+                      'Choose Your Payment Method',
+                      'Choisissez Votre Méthode de Paiement'
+                    )}
+                  </h2>
+                  <p className="text-sm text-[#9BA3B0] leading-relaxed">
+                    {t(
+                      lang,
+                      'Enter your MAC Address and 6-digit Device Key from your TV screen, then proceed with an active payment gateway.',
+                      'Saisissez votre Adresse MAC et votre Device Key à 6 chiffres affichées sur votre TV, puis choisissez un moyen de paiement actif.'
+                    )}
+                  </p>
+                </div>
+
+                <div className="space-y-3.5">
+                  <div className="space-y-1.5">
+                    <label className="text-xs sm:text-sm font-semibold text-white">
+                      {t(lang, 'Your Device MAC Address', 'Votre Adresse MAC')}
+                    </label>
+                    <input
+                      type="text"
+                      value={targetMac}
+                      onChange={(e) => {
+                        setTargetMac(formatMacInput(e.target.value));
+                        setClientOrderRef(null);
+                      }}
+                      placeholder="00:1A:79:XX:XX:XX"
+                      maxLength={17}
+                      className="w-full px-4 py-3 rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.3)] focus:border-[#E2AF3B] focus:outline-none text-white placeholder:text-[#6E7787] font-mono font-bold tabular-nums"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs sm:text-sm font-semibold text-white">
+                      {t(lang, 'Device Key (6 digits, optional)', 'Device Key (6 chiffres, optionnelle)')}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="123456"
+                      value={targetKey}
+                      onChange={(e) => {
+                        setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6));
+                        setClientOrderRef(null);
+                      }}
+                      className="w-full px-4 py-3 rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.3)] focus:border-[#E2AF3B] focus:outline-none text-base font-mono font-bold tracking-widest text-white placeholder:text-[#6E7787] tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {/* Dynamic Payment Switcher (Controlled by Admin ON/OFF Toggles) */}
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-[#9BA3B0]">
+                    {t(lang, 'Active Payment Gateways', 'Moyens de Paiement Actifs')}
+                  </div>
+                  <div
+                    className={`grid gap-2.5 ${
+                      enabledPaymentMethods.length === 1
+                        ? 'grid-cols-1'
+                        : enabledPaymentMethods.length === 2
+                          ? 'grid-cols-2'
+                          : 'grid-cols-3'
+                    }`}
+                  >
+                    {enabledPaymentMethods.includes('stripe') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientPaymentMethod('stripe');
+                          setClientOrderRef(null);
+                        }}
+                        className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          clientPaymentMethod === 'stripe'
+                            ? 'bg-[#E2AF3B]/15 border-[#E2AF3B] text-[#F8DF8C]'
+                            : 'bg-[#0D1017] border-[rgba(110,119,135,0.3)] text-[#9BA3B0] hover:text-white'
+                        }`}
+                      >
+                        <CreditCard className="w-4 h-4 shrink-0" />
+                        <span>Stripe</span>
+                      </button>
+                    )}
+
+                    {enabledPaymentMethods.includes('paypal') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientPaymentMethod('paypal');
+                          setClientOrderRef(null);
+                        }}
+                        className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          clientPaymentMethod === 'paypal'
+                            ? 'bg-[#E2AF3B]/15 border-[#E2AF3B] text-[#F8DF8C]'
+                            : 'bg-[#0D1017] border-[rgba(110,119,135,0.3)] text-[#9BA3B0] hover:text-white'
+                        }`}
+                      >
+                        <Wallet className="w-4 h-4 shrink-0" />
+                        <span>PayPal</span>
+                      </button>
+                    )}
+
+                    {enabledPaymentMethods.includes('whatsapp') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientPaymentMethod('whatsapp');
+                          setClientOrderRef(null);
+                        }}
+                        className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          clientPaymentMethod === 'whatsapp'
+                            ? 'bg-[#E2AF3B]/15 border-[#E2AF3B] text-[#F8DF8C]'
+                            : 'bg-[#0D1017] border-[rgba(110,119,135,0.3)] text-[#9BA3B0] hover:text-white'
+                        }`}
+                      >
+                        <MessageCircle className="w-4 h-4 shrink-0" />
+                        <span>WhatsApp</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-4 flex items-center justify-between text-sm">
+                  <span className="font-medium text-[#9BA3B0]">
+                    {t(lang, 'Selected formula:', 'Formule sélectionnée :')}
+                  </span>
+                  <span className="font-bold text-[#F8DF8C] font-mono">{selectedPlanLabel}</span>
+                </div>
+
+                {/* Mandatory Software-Only Compliance Checkbox */}
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#0D1017] border border-[#E2AF3B]/30 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={clientComplianceAccepted}
+                    onChange={(e) => setClientComplianceAccepted(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded accent-[#E2AF3B] shrink-0 cursor-pointer"
+                  />
+                  <span className="text-[11px] text-[#9BA3B0] leading-relaxed">
+                    {t(
+                      lang,
+                      'I confirm Diamond+ is a software media player only (no streams or channels included) and accept the Terms & Refund Policy.',
+                      'Je confirme que Diamond+ est uniquement un lecteur multimédia logiciel (aucun flux ni chaîne inclus) et j’accepte les CGV et la politique de remboursement.'
+                    )}
+                  </span>
                 </label>
-                <input
-                  type="text"
-                  value={targetMac}
-                  onChange={(e) => setTargetMac(formatMacInput(e.target.value))}
-                  placeholder="00:1A:79:XX:XX:XX"
-                  maxLength={17}
-                  className="w-full px-4 py-3 rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.3)] focus:border-[#E2AF3B] focus:outline-none text-white placeholder:text-[#6E7787] font-mono font-bold tabular-nums"
-                />
-              </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs sm:text-sm font-semibold text-white">
-                  {t(lang, 'Device Key (6 digits, optional)', 'Device Key (6 chiffres, optionnelle)')}
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="123456"
-                  value={targetKey}
-                  onChange={(e) => setTargetKey(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                  className="w-full px-4 py-3 rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.3)] focus:border-[#E2AF3B] focus:outline-none text-base font-mono font-bold tracking-widest text-white placeholder:text-[#6E7787] tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#0D1017] border border-[rgba(110,119,135,0.25)] p-4 flex items-center justify-between text-sm">
-              <span className="font-medium text-[#9BA3B0]">
-                {t(lang, 'Selected formula:', 'Formule sélectionnée :')}
-              </span>
-              <span className="font-bold text-[#F8DF8C] font-mono">{selectedPlanLabel}</span>
-            </div>
-
-            <a
-              href={whatsappActivationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-3.5 px-5 diamond-gradient-cta text-[#0D1017] text-sm sm:text-base font-bold rounded-xl inline-flex items-center justify-center gap-2.5"
-            >
-              <MessageCircle className="w-5 h-5" />
-              <span>
-                {t(
-                  lang,
-                  'Contact Support via WhatsApp',
-                  'Contacter le support par WhatsApp'
+                {clientOrderRef && (
+                  <div className="rounded-xl bg-emerald-500/12 border border-emerald-500/35 p-3.5 text-xs text-emerald-200 flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                    <div className="space-y-1">
+                      <div className="font-bold text-white">
+                        {t(
+                          lang,
+                          `Order reference ${clientOrderRef} generated`,
+                          `Référence de commande ${clientOrderRef} générée`
+                        )}
+                      </div>
+                      <p className="text-emerald-100/80">
+                        {t(
+                          lang,
+                          `Share this reference with support (${portalSettings.supportEmail}) or configure a direct ${clientPaymentMethod === 'paypal' ? 'PayPal' : 'Stripe'} link in the Admin Panel.`,
+                          `Communiquez cette référence au support (${portalSettings.supportEmail}) ou ajoutez votre lien direct ${clientPaymentMethod === 'paypal' ? 'PayPal' : 'Stripe'} dans le panneau Admin.`
+                        )}
+                      </p>
+                    </div>
+                  </div>
                 )}
-              </span>
-              <ExternalLink className="w-4 h-4 opacity-80" />
-            </a>
 
-            <div className="pt-3 border-t border-[rgba(110,119,135,0.2)] flex items-center justify-between text-xs text-[#9BA3B0]">
-              <span>WhatsApp : {portalSettings.supportWhatsapp}</span>
-              <button
-                type="button"
-                onClick={() => onNavigate('contact')}
-                className="font-semibold text-[#F8DF8C] hover:text-[#E2AF3B] cursor-pointer"
-              >
-                {t(lang, 'More contact options', 'Autres options de contact')}
-              </button>
-            </div>
+                {activeExternalCheckoutUrl ? (
+                  <a
+                    href={clientComplianceAccepted ? activeExternalCheckoutUrl : undefined}
+                    target={clientComplianceAccepted ? '_blank' : undefined}
+                    rel={clientComplianceAccepted ? 'noopener noreferrer' : undefined}
+                    aria-disabled={!clientComplianceAccepted}
+                    onClick={(e) => {
+                      if (!clientComplianceAccepted) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className={`w-full py-3.5 px-5 diamond-gradient-cta text-[#0D1017] text-sm sm:text-base font-bold rounded-xl inline-flex items-center justify-center gap-2.5 transition-opacity ${
+                      clientComplianceAccepted ? 'opacity-100' : 'opacity-45 cursor-not-allowed'
+                    }`}
+                  >
+                    {clientPaymentMethod === 'whatsapp' ? (
+                      <MessageCircle className="w-5 h-5" />
+                    ) : clientPaymentMethod === 'paypal' ? (
+                      <Wallet className="w-5 h-5" />
+                    ) : (
+                      <CreditCard className="w-5 h-5" />
+                    )}
+                    <span>
+                      {clientPaymentMethod === 'whatsapp'
+                        ? t(lang, 'Pay / Activate via WhatsApp', 'Payer / Activer par WhatsApp')
+                        : clientPaymentMethod === 'paypal'
+                          ? t(lang, 'Pay with PayPal', 'Payer avec PayPal')
+                          : t(lang, 'Pay with Stripe Card', 'Payer par Carte Stripe')}
+                    </span>
+                    <ExternalLink className="w-4 h-4 opacity-80" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!clientComplianceAccepted}
+                    onClick={() => {
+                      const code = `DMP-${Math.floor(100000 + Math.random() * 900000)}`;
+                      setClientOrderRef(code);
+                    }}
+                    className="w-full py-3.5 px-5 diamond-gradient-cta disabled:opacity-45 disabled:pointer-events-none text-[#0D1017] text-sm sm:text-base font-bold rounded-xl inline-flex items-center justify-center gap-2.5 cursor-pointer"
+                  >
+                    <Lock className="w-4 h-4" />
+                    <span>
+                      {clientPaymentMethod === 'paypal'
+                        ? t(lang, 'Request PayPal Activation', 'Demander Paiement PayPal')
+                        : t(lang, 'Request Stripe Activation', 'Demander Paiement Stripe')}
+                    </span>
+                  </button>
+                )}
+
+                <div className="pt-3 border-t border-[rgba(110,119,135,0.2)] flex items-center justify-between text-xs text-[#9BA3B0]">
+                  <span>
+                    {portalSettings.paymentWhatsappEnabled
+                      ? `WhatsApp : ${portalSettings.supportWhatsapp}`
+                      : `Support : ${portalSettings.supportEmail}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('contact')}
+                    className="font-semibold text-[#F8DF8C] hover:text-[#E2AF3B] cursor-pointer"
+                  >
+                    {t(lang, 'More contact options', 'Autres options de contact')}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       ) : !activeTerminal ? (

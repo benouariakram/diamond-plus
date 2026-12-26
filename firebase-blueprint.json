@@ -750,6 +750,38 @@
           "type": "string",
           "maxLength": 500
         },
+        "paymentStripeEnabled": {
+          "type": "boolean",
+          "description": "Whether Stripe card checkout is turned ON for customers."
+        },
+        "paymentPaypalEnabled": {
+          "type": "boolean",
+          "description": "Whether PayPal checkout is turned ON for customers."
+        },
+        "paymentWhatsappEnabled": {
+          "type": "boolean",
+          "description": "Whether WhatsApp activation/payment is turned ON for customers."
+        },
+        "stripeYearlyUrl": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional hosted HTTPS Stripe Payment Link for the 1-Year software license."
+        },
+        "stripeLifetimeUrl": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional hosted HTTPS Stripe Payment Link for the Lifetime software license."
+        },
+        "paypalYearlyUrl": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional hosted HTTPS PayPal checkout link for the 1-Year software license."
+        },
+        "paypalLifetimeUrl": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional hosted HTTPS PayPal checkout link for the Lifetime software license."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
